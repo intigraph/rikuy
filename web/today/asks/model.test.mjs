@@ -77,7 +77,53 @@ test('explicit overseer Asks need no legacy title or human-gate label',()=>{
   assert.equal(result.rows.length,1);
   assert.equal(result.rows[0].unblocks,IRI('aegis-work'));
   assert.equal(result.rows[0].default,'Keep the current color');
-  for(const change of [{kind:'task'},{linkedResource:false},{linkedResource:undefined},{unblocks:undefined},{unblocks:one.item},{unblocks:'https://other.test/item/1'},{default:''},{expires:'yesterday'}])assert.throws(()=>asks(composite([{...one,...change}]),definitions,now));
+  // A row that claims a linked resource but carries bad metadata marks only its own card.
+  for(const change of [{kind:'task'},{unblocks:undefined},{unblocks:one.item},{unblocks:'https://other.test/item/1'},{default:''},{expires:'yesterday'}]){
+    const view=asks(composite([{...one,...change}]),definitions,now);
+    assert.equal(view.rows.length,1);assert.equal(view.rows[0].askMetadata,'incomplete',JSON.stringify(change));
+    assert.equal(view.rows[0].kind,undefined);assert.equal(view.rows[0].default,undefined);assert.equal(view.rows[0].expires,undefined);
+  }
+});
+
+test('a kind-ask row without a linked resource is an ordinary Needs-you card and the panel stays live',()=>{
+  for(const linkedResource of [undefined,false,'false']){
+    const plain=row('aegis-plain',{gate:'ask-type',kind:'ask',title:'Renew the library card',owner:'https://seeds.local/principal/someone',due:'2026-11-30'});
+    if(linkedResource===undefined)delete plain.linkedResource;else plain.linkedResource=linkedResource;
+    const view=asks(composite([row(),plain]),definitions,now);
+    assert.deepEqual(view.rows.map(r=>r.id).sort(),['aegis-one','aegis-plain']);
+    const card=view.rows.find(r=>r.id==='aegis-plain');
+    assert.equal(card.title,'Renew the library card');assert.equal(card.due,'2026-11-30');assert.equal(card.owner,'https://seeds.local/principal/someone');
+    // No overseer default/expiry treatment and no typed Ask, so no decision control.
+    for(const key of ['kind','unblocks','default','expires','askMetadata'])assert.equal(card[key],undefined,key);
+  }
+  // Stray default/expiry on such a row is not given overseer treatment either.
+  const stray=row('aegis-plain',{kind:'ask',gate:'desk',default:'Do nothing',expires:'2026-12-01T12:00:00Z'});
+  const card=asks(composite([stray]),definitions,now).rows[0];
+  assert.equal(card.kind,undefined);assert.equal(card.default,undefined);assert.equal(card.expires,undefined);
+});
+
+test('one malformed linked Ask marks only its own card; the valid Ask beside it keeps its decision',()=>{
+  const good=row('aegis-good',{gate:'ask-type',kind:'ask',title:'Choose a color',unblocks:IRI('aegis-work'),linkedResource:true,default:'Keep it',expires:'2026-12-01T12:00:00Z'});
+  const bad={...good,id:'aegis-bad',item:IRI('aegis-bad'),unblocks:'not-an-item'};
+  const view=asks(composite([good,bad,row()]),definitions,now);
+  assert.equal(view.rows.length,3);
+  const byId=Object.fromEntries(view.rows.map(r=>[r.id,r]));
+  assert.equal(byId['aegis-bad'].askMetadata,'incomplete');assert.equal(byId['aegis-bad'].kind,undefined);
+  assert.equal(byId['aegis-good'].kind,'ask');assert.equal(byId['aegis-good'].askMetadata,undefined);assert.equal(byId['aegis-good'].unblocks,IRI('aegis-work'));
+  assert.equal(byId['aegis-one'].askMetadata,undefined);
+});
+
+test('read-integrity refusals still make the asks panel Unavailable',()=>{
+  const good=row('aegis-good',{gate:'ask-type',kind:'ask',unblocks:IRI('aegis-work'),linkedResource:true,default:'Keep it',expires:'2026-12-01T12:00:00Z'});
+  const plain=row('aegis-plain',{gate:'ask-type',kind:'ask'});
+  const cases={
+    count:{...composite([good,plain]),asks:{...body(definitions.asks,[good,plain]),count:3}},
+    truncation:{...composite([good,plain]),asks:{...body(definitions.asks,[good,plain]),truncated:true}},
+    duplicate:composite([good,good]),
+    revisions:composite([plain,{...plain,gate:'desk',revision:2}]),
+    foreignGate:composite([plain,row('aegis-other',{gate:'guessed-approval'})]),
+  };
+  for(const [name,input] of Object.entries(cases))assert.throws(()=>asks(input,definitions,now),Error,name);
 });
 
 test('conflicting metadata across gates refuses rather than choosing one',()=>{

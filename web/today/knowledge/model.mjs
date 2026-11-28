@@ -31,6 +31,21 @@ export function item(row,now){
   if(!Number.isSafeInteger(revision)||revision<1||Date.parse(modified)>now+1000)throw new Unknown('Unverified source revision/time');
   return {...row,revision,modified,graph:GRAPH,sourceKind:row.sourceKind||'UNKNOWN',confidence:row.confidence||'UNKNOWN (no source confidence recorded)'};
 }
+// An overseer Ask is a kind-ask row that names the work it unblocks. Its
+// metadata is checked per card: a bad row never takes the whole panel down.
+// - No linked resource: not an overseer Ask. It stays an ordinary human-gated
+//   card, with no default/expiry treatment and no decision control.
+// - A linked resource with malformed metadata: that card alone reads
+//   "metadata incomplete" and gets no decision control.
+// Read-integrity refusals (count, truncation, duplicates, revisions, foreign
+// gates) still make the panel Unavailable.
+const OVERSEER_FIELDS=['kind','unblocks','default','expires'];
+function overseerAsk(r){
+  const plain=reason=>{for(const key of OVERSEER_FIELDS)delete r[key];if(reason)r.askMetadata=reason;};
+  if(![true,'true'].includes(r.linkedResource))return plain();
+  if(r.kind!=='ask'||typeof r.unblocks!=='string'||!/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(r.unblocks)||r.unblocks===r.item||typeof r.default!=='string'||!r.default.trim()||r.default.length>4096||typeof r.expires!=='string')return plain('incomplete');
+  try{timestamp(r.expires);}catch{return plain('incomplete');}
+}
 export function validatePanel(panel,rows,now,params={}){
   if(panel==='coverage'){
     if(rows.length!==1||!String(rows[0].item).startsWith('https://seeds.local/item/')||!Number.isSafeInteger(number(rows[0].revision)))throw new Unknown('Positive graph data control missing');
@@ -52,10 +67,7 @@ export function validatePanel(panel,rows,now,params={}){
       // One row per gate is legitimate; no duplicate row may silently replace
       // a different version of the same item.
       const key=r.item+(panel==='asks'?'|'+r.gate:'');if(ids.has(key))throw new Unknown('Duplicate item/gate');ids.add(key);
-      if(panel==='asks'&&(r.kind==='ask'||r.gate==='ask-type')){
-        if(r.kind!=='ask'||![true,'true'].includes(r.linkedResource)||typeof r.unblocks!=='string'||!/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(r.unblocks)||r.unblocks===r.item||typeof r.default!=='string'||!r.default.trim()||r.default.length>4096||typeof r.expires!=='string')throw new Unknown('Incomplete overseer Ask metadata');
-        timestamp(r.expires);
-      }
+      if(panel==='asks'&&(r.kind==='ask'||r.gate==='ask-type'))overseerAsk(r);
       if(panel==='asks'&&!['blocked:human','needs-stiwi','decision-stiwi','desk','decision-needed','ask-title','ask-type'].includes(r.gate))throw new Unknown('Foreign human gate');
     }
     result.sort((a,b)=>a.priority-b.priority||(a.rank??Infinity)-(b.rank??Infinity)||a.id.localeCompare(b.id));
