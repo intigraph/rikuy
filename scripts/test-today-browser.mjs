@@ -141,6 +141,39 @@ async function demoHeldTitles(){
     console.log('PASS demo held titles: collapsed group 0 reads; opened 13 reads, 12 real titles, 1 unavailable with its reason; refresh 0 new reads; cap 8 leaves 5 not loaded; no placeholder');
   }finally{await context.close();}
 }
+async function asksPerCardMetadata(){
+  const context=await browser.newContext({viewport:{width:412,height:915}}),page=await context.newPage(),failures=[];
+  page.on('pageerror',e=>failures.push(e.message));
+  try{
+    await page.goto(origin+'/today/');
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'));
+    const shown=await page.evaluate(async()=>{
+      const view=await import('./home-view.mjs');
+      const base={priority:1,status:'open',created:'2026-11-01T00:00:00Z',options:'',rec:'',revision:1};
+      const rows=[
+        {...base,id:'aegis-valid',title:'Choose a color',kind:'ask',gates:['ask-type'],unblocks:'https://seeds.local/item/aegis-linked',default:'Keep it',expires:'2026-12-01T12:00:00Z'},
+        {...base,id:'aegis-plain',title:'Renew the library card',gates:['ask-type'],owner:'https://seeds.local/principal/someone'},
+        {...base,id:'aegis-broken',title:'Pick a date',gates:['ask-type'],askMetadata:'incomplete'},
+      ];
+      view.renderAsks({rows,incomplete:false},null,Date.now());
+      const card=id=>document.querySelector(`.ask[data-item="${id}"]`);
+      return {cards:document.querySelectorAll('#ask-top .ask, #asks .ask').length,
+        unavailable:document.querySelectorAll('#ask-top > .unavailable, #asks > .unavailable').length,
+        incomplete:[...document.querySelectorAll('.ask-metadata-incomplete')].map(n=>n.closest('.ask').dataset.item),
+        plainMetadata:card('aegis-plain').querySelectorAll('.ask-metadata').length,
+        plainTitle:card('aegis-plain').querySelector('.q').textContent,
+        validMetadata:card('aegis-valid').querySelectorAll('.ask-metadata').length};
+    });
+    assert.equal(shown.cards,3,'every card renders');
+    assert.equal(shown.unavailable,0,'the panel stays live');
+    assert.deepEqual(shown.incomplete,['aegis-broken'],'only the malformed linked Ask reads metadata incomplete');
+    assert.equal(shown.plainMetadata,0,'a kind-ask row without a linked resource gets no default/expiry treatment');
+    assert.match(shown.plainTitle,/Renew the library card/);
+    assert.equal(shown.validMetadata,1,'the valid overseer Ask keeps its metadata');
+    assert.deepEqual(failures,[]);
+    console.log('PASS asks per-card metadata: 3 cards, 0 Unavailable, 1 metadata incomplete, plain card has no overseer metadata');
+  }finally{await context.close();}
+}
 async function explicitAskRecord(){
   const context=await browser.newContext(),page=await context.newPage(),remote=[];
   await page.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){remote.push(route.request().url());return route.abort();}return route.continue();});
@@ -193,6 +226,7 @@ try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
   await loadToday();
   await explicitAskRecord();
+await asksPerCardMetadata();
   await demoDecisionCards();
   await demoHeldWork();
   console.log('PASS synthetic held work: only holders render, collapsed past five, below the fold at 1440 and 412');

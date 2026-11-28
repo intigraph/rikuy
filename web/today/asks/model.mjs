@@ -9,7 +9,7 @@ function cards(facts){
   for(const r of facts){
     let entry=seeds.get(r.item);
     if(!entry){entry={...r,gates:[],options:'',rec:''};seeds.set(r.item,entry);}
-    for(const key of ['kind','unblocks','default','expires'])if(entry[key]!==r[key])throw new Unknown('Conflicting Ask metadata');
+    for(const key of ['kind','unblocks','default','expires','askMetadata'])if(entry[key]!==r[key])throw new Unknown('Conflicting Ask metadata');
     entry.gates.push(r.gate);entry.options||=text(r.options);entry.rec||=text(r.rec);
   }
   return [...seeds.values()].sort((a,b)=>a.priority-b.priority||(a.rank??Infinity)-(b.rank??Infinity)||a.id.localeCompare(b.id));

@@ -147,6 +147,7 @@ export function renderAsks(view,reason,at){
     for(const[label,value]of [['priority','P'+row.priority],['age','age '+(row.created?age(row.created):'unknown')],['owner',row.owner?.split('/').at(-1)||'unassigned'],['status',row.status],['id',row.id]]){const part=el('span',value);part.dataset.field=label;part.title=value;meta.append(part);}
     meta.append(clampToggle(card),recordButton(row.id,row.title));
     card.append(meta);
+    if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · the linked work, default or reply-by date did not verify, so this card has no decision.','unavailable ask-metadata-incomplete'));
     const details=el('details',undefined,'ask-details');details.open=opened.has(row.id);
     details.append(el('summary','Recorded options and linked work'));
     const choices=el('div',undefined,'ask-choices');details.append(choices);
