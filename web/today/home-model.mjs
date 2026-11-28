@@ -19,6 +19,11 @@ export function priorityRows(rows) {
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
+// Deploy totals: exact, or a LIVE lower bound when the window overflows the
+// read (the decoder keeps the newest 100). A bound is never shown as exact.
+export const deployTotal = d => d.partial ? `${d.atLeast}+` : String(d.rows.length);
+export const deployScope = d => d.partial ? `of the latest ${d.rows.length}` : '';
+
 // One line per panel, each read independently. undefined = not checked yet;
 // null = the read failed (UNKNOWN). Neither is ever shown as zero.
 const unread = (value, label, failed) => value === undefined ? `${label}: checking…` : `${label}: UNKNOWN (${failed}).`;
@@ -30,8 +35,10 @@ export function digest({asks, priorities, deploys, stats}, now) {
     : unread(priorities, 'P0 work', 'the priorities read failed'));
   if (deploys) {
     const c = deploys.counts;
-    points.push(`${plural(deploys.rows.length, 'deploy', 'deploys')} in the last 24h: ${c.succeeded} succeeded, ${c.rolledback} rolled back, ${c.failed} failed.`);
-  } else points.push(unread(deploys, 'Deploys in the last 24h', 'the deploy read failed'));
+    points.push(deploys.partial
+      ? `${deployTotal(deploys)} deploy events in the last 24h; ${deployScope(deploys)}: ${c.succeeded} succeeded, ${c.rolledback} rolled back, ${c.failed} failed.`
+      : `${plural(deploys.rows.length, 'deploy event', 'deploy events')} in the last 24h: ${c.succeeded} succeeded, ${c.rolledback} rolled back, ${c.failed} failed.`);
+  } else points.push(unread(deploys, 'Deploy events in the last 24h', 'the deploy read failed'));
   points.push(stats ? (stats.active_total!==undefined ? `Board: ${stats.active_total} active items; ${stats.created_total} created and ${stats.closed_total} closed in the last 31 UTC days.` : `Board: ${Object.values(stats.active_work.P0).reduce((a, b) => a + b, 0)} active P0, ${Object.values(stats.active_work.P1).reduce((a, b) => a + b, 0)} active P1, ${stats.active_inbox} active inbox.`)
     : unread(stats, 'Board totals', 'fresh stats are not available'));
   const top = (asks?.rows ?? []).slice(0, 3).map(r => `Needs you: ${r.id} ${r.title}`)

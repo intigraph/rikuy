@@ -11,7 +11,7 @@ import {PriorityClient} from './priorities/model.mjs';
 import {asks as decodeAsks,asksReader,askChoicesReader,later as decodeLater} from './asks/model.mjs';
 import {deploys as decodeDeploys,paceParams} from './pace/model.mjs';
 import {changes as decodeChanges,changesParams,changesReader} from './changes/model.mjs';
-import {digest,logEntries} from './home-model.mjs';
+import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
@@ -42,20 +42,20 @@ function renderToday(){
   box.append(el('time','Checked '+stamp(Math.max(...Object.values(checked),now())),'source-time'));
   const glance=$('glance');glance.replaceChildren();
   const tile=(value,label)=>{const card=el('div',undefined,value==='—'?'tile unknown':'tile');card.append(el('div',value,'v'),el('div',label,'k'));glance.append(card);};
-  tile(state.asks?String(state.asks.rows.length)+(state.asks.hasMore?'+':''):'—','Asks on the current page');tile(state.priorities?String(state.priorities.length):'—','Active P0 work');tile(state.deploys?String(state.deploys.rows.length):'—','Deploys · last 24 hours');
+  tile(state.asks?String(state.asks.rows.length)+(state.asks.hasMore?'+':''):'—','Asks on the current page');tile(state.priorities?String(state.priorities.length):'—','Active P0 work');tile(state.deploys?deployTotal(state.deploys):'—','Deploy events · last 24 hours');
 }
 function renderPace(){
   const d=state.deploys,root=$('today-pace'),detail=$('pace-detail');
   if(!d){unavailable(root,reason('deploys'),checked.deploys||now());unavailable(detail,reason('deploys'),checked.deploys||now());}
   else{
-    mark(root).replaceChildren(el('p',`${d.rows.length} deploys · ${d.counts.succeeded} succeeded, ${d.counts.rolledback} rolled back, ${d.counts.failed} failed`,'deploy-summary'));
+    mark(root).replaceChildren(el('p',`${deployTotal(d)} deploy events · ${d.partial?deployScope(d)+': ':''}${d.counts.succeeded} succeeded, ${d.counts.rolledback} rolled back, ${d.counts.failed} failed`,'deploy-summary'));
     const recent=el('div');deployRows(recent,d.rows.slice(0,3));root.append(recent,el('time','Checked '+stamp(checked.deploys),'source-time'));
     if(!d.rows.length)root.append(el('p','No governed deploys in this verified 24-hour window.','note'));
     deployRows(detail,d.rows);
   }
   const tiles=$('pace-tiles');tiles.replaceChildren();
-  for(const [kind,value] of [['Succeeded',d?.counts.succeeded],['Rolled back',d?.counts.rolledback],['Failed',d?.counts.failed]]){const card=el('div',undefined,value===undefined?'tile unknown':kind==='Failed'&&value?'tile fail':'tile');card.append(el('div',value===undefined?'—':String(value),'v'),el('div',kind,'k'));tiles.append(card);}
-  mark($('pace-src')).textContent=d?'Governed deploys · daily_brief_deploys_v1 · checked '+stamp(checked.deploys):'Unavailable: '+reason('deploys')+' · checked '+stamp(checked.deploys||now());
+  for(const [kind,value] of [['Succeeded',d?.counts.succeeded],['Rolled back',d?.counts.rolledback],['Failed',d?.counts.failed]]){const card=el('div',undefined,value===undefined?'tile unknown':kind==='Failed'&&value?'tile fail':'tile');card.append(el('div',value===undefined?'—':String(value),'v'),el('div',d?.partial?kind+' · '+deployScope(d):kind,'k'));tiles.append(card);}
+  mark($('pace-src')).textContent=d?'Governed deploys · daily_brief_deploys_v1 · '+(d.partial?`partial: more than ${d.atLeast} deploy events in 24 h, showing the latest ${d.rows.length} · `:'')+'checked '+stamp(checked.deploys):'Unavailable: '+reason('deploys')+' · checked '+stamp(checked.deploys||now());
   if(d)cite($('pace-src'),'./pace/query.json');
 }
 function renderLog(){
@@ -63,6 +63,7 @@ function renderLog(){
   if(!state.deploys){unavailable(box,reason('deploys'),checked.deploys||now());return;}
   const entries=logEntries(state.deploys);
   if(!entries.length)box.append(el('p','No governed deploys in the verified last 24 hours.','empty'));
+  if(state.deploys.partial)box.append(el('p',`More than ${state.deploys.atLeast} governed deploy events in the last 24 hours; showing the latest ${entries.length}.`,'note deploy-partial'));
   for(const row of entries){const entry=el('article',undefined,'entry');entry.dataset.event=row.event;entry.append(el('time',row.at,'when'),el('div',row.headline,'h'));const ul=el('ul',undefined,'pts');for(const point of row.points)ul.append(el('li',point));entry.append(ul);box.append(entry);}
 }
 function connection(){

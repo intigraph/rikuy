@@ -88,6 +88,21 @@ async function demoDecisionCards(){
     for(const row of overview.rows){assert.match(row.meta,/^\S+ · \S+ · /,'each P0 row names its id and owner');assert.equal(row.open,1,'each P0 row opens its record');}
     assert.equal(overview.lines.reduce((n,l)=>n+Number(/(\d+) applied/.exec(l)?.[1]||0),0),overview.applied,'the deploy breakdown sums to the headline');
     assert.match(overview.lines.at(-1),/^\d+ other services? — /);
+    // A busy day: 101 well-formed rows (the query's LIMIT) decode through the shipped
+    // decoder into a LIVE lower bound, not Unavailable; the counts say they are partial.
+    const busy=await page.evaluate(async()=>{
+      const [{deploys},{renderStored},view]=await Promise.all([import('/today/pace/model.mjs'),import('/today/stored-query.mjs'),import('/today/home-view.mjs')]);
+      const definition=await (await fetch('/today/pace/query.json')).json(),now=Date.parse('2026-11-28T20:00:00Z');
+      const params={monthNow:definition.graphPrefix+'2026-11',monthPrev:definition.graphPrefix+'2026-10',since:'2026-11-27T20:00:00Z'};
+      const rows=Array.from({length:101},(_,i)=>({e:'http://aegis.gastown.local/ontology/deployment-event-busy'+i,t:new Date(now-60000*(i+1)).toISOString().replace(/\.\d{3}Z$/,'Z'),outcome:'succeeded',service:'http://aegis.gastown.local/ontology/svc'+(i%4)}));
+      const decoded=deploys({query:definition.name,sparql:renderStored(definition,params),rows,count:101,truncated:false},definition,now,params);
+      view.renderOverview({priorities:[],deploys:decoded},{},{});
+      const panel=document.querySelectorAll('#overview-panels>.brief-panel')[1];
+      return {text:panel.textContent,applied:panel.querySelector('.applied').textContent};
+    });
+    assert(!busy.text.includes('Unavailable'),'an overflowing deploy window is not Unavailable');
+    assert.match(busy.text,/100\+ deploy events in 24 h · counts of the latest 100/);
+    assert.equal(busy.applied,'100 applied');
     assert.deepEqual(failures,[]);assert.deepEqual(live,[]);
     console.log(`PASS demo decision cards: ${cards.length} cards, ${cards.reduce((n,c)=>n+c.controls,0)} decision controls (${cards.map(c=>c.choose).join('/')} choices + Later + Comment), REC marked once each, all disabled with the stated reason`);
   }finally{await context.close();}

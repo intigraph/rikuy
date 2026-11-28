@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {askRows, priorityRows, digest, logEntries,decisionView,deploymentGroups,deploymentLines,serviceLabel,questionLabel} from './home-model.mjs';
+import {askRows, priorityRows, digest, logEntries,decisionView,deploymentGroups,deploymentLines,serviceLabel,questionLabel,deployTotal,deployScope} from './home-model.mjs';
 
 const now = Date.parse('2026-10-21T15:00:00Z');
 const ask = (id, extra = {}) => ({id, title: 'Decide ' + id, priority: 1, status: 'open', owner: 'https://seeds.local/principal/stiwi', gates: ['desk'], ...extra});
@@ -27,7 +27,7 @@ test('the digest reports each live panel and says UNKNOWN for an unread one, nev
   assert.equal(full.headline, '1 item needs you first.');
   assert.equal(full.known, 4);
   assert.deepEqual(full.points.slice(0, 4), ['1 item needs you.', '1 P0 item is open or in progress.',
-    '2 deploys in the last 24h: 1 succeeded, 1 rolled back, 0 failed.', 'Board: 3 active P0, 5 active P1, 7 active inbox.']);
+    '2 deploy events in the last 24h: 1 succeeded, 1 rolled back, 0 failed.', 'Board: 3 active P0, 5 active P1, 7 active inbox.']);
   assert.ok(full.points.includes('Needs you: aegis-a Decide aegis-a') && full.points.includes('P0: aegis-x Land aegis-x'));
   const partial = digest({asks: null, priorities: [], deploys: null, stats: null}, now);
   assert.equal(partial.known, 1);
@@ -92,4 +92,15 @@ test('deployment lines name the services past the first three as other, so lines
   assert.equal(lines.reduce((n,l)=>n+Number(/(\d+) applied/.exec(l.text)[1]),0),48);
   assert.deepEqual(deploymentLines(deploymentGroups({rows:rows.filter(r=>r.service==='a')})).map(l=>l.text),['a — 14 applied']);
   assert.deepEqual(deploymentLines(deploymentGroups({rows:[...rows.filter(r=>['a','b','c'].includes(r.service)),{service:'d',outcome:'failed',occurredAt:'2026-10-21T00:00:00Z'}]})).map(l=>l.text),['d — 1 failed','a — 14 applied','b — 12 applied','1 other service — 9 applied']);
+});
+
+test('an overflowing deploy window reads as a live lower bound, never an exact total', () => {
+  const rows = Array.from({length: 100}, () => ({outcome: 'succeeded'}));
+  const partial = {rows, partial: true, atLeast: 100, counts: {succeeded: 100, rolledback: 0, failed: 0}};
+  assert.equal(deployTotal(partial), '100+');
+  const d = digest({asks: null, priorities: null, deploys: partial, stats: null}, 0);
+  assert.equal(d.known, 1);
+  assert(d.points.includes('100+ deploy events in the last 24h; of the latest 100: 100 succeeded, 0 rolled back, 0 failed.'));
+  const exact = {...partial, partial: false};
+  assert.equal(deployTotal(exact), '100');assert.equal(deployScope(exact), '');
 });
