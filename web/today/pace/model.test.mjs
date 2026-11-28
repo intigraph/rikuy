@@ -26,11 +26,25 @@ test('an empty window is a real zero only for a well-formed response',()=>{
  for(const input of [{...body([]),query:'other'},{...body([]),truncated:true},{...body([]),count:1},{...body([]),sparql:'SELECT * WHERE {}'}])assert.throws(()=>deploys(input,definition,now,params));
 });
 test('foreign, duplicate, out-of-window, unknown-outcome and overflowing rows refuse',()=>{
- for(const rows of [[row('0001',{e:'http://evil.example/deployment-event-1'})],[row(),row()],[row('0001',{t:'2026-10-20T02:59:59Z'})],[row('0001',{t:'2026-10-21T04:00:00Z'})],[row('0001',{t:'2026-10-21 01:31:09'})],[row('0001',{outcome:'guessed'})],Array.from({length:101},(_,i)=>row(String(i)))])assert.throws(()=>deploys(body(rows),definition,now,params));
+ for(const rows of [[row('0001',{e:'http://evil.example/deployment-event-1'})],[row(),row()],[row('0001',{t:'2026-10-20T02:59:59Z'})],[row('0001',{t:'2026-10-21T04:00:00Z'})],[row('0001',{t:'2026-10-21 01:31:09'})],[row('0001',{outcome:'guessed'})],Array.from({length:102},(_,i)=>row(String(i)))])assert.throws(()=>deploys(body(rows),definition,now,params));
  assert.throws(()=>deploys(body([],{...params,monthPrev:params.monthNow}),definition,now,{...params,monthPrev:params.monthNow}));
 });
 test('int parameters mirror Quipu: a number or decimal string, never text',()=>{
  const def={template:'OFFSET {offset}',params:[{name:'offset',type:'int'}]};
  assert.equal(renderStored(def,{offset:20}),'OFFSET 20');assert.equal(renderStored(def,{offset:'-3'}),'OFFSET -3');
  for(const bad of ['1.5','abc','',"0; DROP",'99999999999999999999',1.5])assert.throws(()=>renderStored(def,{offset:bad}),String(bad));
+});
+const ordered=n=>Array.from({length:n},(_,i)=>row(String(i).padStart(4,'0'),{t:new Date(Date.parse('2026-10-21T02:59:00Z')-i*60000).toISOString().replace(/\.\d{3}Z$/,'Z'),outcome:i%10===0?'failed':'succeeded'}));
+test('101 rows (rowCap) are a live lower bound: the newest 100, flagged partial',()=>{
+ const rows=ordered(101),view=deploys(body(rows),definition,now,params);
+ assert.equal(view.partial,true);assert.equal(view.atLeast,100);assert.equal(view.rows.length,100);
+ assert.equal(view.rows[0].event,rows[0].e);assert.equal(view.rows.at(-1).event,rows[99].e);
+ assert.deepEqual(view.counts,{succeeded:90,rolledback:0,failed:10});
+});
+test('100 rows stay exact; mismatch, truncation, disorder or over-LIMIT still refuse',()=>{
+ const exact=deploys(body(ordered(100)),definition,now,params);
+ assert.equal(exact.partial,false);assert.equal(exact.atLeast,100);assert.equal(exact.rows.length,100);
+ const rows=ordered(101);
+ for(const input of [{...body(rows),count:102},{...body(rows),count:100},{...body(rows),truncated:true},body([...rows.slice(1),rows[0]]),body(ordered(102))])assert.throws(()=>deploys(input,definition,now,params));
+ assert.throws(()=>deploys(body(rows),{...definition,rowCap:201},now,params));
 });

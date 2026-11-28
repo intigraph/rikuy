@@ -1,4 +1,4 @@
-import {decisionView,questionLabel,deploymentGroups,deploymentLines} from './home-model.mjs';
+import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
 import {mountAskDecision} from './ask-decisions.mjs';
 import {askChoices} from './ask-choices.mjs';
 import {choiceReads} from './ask-choice-reads.mjs';
@@ -239,6 +239,7 @@ export function renderOverview(state,reasons,checked){
   if(!state.deploys)deploys.append(el('p','Unavailable: '+(reasons.deploys||'no verified deployment read yet'),'note'));
   else{
     const counts=state.deploys.counts,summary=el('div',undefined,'outcome-counts');
+    if(state.deploys.partial)deploys.append(el('p',`${deployTotal(state.deploys)} deploy events in 24 h · counts ${deployScope(state.deploys)}`,'note deploy-partial'));
     summary.append(el('span',counts.succeeded+' applied','applied'),el('span',counts.rolledback+' rolled back','rollback'),el('span',counts.failed+' failed',counts.failed?'failed':'note'));deploys.append(summary);
     const list=el('ul');
     for(const line of deploymentLines(deploymentGroups(state.deploys))){const item=el('li',line.text);if(line.problem)item.className='deployment-problem';list.append(item);}
