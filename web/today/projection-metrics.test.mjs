@@ -44,7 +44,7 @@ test('complete projection protocol combines both pages and zero-fills the 31 UTC
 });
 test('changed snapshot, truncated aggregates, ambiguous rows and wrong graph never produce totals',async()=>{
  for(const change of [
-  (a,b,n)=>{if(n===5)a.tx=8;},
+
   (a,b)=>{if(b.action==='aggregate')a.truncated=true;},
   a=>{a.multi_valued_rows=1;},
   a=>{if(a.groups)a.groups[0].graph='urn:foreign';},
@@ -86,4 +86,56 @@ test('invalid windows refuse rather than widen to all history',()=>{
 test('mixed snapshot, truncation and absent evidence cannot become totals',()=>{
  assert.equal(snapshotTx([{tx:7,truncated:false},{tx:7,truncated:false}]),7);
  for(const answers of [[],[{tx:7,truncated:true}],[{tx:7}],[{tx:7,truncated:false},{tx:8,truncated:false}]])assert.throws(()=>snapshotTx(answers));
+});
+
+test('one snapshot race restarts from active and returns only the new snapshot',async()=>{
+ const {request,calls}=protocol((a,b,n)=>{if(n>=4){a.tx=8;if(a.groups){a.groups[0].n+=10;a.total+=10;}}});
+ const view=await readMetrics(request,{now:at});
+ assert.equal(calls[4].group_by,'key');assert.equal(view.tx,8);
+ assert.equal(view.active_total,12);assert.equal(view.created_total,12);assert.equal(view.closed_total,11);
+ assert.equal(calls.length,9);
+});
+test('persistent snapshot races stop after exactly three whole-bundle attempts',async()=>{
+ const {request,calls}=protocol((a,b,n)=>{a.tx=n;});
+ await assert.rejects(readMetrics(request,{now:at}),/snapshot changed/);
+ assert.equal(calls.length,6);assert.equal(calls.filter(b=>b.group_by==='key').length,3);
+});
+test('non-snapshot failures never restart',async()=>{
+ for(const change of [a=>{a.multi_valued_rows=1;},a=>{a.total++;},a=>{a.tx=-1;}]){
+  const {request,calls}=protocol(change);await assert.rejects(readMetrics(request,{now:at}));assert.equal(calls.length,1);
+ }
+});
+test('one deadline bounds restarts and stops an in-flight final response',async()=>{
+ const controller=new AbortController();
+ const {request,calls}=protocol((a,b,n)=>{a.tx=n;if(n===4)controller.abort();});
+ await assert.rejects(readMetrics(request,{now:at,signal:controller.signal}),/budget/);
+ assert.equal(calls.length,4);
+});
+test('failed refresh retains last-good as stale and snapshot races retry in 15 seconds',async()=>{
+ let race=false,time=at;const rendered=[],statuses=[],timers=new Map();let id=0;
+ const {request}=protocol((a,b,n)=>{if(race)a.tx=n;});
+ const client=new StatsClient({request,render:(value,meta)=>rendered.push({value,meta}),status:s=>statuses.push(s),now:()=>time,
+  schedule:(fn,ms)=>{timers.set(++id,{fn,ms});return id;},cancel:i=>timers.delete(i)});
+ await client.start();const good=rendered[0].value;
+ race=true;time+=120000;await client.tick();
+ assert.equal(rendered.at(-1).value,good);assert.deepEqual(rendered.at(-1).meta,{stale:true});
+ assert.match(statuses.at(-1),/^STALE · last successful read 2 min ago/);
+ assert.equal([...timers.values()].at(-1).ms,15000);client.pause();
+});
+test('without last-good a snapshot race remains unavailable',async()=>{
+ const {request}=protocol((a,b,n)=>{a.tx=n;});const rendered=[],statuses=[];
+ const client=new StatsClient({request,render:v=>rendered.push(v),status:s=>statuses.push(s),schedule:()=>0,cancel:()=>{}});
+ await client.start();assert.deepEqual(rendered,[null]);assert.match(statuses[0],/^UNKNOWN/);client.pause();
+});
+test('StatsClient keeps a single five-second deadline across attempts and retains data on budget exhaustion',async()=>{
+ let elapsed=0,slow=false;const timers=new Map(),rendered=[],statuses=[];let id=0;
+ const {request,calls}=protocol((a,b,n)=>{if(slow){elapsed+=1500;a.tx=n;for(const timer of [...timers.values()])if(timer.at<=elapsed)timer.fn();}});
+ const client=new StatsClient({request,render:(v,m)=>rendered.push([v,m]),status:s=>statuses.push(s),now:()=>at+elapsed,
+  schedule:(fn,ms)=>{timers.set(++id,{fn,ms,at:elapsed+ms});return id;},cancel:i=>timers.delete(i)});
+ await client.start();const good=rendered[0][0];timers.clear();calls.length=0;slow=true;
+ await client.tick();
+ assert.equal(calls.length,4);assert.equal(elapsed,6000);
+ assert.equal(rendered.at(-1)[0],good);assert.deepEqual(rendered.at(-1)[1],{stale:true});
+ assert.match(statuses.at(-1),/five-second budget/);
+ assert.equal([...timers.values()].some(t=>t.ms===5000),false);client.pause();
 });

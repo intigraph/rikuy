@@ -27,16 +27,26 @@ const integer=n=>{if(!Number.isSafeInteger(n)||n<0)throw Error('Invalid projecti
 const scoped=row=>{if(!graphs.includes(row.graph))throw Error('Projection graph changed.');};
 const instant=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)&&Number.isFinite(Date.parse(value));
 
-// Three aggregates plus at most 100 sequential pages share the caller's 5 s
-// deadline. A changed tx discards the bundle; there is no in-cycle restart.
+class SnapshotChanged extends Error{
+  constructor(){super('Projection snapshot changed; discard the incomplete bundle.');}
+}
+// Restart the entire bundle at most twice on a changed tx. All three attempts
+// share the caller's five-second deadline; counts never cross snapshots.
 export async function readMetrics(request,{signal,now=Date.now()}={}){
+  for(let attempt=0;attempt<3;attempt++){
+    try{return await readBundle(request,{signal,now});}
+    catch(error){if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');if(!(error instanceof SnapshotChanged)||attempt===2)throw error;}
+  }
+}
+async function readBundle(request,{signal,now}){
   const window=statsWindow(now),bodies=metricRequests(window),answers=[];
   let tx;
   const read=async body=>{
     if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
     const answer=await request(body,signal);
+    if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
     integer(answer?.tx);
-    if(tx!==undefined&&answer.tx!==tx)throw Error('Projection snapshot changed; retry on the next refresh.');
+    if(tx!==undefined&&answer.tx!==tx)throw new SnapshotChanged();
     tx=answer.tx;
     if(answer.multi_valued_rows!==0)throw Error('Ambiguous projection rows.');
     return answer;
@@ -93,22 +103,25 @@ export class StatsClient{
     if(!this.active||this.busy)return;
     this.busy=true;const generation=this.generation,controller=new AbortController();this.controller=controller;
     const deadline=this.schedule(()=>controller.abort(),5000);let delay=60000;
-    try{const value=await readMetrics(this.request,{signal:controller.signal,now:this.now()});if(controller.signal.aborted)throw Error('Stats exceeded the five-second budget.');if(this.active&&generation===this.generation){this.render(value);this.status('Live · projection checked');}}
-    catch(error){delay=120000;if(this.active&&generation===this.generation){this.render(null);this.status('UNKNOWN · '+error.message+' · retrying');}}
+    try{const value=await readMetrics(this.request,{signal:controller.signal,now:this.now()});if(controller.signal.aborted)throw Error('Stats exceeded the five-second budget.');if(this.active&&generation===this.generation){this.lastGood=value;this.render(value);this.status('Live · projection checked');}}
+    catch(error){delay=error instanceof SnapshotChanged?15000:120000;if(this.active&&generation===this.generation){
+      this.render(this.lastGood??null,{stale:Boolean(this.lastGood)});
+      this.status((this.lastGood?'STALE · last successful read '+Math.max(0,Math.floor((this.now()-this.lastGood.checkedAt)/60000))+' min ago · ':'UNKNOWN · ')+error.message+' · retrying');
+    }}
     finally{this.cancel(deadline);this.busy=false;if(this.controller===controller)this.controller=null;if(this.active)this.timer=this.schedule(()=>this.tick(),generation===this.generation?delay:0);}
   }
   start(){if(this.active)return;this.active=true;this.generation++;return this.tick();}
   pause(){this.active=false;this.generation++;this.cancel(this.timer);this.controller?.abort();}
 }
 // Every independently read answer must name the same snapshot. A changed tx
-// invalidates the bundle; callers retain last-good data and schedule normally,
-// never splice counts from different snapshots or silently retry in a loop.
+// invalidates the bundle. readMetrics restarts within its bounded attempt count;
+// StatsClient retains last-good data as STALE when a refresh fails.
 export function snapshotTx(answers){
   if(!Array.isArray(answers)||!answers.length)throw Error('No projection evidence.');
   let tx;
   for(const answer of answers){
     if(!answer||!Number.isSafeInteger(answer.tx)||answer.tx<0||answer.truncated!==false)throw Error('Incomplete projection evidence.');
-    if(tx!==undefined&&tx!==answer.tx)throw Error('Projection snapshot changed; discard the incomplete bundle.');
+    if(tx!==undefined&&tx!==answer.tx)throw new SnapshotChanged();
     tx=answer.tx;
   }
   return tx;
