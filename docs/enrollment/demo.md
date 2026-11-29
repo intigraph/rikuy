@@ -15,6 +15,8 @@ working tree over Rikuy base `de8c7fdc6fe65a91e9cbdf78f29891aaa025b578`;
 no production configuration or real device was involved. Neither the video nor
 the public packet proves human identity or installed acceptance.
 
+(Historical record. The backup-eligible refusal below reflects the policy before 2026-11-29; synced passkeys are now accepted, see ceremony.md.)
+
 Six actual browser controls pass: source-disabled, wrong-origin, configured
 success, backup-eligible refusal, cancellation and unsupported WebAuthn. The
 first two and last two create zero credentials. The successful authenticator
