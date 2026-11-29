@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Device-bound probe</title><link rel="stylesheet" href="../style.css"></head>
+<body><main><h1>Device-bound probe</h1>
+<p>This probe requests one throwaway, non-discoverable signing credential using the same options as enrollment. Choose the device you want to test in the browser's authenticator prompt.</p>
+<p>This page writes no application data and sends nothing: no network requests, storage, Quipu writes or enrollment. Your authenticator may retain the created credential. You may delete it from your phone's passkey settings afterwards.</p>
+<p>This checks backup flags only; enrollment also checks user verification and the credential's public export.</p>
+<button type="button" disabled>Run one probe</button><p role="status" aria-live="polite">Checking WebAuthn availability…</p>
+<label for="details">Local probe details</label><textarea id="details" readonly rows="18" spellcheck="false"></textarea>
+<p>Enrollment may remain disabled while this probe runs. Reload to run another probe.</p>
+</main><script type="module" src="./probe.mjs"></script></body></html>

@@ -165,3 +165,14 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 ## 📜 License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+### Device-bound probe
+
+Open `/enroll/probe/` over HTTPS and select **Run one probe** to test a
+throwaway credential with enrollment's shared non-discoverable options.
+The local result reports BE/BS backup flags, UP/UV/AT, attachment, available
+transports and browser user agent. BE=0/BS=0 indicates device-bound backup
+flags; enrollment's remaining validation still applies. The probe sends no
+requests and saves no application data or enrollment. The authenticator may
+retain the credential; delete it from the phone's passkey settings afterwards.
+The probe works while enrollment remains disabled. It does not activate signing.

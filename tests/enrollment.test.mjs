@@ -26,7 +26,7 @@ test('shipped ceremony disabled; origin gates refuse before creating a credentia
 });
 test('actual creation options require verification and fresh unpredictable challenges', () => {
   const a=creationOptions(config), b=creationOptions(config);
-  assert.equal(a.publicKey.authenticatorSelection.userVerification,'required');
+  assert.deepEqual(a.publicKey.authenticatorSelection,{userVerification:'required',residentKey:'discouraged',requireResidentKey:false});
   assert.equal(a.publicKey.challenge.length,32);assert.equal(a.publicKey.user.id.length,32);
   assert.notDeepEqual(a.publicKey.challenge,b.publicKey.challenge);
   assert.deepEqual(a.publicKey.pubKeyCredParams.map(p=>p.alg),[-7,-8]);

@@ -16,7 +16,7 @@ export function creationOptions(config, crypto = globalThis.crypto) {
     rp: {id: config.rpId, name: 'Signing credential'},
     user: {id: crypto.getRandomValues(new Uint8Array(32)), name: 'signing-operator', displayName: 'Signing operator'},
     pubKeyCredParams: [{type: 'public-key', alg: -7}, {type: 'public-key', alg: -8}],
-    authenticatorSelection: {userVerification: 'required', residentKey: 'preferred'},
+    authenticatorSelection: {userVerification: 'required', residentKey: 'discouraged', requireResidentKey: false},
     attestation: 'none', timeout: 60000
   }};
 }
