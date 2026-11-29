@@ -140,15 +140,15 @@ async function watermark(endpoint,graph){
   if(!Array.isArray(page?.records)||page.records.length||!Number.isSafeInteger(page.watermark_tx))throw new Error('Feed watermark UNKNOWN');
   return {tx:page.watermark_tx,epoch:page.source?.log_epoch};
 }
-function update(key){return value=>{
+function update(key){return (value,{stale=false}={})=>{
   // Retain the already-rendered result, not a second cache or sync store.
   // Persisted reload recovery comes from the shared WASM replica.
-  if(value!==null||state[key]==null){state[key]=value;checked[key]=now();}
+  if(!stale&&(value!==null||state[key]==null)){state[key]=value;checked[key]=now();}
   if(key==='watches'&&value!==null)rememberWatches(watchStorage,{checkedAt:checked.watches,watches:{semweb:{state:'observed'}}});
-  if(value!==null)delete reasons[key];else reasons[key]||='source read or validation failed';
+  if(value!==null&&!stale)delete reasons[key];else reasons[key]||='source read or validation failed';
   render();
 };}
-function status(key){return text=>{if(text.startsWith('UNKNOWN · ')){reasons[key]=text.replace(/^UNKNOWN · /,'').replace(/ · retrying$/,'');render();}};}
+function status(key){return text=>{if(/^(UNKNOWN|STALE) · /.test(text)){reasons[key]=text.replace(/^(UNKNOWN|STALE) · /,'').replace(/ · retrying$/,'');render();}};}
 async function main(){
   render();
   const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin),def=path=>request(new URL(path,import.meta.url),{cap:16384});
