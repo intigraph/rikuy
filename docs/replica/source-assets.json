@@ -1,0 +1,16 @@
+{
+  "repository": "intigraph/quipu",
+  "tag": "quipu-ai-v0.19.7",
+  "commit": "03a35031ca3f",
+  "archives": {
+    "quipu-quipu-ai-v0.19.7-wasm.tar.gz": "530542a89572da270c2688518d58500d6d99e2d931136ee1c406a0bf34e31f77",
+    "quipu-quipu-ai-v0.19.7-x86_64-unknown-linux-gnu.tar.gz": "e776407fa1da0a64ab36493c2935aa245d19eddda6a4678a713acc8657f15828",
+    "quipu-quipu-ai-v0.19.7-wasm-node.tar.gz": "a5479ae9dc6cb4d42fad7d2e9d29cd4823644080cbf5cfb5f5e961123c22b9e9"
+  },
+  "browserFiles": {
+    "quipu_wasm_explorer.js": "78bbb28f93ac633669db1e055b07f1ae19c5756f8b9f62252ebdfa0d480ec96a",
+    "quipu_wasm_explorer_bg.wasm": "d994c89e65fb9380ac548f813db8acf21844638163212f857c3d4c3c1eed9ee0",
+    "quipu_wasm_explorer.d.ts": "acd0c0a7d8d0dc74331cfeed331839253200977e4f96f8d9a7e5b9d7a849e13c",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30"
+  }
+}

@@ -1,4 +1,4 @@
-// Consumer of quipu #798 Database bridge (1f99ba5), not another applier.
+// Consumer of the released Quipu 0.19.7 Database bridge, not another applier.
 // One existing WASM Database owns facts and progress. Every replica method
 // returns native JSON text; data frames are passed through untouched.
 const outcomes=new Set(['applied','buffered','duplicate','idle','resume','rebootstrap','refused','ignored']);
@@ -60,6 +60,11 @@ export class SyncSession{
       }
       return outcome;
     }catch(error){if(!stopped.has(this.state))this.publish('disconnected',{error:error.message});throw error;}
+  }
+  // Serialize export after complete frame application; native code owns the cut.
+  persist(storage){
+    const work=this.serial.then(()=>{if(!this.opened||!this.readable)throw Error('No readable replica to persist.');return storage.save(this.db);});
+    this.serial=work.catch(()=>{});return work;
   }
   disconnect(){if(!stopped.has(this.state))this.publish('disconnected');}
   async read(sparql){if(!this.readable)throw Error('Local replica is unavailable for this scope.');return this.query(this.db,sparql);}
