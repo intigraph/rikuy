@@ -35,13 +35,20 @@ test('public COSE bytes and independent native fingerprint golden are exact', as
   const f=await fixture();const packet=await publicPacket(f.credential,config,f.challenge);
   assert.equal(packet.cose_key,base64url(key));assert.equal(packet.fingerprint,'9bb1-7e67-b268-ca8b');
   assert.equal(await fingerprint(key),'9bb1-7e67-b268-ca8b');
-  assert.equal(packet.scheme,'webauthn-eddsa');assert.equal(packet.backup_eligible,false);
-  assert.deepEqual(Object.keys(packet).sort(),['backup_eligible','cose_key','credential_id','fingerprint','origin','rp_id','scheme']);
+  assert.equal(packet.scheme,'webauthn-eddsa');assert.equal(packet.backup_eligible,false);assert.equal(packet.backup_state,false);
+  assert.deepEqual(Object.keys(packet).sort(),['backup_eligible','backup_state','cose_key','credential_id','fingerprint','origin','rp_id','scheme']);
 });
-test('user presence, verification, attested data, backup flags and unexpected extensions are required/refused', async () => {
-  for(const flag of [0x44,0x41,0x05,0x4d,0x55,0xc5]) {
+test('user presence, verification, attested data are required; extensions and BS-without-BE refuse', async () => {
+  for(const flag of [0x44,0x41,0x05,0x55,0xc5]) {
     const f=await fixture();f.auth[32]=flag;
-    await assert.rejects(publicPacket(f.credential,config,f.challenge),/single-device/);
+    await assert.rejects(publicPacket(f.credential,config,f.challenge),/verified credential/);
+  }
+});
+test('synced passkeys (backup-eligible, optionally backed up) are accepted and reported', async () => {
+  for(const [flag,eligible,state] of [[0x4d,true,false],[0x5d,true,true]]) {
+    const f=await fixture();f.auth[32]=flag;
+    const packet=await publicPacket(f.credential,config,f.challenge);
+    assert.equal(packet.backup_eligible,eligible);assert.equal(packet.backup_state,state);
   }
 });
 test('RP hash, credential ID, truncated key and trailing bytes fail closed', async () => {

@@ -29,7 +29,10 @@ export async function publicPacket(credential, config, challenge, crypto = globa
   const auth = new Uint8Array(raw);
   if (auth.length < 55 || auth.length > 4096) throw new Error('Invalid authenticator data size');
   const flags = auth[32];
-  if ((flags & 0x45) !== 0x45 || (flags & 0x18) !== 0 || (flags & 0x80) !== 0) throw new Error('A verified single-device credential without extensions is required');
+  // Operator posture (2026-11-29): synced (backup-eligible) passkeys are allowed.
+  // UP, UV and AT stay required, extensions stay refused, and BS without BE is
+  // malformed. BE/BS are reported in the packet, never hidden.
+  if ((flags & 0x45) !== 0x45 || (flags & 0x80) !== 0 || (flags & 0x18) === 0x10) throw new Error('A verified credential without extensions is required');
   const rpHash = new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(config.rpId)));
   if (!equal(auth.slice(0, 32), rpHash)) throw new Error('Relying party mismatch');
   const length = auth[53] * 256 + auth[54], end = 55 + length;
@@ -40,7 +43,7 @@ export async function publicPacket(credential, config, challenge, crypto = globa
   const text = new TextDecoder('utf-8', {fatal: true}).decode(credential.response.clientDataJSON);
   const client = JSON.parse(text);
   if (JSON.stringify(client) !== text || client.type !== 'webauthn.create' || client.origin !== config.origin || client.challenge !== base64url(challenge) || client.crossOrigin !== false) throw new Error('Creation context mismatch');
-  return Object.freeze({credential_id: base64url(id), cose_key: base64url(key.bytes), scheme: key.scheme, origin: config.origin, rp_id: config.rpId, fingerprint: await fingerprint(key.bytes, crypto), backup_eligible: false});
+  return Object.freeze({credential_id: base64url(id), cose_key: base64url(key.bytes), scheme: key.scheme, origin: config.origin, rp_id: config.rpId, fingerprint: await fingerprint(key.bytes, crypto), backup_eligible: (flags & 0x08) !== 0, backup_state: (flags & 0x10) !== 0});
 }
 export async function createPublicCredential(config, environment) {
   admitted(config, environment.origin, environment.secure);

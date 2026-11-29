@@ -50,11 +50,17 @@ produce no packet. Creation may still have left a credential on the device.
 - user presence and user verification;
 - the structure of the COSE key.
 
-It declines two kinds of credential:
+**Synced passkeys are accepted** (operator posture ruling, 2026-11-29). A
+credential that reports backup eligibility (BE) or backup state (BS) is
+enrolled, and the packet reports both as `backup_eligible` and
+`backup_state`. Accepting one means the signing key lives in, and can sync
+through, the operator's passkey provider account. A BS flag without BE is
+malformed and declined.
 
-- **Synced passkeys.** A credential that reports backup eligibility or backup
-  state is declined, because the scope is one device.
+It declines:
+
 - **Credentials with unrequested authenticator extensions.**
+- **A backup state reported without backup eligibility.**
 
 These checks read what the authenticator reports about itself. They are not
 hardware attestation, and they do not prove who the person is.
