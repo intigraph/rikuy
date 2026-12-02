@@ -28,7 +28,6 @@
 <p>Give the packet to your operator to register. Treat it as private. This page does not upload it.</p>
 </details>
 <div class="view" id="v-today" role="tabpanel" aria-labelledby="tab-today">
-<p id="today-layout-status" class="source-status">layout: built-in (reader off)</p>
 <div id="today-layout-panels">
 <div id="overview" class="overview">
 
@@ -46,6 +45,8 @@
 </div>
 <details class="source-details"><summary>Sources and coverage</summary><div id="glance" class="glance" aria-label="At a glance"></div><div id="today" data-panel-fallback="summary"></div><p>Live incidents, a yesterday comparison, merges and releases do not yet have an admitted reader here. Deployment events are not proof that a feature was accepted.</p></details>
 <div id="today-pace" hidden data-panel-fallback="deploys"></div>
+<p id="today-layout-status" class="source-status">layout: built-in (reader off)</p>
+
 </div>
 <div class="view" id="v-next" role="tabpanel" aria-labelledby="tab-next" hidden><section class="card" aria-labelledby="h-next"><h2 id="h-next">Next · active P0 work</h2><p id="priorities-status" class="source-status" data-panel-fallback="priorities">Unavailable: no verified priorities read received yet.</p><div class="tablebox"><table class="prio"><thead><tr><th>#</th><th>Item</th><th class="who">Owner</th><th>State</th></tr></thead><tbody id="prio"></tbody></table></div></section></div>
 <div class="view" id="v-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden><p id="metrics-status" class="source-status">Metrics readers await admission. Missing evidence is UNKNOWN.</p><div id="metrics-panels" class="metrics-panels"><p>UNKNOWN · metrics have not loaded.</p></div></div>
