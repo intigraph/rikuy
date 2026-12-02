@@ -165,3 +165,17 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md).
 ## 📜 License
 
 Apache-2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
+
+Layout records are optional data. `shapes/layout.shapes.ttl` defines layouts and
+position-ordered panel slots; `queries/rikuy-layout-v1.json` is the bounded stored
+query definition for one screen in the public layout graph. The client accepts
+one complete, active record with unique positions and exactly the known screen
+panels. At 32 rows, or on missing, invalid or failed evidence, the entire built-in
+order remains and a `layout: built-in (reason)` label explains why. Width hints
+are validated metadata reserved for future presentation; they do not hide panels.
+
+Today layout reads (`web/today/layout/config.mjs`) and Metrics reads remain OFF
+in public builds. Registration, read-cost approval and activation are separate
+operator steps; this source change grants none of them. `just demo` serves a
+synthetic reversed layout at `/today/` and `/today/#metrics`, without production
+queries. Missing metric and work evidence remains UNKNOWN in that demo.

@@ -28,19 +28,25 @@
 <p>Give the packet to your operator to register. Treat it as private. This page does not upload it.</p>
 </details>
 <div class="view" id="v-today" role="tabpanel" aria-labelledby="tab-today">
+<div id="today-layout-panels">
 <div id="overview" class="overview">
-<section class="brief-panel needs-you" aria-labelledby="h-asks"><h2 id="h-asks">Needs you</h2><p id="asks-status" class="source-status" data-panel-fallback="asks" tabindex="0">Unavailable: no verified asks read received yet.</p><div id="ask-top" data-panel-fallback="ask-top"></div><p id="ask-rest-count"></p></section>
-<div id="overview-panels" class="overview-panels" data-panel-fallback="overview"><p>Unavailable: no verified brief received yet.</p></div>
-<section class="card" aria-labelledby="h-changes"><h2 id="h-changes">Recently closed work</h2><p id="changes-status" class="source-status" data-panel-fallback="changes-status">Recent closes await activation.</p><div id="recent-closes" data-panel-fallback="recent-closes"></div><p class="changes-gap">Merged pull requests and decisions are not yet shown.</p></section>
+
+<section data-layout-panel="needs-you" class="brief-panel needs-you" aria-labelledby="h-asks"><h2 id="h-asks">Needs you</h2><p id="asks-status" class="source-status" data-panel-fallback="asks" tabindex="0">Unavailable: no verified asks read received yet.</p><div id="ask-top" data-panel-fallback="ask-top"></div><p id="ask-rest-count"></p></section>
+<div data-layout-panel="overview" id="overview-panels" class="overview-panels" data-panel-fallback="overview"><p>Unavailable: no verified brief received yet.</p></div>
+<section data-layout-panel="changes" class="card" aria-labelledby="h-changes"><h2 id="h-changes">Recently closed work</h2><p id="changes-status" class="source-status" data-panel-fallback="changes-status">Recent closes await activation.</p><div id="recent-closes" data-panel-fallback="recent-closes"></div><p class="changes-gap">Merged pull requests and decisions are not yet shown.</p></section>
+</div>
+<div class="today-grid">
+<section class="card decision-rest" id="remaining-decisions" data-layout-panel="other-decisions" aria-labelledby="h-remaining"><div class="section-heading"><h2 id="h-remaining">Other decisions</h2><span class="section-note">Every remaining question and human gate</span></div><div id="asks" class="asks" data-panel-fallback="remaining-asks"></div></section>
+<section class="card" data-layout-panel="deferred" aria-labelledby="h-deferred"><h2 id="h-deferred">Recently deferred</h2><p id="deferred-status" class="source-status" data-panel-fallback="deferred-status">Coverage UNKNOWN: provenance installation has not been verified.</p><div id="recently-deferred" class="asks" data-panel-fallback="recently-deferred"></div></section>
+<section data-layout-panel="watches" class="card" aria-label="Watches"><p id="watches-status" class="source-status" data-panel-fallback="watches-status">Semweb coverage UNKNOWN: read-cost admission pending.</p><div id="watches" data-panel-fallback="watches"></div></section>
+<section class="card later" data-layout-panel="later" aria-labelledby="h-later"><div class="section-heading"><h2 id="h-later">Later</h2><span class="section-note">Stiwi answered later · stays visible</span></div><p id="later-status" class="source-status" data-panel-fallback="later">Unavailable: no verified Later read received yet.</p><div id="later" class="asks"></div></section>
+</div>
+<section class="card held" data-layout-panel="held" aria-labelledby="h-held"><h2 id="h-held">Work held by stopped agents</h2><p id="held-status" class="source-status" data-panel-fallback="held-status">Unavailable: no verified owner evidence yet.</p><div id="held-work" data-panel-fallback="held-work"></div></section>
 </div>
 <details class="source-details"><summary>Sources and coverage</summary><div id="glance" class="glance" aria-label="At a glance"></div><div id="today" data-panel-fallback="summary"></div><p>Live incidents, a yesterday comparison, merges and releases do not yet have an admitted reader here. Deployment events are not proof that a feature was accepted.</p></details>
-<div id="today-pace" hidden data-panel-fallback="deploys"></div><div class="today-grid">
-<section class="card decision-rest" id="remaining-decisions" aria-labelledby="h-remaining"><div class="section-heading"><h2 id="h-remaining">Other decisions</h2><span class="section-note">Every remaining question and human gate</span></div><div id="asks" class="asks" data-panel-fallback="remaining-asks"></div></section>
-<section class="card" aria-labelledby="h-deferred"><h2 id="h-deferred">Recently deferred</h2><p id="deferred-status" class="source-status" data-panel-fallback="deferred-status">Coverage UNKNOWN: provenance installation has not been verified.</p><div id="recently-deferred" class="asks" data-panel-fallback="recently-deferred"></div></section>
-<section class="card" aria-label="Watches"><p id="watches-status" class="source-status" data-panel-fallback="watches-status">Semweb coverage UNKNOWN: read-cost admission pending.</p><div id="watches" data-panel-fallback="watches"></div></section>
-<section class="card later" aria-labelledby="h-later"><div class="section-heading"><h2 id="h-later">Later</h2><span class="section-note">Stiwi answered later · stays visible</span></div><p id="later-status" class="source-status" data-panel-fallback="later">Unavailable: no verified Later read received yet.</p><div id="later" class="asks"></div></section>
-</div>
-<section class="card held" aria-labelledby="h-held"><h2 id="h-held">Work held by stopped agents</h2><p id="held-status" class="source-status" data-panel-fallback="held-status">Unavailable: no verified owner evidence yet.</p><div id="held-work" data-panel-fallback="held-work"></div></section>
+<div id="today-pace" hidden data-panel-fallback="deploys"></div>
+<p id="today-layout-status" class="source-status">layout: built-in (reader off)</p>
+
 </div>
 <div class="view" id="v-next" role="tabpanel" aria-labelledby="tab-next" hidden><section class="card" aria-labelledby="h-next"><h2 id="h-next">Next · active P0 work</h2><p id="priorities-status" class="source-status" data-panel-fallback="priorities">Unavailable: no verified priorities read received yet.</p><div class="tablebox"><table class="prio"><thead><tr><th>#</th><th>Item</th><th class="who">Owner</th><th>State</th></tr></thead><tbody id="prio"></tbody></table></div></section></div>
 <div class="view" id="v-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden><p id="metrics-status" class="source-status">Metrics readers await admission. Missing evidence is UNKNOWN.</p><div id="metrics-panels" class="metrics-panels"><p>UNKNOWN · metrics have not loaded.</p></div></div>
@@ -51,5 +57,6 @@
 </main><div class="cap" aria-hidden="true"></div><footer>Read-only brief · Live sources are checked independently. Unknown never means zero.</footer>
 </div>
 <script defer src="./home-fallback.js"></script><script id="brief-home-module" type="module" src="./home.mjs"></script>
+<script type="module" src="./layout/app.mjs"></script>
 <script type="module" src="./metrics/app.mjs"></script>
 </body></html>

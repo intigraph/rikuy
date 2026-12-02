@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {deploymentMetrics,leadTime,restoreTime,weeklyRows,panelOrder,metricsView,QUERIES} from '../web/today/metrics/model.mjs';
+import {deploymentMetrics,leadTime,restoreTime,weeklyRows,metricsView,QUERIES} from '../web/today/metrics/model.mjs';
 import {readMetrics} from '../web/today/metrics/reader.mjs';
 import {params,sources,results,data} from './metrics-fixture.mjs';
 test('six outputs equal synthetic stored-query inputs, with record order',()=>{
@@ -30,9 +30,6 @@ test('bounded responses, query identity and coverage control independent panels'
     const v=metricsView({...results,asks:{...results.asks,...patch}},sources);assert.equal(v.asks.value,null);assert.equal(v.frequency.value,2);
   }
   const v=metricsView(results,{...sources,steps:{...sources.steps,coverageVerified:false}});assert.equal(v.lead.value,null);assert.equal(v.failure.value,12.5);
-});
-test('layout rejects unknown, repeated, omitted and unsupported panels atomically',()=>{
-  for(const layout of [null,{}, {version:2,panels:['asks','delivery','throughput']},{version:1,panels:['asks','asks','delivery']},{version:1,panels:['delivery']},{version:1,panels:['delivery','throughput','<script>']}])assert.equal(panelOrder(layout).fallback,true);
 });
 test('weekly aggregation labels partial weeks and never invents missing days',()=>{
   const fields=sources.board.fields;

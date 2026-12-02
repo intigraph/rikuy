@@ -1,3 +1,4 @@
+import {layoutSource,demoLayout} from './demo-layout.mjs';
 import {createServer} from 'node:http';
 import {readFile,realpath} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
@@ -14,6 +15,13 @@ const mime={'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','
 const server=createServer(async(req,res)=>{
  try{
   const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+  if(name==='/today/layout/config.mjs'){res.setHeader('content-type','text/javascript');return res.end('export const enabled=true; export const sources='+JSON.stringify({today:layoutSource('today')})+';');}
+  if(name==='/today/metrics/config.mjs'){res.setHeader('content-type','text/javascript');return res.end('export const enabled=true; export const sources='+JSON.stringify({layout:layoutSource('metrics')})+';');}
+  if(name==='/ask'&&req.method==='POST'){
+   let text='';for await(const chunk of req){text+=chunk;if(text.length>4096)throw Error('budget');}
+   const packet=JSON.parse(text);if(packet.name!=='rikuy_layout_v1')throw Error('demo query');
+   res.setHeader('content-type','application/json');return res.end(JSON.stringify(demoLayout(packet.params)));
+  }
   if(name==='/demo.mjs'){res.setHeader('content-type','text/javascript');return res.end(demoScript);}
   if(name==='/today/demo-asks/'){res.setHeader('content-type','text/html');return res.end(asksPage);}
   if(name==='/demo-today-asks.mjs'){res.setHeader('content-type','text/javascript');return res.end(asksScript);}
@@ -34,5 +42,5 @@ const server=createServer(async(req,res)=>{
   res.end(name==='/'?body.toString().replace('</body>','<script type="module" src="./demo.mjs"></script></body>'):body);
  }catch{res.writeHead(404);res.end('Not found');}
 });
-server.listen(port,'127.0.0.1',()=>{console.log('Validated demo: 2 priorities and 1 decision.');console.log(`Rikuy demo: http://127.0.0.1:${server.address().port}`);console.log(`Console look (synthetic, demo only): http://127.0.0.1:${server.address().port}/console/`);console.log(`Today decision cards (synthetic, signing not admitted): http://127.0.0.1:${server.address().port}/today/demo-asks/`);console.log(`Today held work (synthetic): http://127.0.0.1:${server.address().port}/today/demo-held/`);});
+server.listen(port,'127.0.0.1',()=>{console.log('Validated demo: 2 priorities and 1 decision.');console.log(`Rikuy demo: http://127.0.0.1:${server.address().port}`);console.log(`Console look (synthetic, demo only): http://127.0.0.1:${server.address().port}/console/`);console.log(`Today decision cards (synthetic, signing not admitted): http://127.0.0.1:${server.address().port}/today/demo-asks/`);console.log(`Today layout (synthetic): http://127.0.0.1:${server.address().port}/today/`);console.log(`Today held work (synthetic): http://127.0.0.1:${server.address().port}/today/demo-held/`);});
 for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>server.close());
