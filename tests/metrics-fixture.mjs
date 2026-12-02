@@ -1,3 +1,4 @@
+import {layoutRows} from './layout-fixture.mjs';
 import {QUERIES,ROW_LIMITS} from '../web/today/metrics/model.mjs';
 export const params={start:'2026-11-01T00:00:00Z',end:'2026-11-08T00:00:00Z',repository:'example/service'};
 export const sources=Object.fromEntries(Object.entries(QUERIES).map(([key,name])=>[key,{
@@ -19,6 +20,6 @@ export const data={
   restore:[{firstFailedAt:'2026-11-03T00:00:00Z',restoredAt:'2026-11-03T00:30:00Z',failedAttempts:'2'}],
   board:Array.from({length:7},(_,i)=>({day:'2026-11-'+String(i+2).padStart(2,'0'),created:'40',closed:'30'})),
   asks:[{item:'https://example.test/ask/1',gate:'human'},{item:'https://example.test/ask/1',gate:'decision'},{item:'https://example.test/ask/2',gate:'human'}],
-  layout:[{layout:JSON.stringify({version:1,panels:['asks','delivery','throughput']})}]
+  layout:layoutRows('metrics',['asks','delivery','throughput'])
 };
 export const results=Object.fromEntries(Object.entries(data).map(([key,rows])=>[key,{query:QUERIES[key],sparql:sources[key].definition.template,rows,count:rows.length,truncated:false}]));

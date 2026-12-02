@@ -1,0 +1,19 @@
+{
+  "name": "rikuy_layout_v1",
+  "description": "Active layout slots for one screen. At the 32-row boundary completeness is UNKNOWN; use built-in order. Registration and cost approval are separate.",
+  "template": "PREFIX r: <https://intigraph.github.io/rikuy/ns#>\nPREFIX schema: <https://schema.org/>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT ?layout ?screen ?version ?validFrom ?validUntil ?slot ?panel ?position ?width WHERE {\n GRAPH <https://intigraph.github.io/rikuy/graph/layouts> {\n ?layout a r:Layout ; r:screen ?screen ; schema:version ?version ; schema:validFrom ?validFrom ; schema:validUntil ?validUntil ; r:slot ?slot .\n FILTER(?screen = '{screen}' && ?validFrom <= xsd:dateTime('{at}') && ?validUntil > xsd:dateTime('{at}'))\n ?slot a r:PanelSlot ; r:panel ?panel ; schema:position ?position .\n OPTIONAL { ?slot r:widthHint ?width }\n }\n} ORDER BY ?layout ?position ?slot LIMIT 32\n",
+  "params": [
+    {
+      "name": "screen",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "at",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "rowCap": 33,
+  "maxRows": 32
+}

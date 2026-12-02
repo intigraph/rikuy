@@ -3,7 +3,7 @@ import {QUERIES,ROW_LIMITS,metricsView} from './model.mjs';
 // One bounded read per admitted source, on explicit page load. No polling,
 // registry writes, arbitrary endpoint or query-text fallback.
 export async function readMetrics({enabled=false,sources={},origin,request=readJSON}={}){
-  if(!enabled)return metricsView();
+  if(!enabled){const view=metricsView();view.layout.reason='reader off';return view;}
   const endpoint=validateEndpoint(origin,globalThis.location?.origin);
   if(endpoint!==globalThis.location?.origin)throw Error('Metrics requires same-origin transport');
   const results={};

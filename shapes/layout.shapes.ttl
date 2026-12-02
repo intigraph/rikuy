@@ -1,0 +1,27 @@
+@prefix r: <https://intigraph.github.io/rikuy/ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix schema: <https://schema.org/> .
+
+# Data only; loading vocabulary grants no read, registration or write authority.
+# Slots form an ordered collection by schema:position (not an RDF linked list).
+r:Layout a rdfs:Class ; rdfs:label "Screen layout" .
+r:PanelSlot a rdfs:Class ; rdfs:label "Panel slot" .
+r:screen a rdf:Property ; rdfs:domain r:Layout ; rdfs:range xsd:string .
+r:slot a rdf:Property ; rdfs:domain r:Layout ; rdfs:range r:PanelSlot .
+r:panel a rdf:Property ; rdfs:domain r:PanelSlot ; rdfs:range xsd:string .
+r:widthHint a rdf:Property ; rdfs:domain r:PanelSlot ; rdfs:range xsd:string .
+r:LayoutShape a sh:NodeShape ; sh:targetClass r:Layout ;
+ sh:property [ sh:path r:screen ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "today" "metrics" ) ] ;
+ sh:property [ sh:path schema:version ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 1 ] ;
+ sh:property [ sh:path schema:validFrom ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:lessThan schema:validUntil ] ;
+ sh:property [ sh:path schema:validUntil ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ] ;
+ sh:property [ sh:path r:slot ; sh:minCount 1 ; sh:maxCount 31 ; sh:nodeKind sh:IRI ; sh:class r:PanelSlot ; sh:node r:PanelSlotShape ] .
+r:PanelSlotShape a sh:NodeShape ; sh:targetClass r:PanelSlot ;
+ sh:property [ sh:path r:panel ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+ sh:property [ sh:path schema:position ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:integer ; sh:minInclusive 0 ] ;
+ sh:property [ sh:path r:widthHint ; sh:maxCount 1 ; sh:in ( "full" "half" "third" ) ] .
+# Screen membership, unique positions, complete population and active intervals
+# are additionally enforced by the client; competing active records fail closed.
