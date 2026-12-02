@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.5.0...rikuy-v0.6.0) (2026-12-02)
+
+
+### Features
+
+* **deck:** show acknowledgement delivery states ([#68](https://github.com/intigraph/rikuy/issues/68)) ([be05d1a](https://github.com/intigraph/rikuy/commit/be05d1ae380bbfe3e59170aa8623f8daa8ea30b0))
+* **metrics:** add guarded Metrics tab with layout fallback ([#64](https://github.com/intigraph/rikuy/issues/64)) ([348865f](https://github.com/intigraph/rikuy/commit/348865ff7a698fcdaceb52a280d86cd154016550))
+* **today:** add opt-in count-only web push client ([#67](https://github.com/intigraph/rikuy/issues/67)) ([220faab](https://github.com/intigraph/rikuy/commit/220faabe22c20faa05c3de53c723d5c059439906))
+
 ## [0.5.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.4.0...rikuy-v0.5.0) (2026-11-29)
 
 
