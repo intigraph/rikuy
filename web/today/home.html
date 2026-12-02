@@ -3,12 +3,14 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Today · Aegis Daily Brief</title>
 <link rel="stylesheet" href="./tokens.css"><link rel="stylesheet" href="./home.css"><link rel="stylesheet" href="./explorer.css"><link rel="stylesheet" href="./look.css">
+<link rel="stylesheet" href="./metrics/style.css">
 </head><body>
 <div class="wrap">
 <header class="top"><div class="cord-top" aria-hidden="true"><div class="elbow"></div><div class="bar"><i></i><i></i><i></i></div></div><div class="titlerow"><div><p class="eyebrow">AEGIS / DAILY BRIEF</p><h1>Today</h1></div><p id="asof" class="asof">Unavailable: no verified read received yet.</p></div>
 <nav class="tabs" role="tablist" aria-label="Brief sections">
 <button role="tab" id="tab-today" aria-controls="v-today" data-v="today" aria-selected="true">Today <b id="ask-count" hidden></b></button>
 <button role="tab" id="tab-next" aria-controls="v-next" data-v="next">Next <b id="p0-count" hidden></b></button>
+<button role="tab" id="tab-metrics" aria-controls="v-metrics" data-v="metrics">Metrics</button>
 <button role="tab" id="tab-pace" aria-controls="v-pace" data-v="pace">Pace</button>
 <button role="tab" id="tab-board" aria-controls="v-board" data-v="board">Board</button>
 <button role="tab" id="tab-log" aria-controls="v-log" data-v="log">Log</button>
@@ -33,6 +35,7 @@
 <section class="card held" aria-labelledby="h-held"><h2 id="h-held">Work held by stopped agents</h2><p id="held-status" class="source-status" data-panel-fallback="held-status">Unavailable: no verified owner evidence yet.</p><div id="held-work" data-panel-fallback="held-work"></div></section>
 </div>
 <div class="view" id="v-next" role="tabpanel" aria-labelledby="tab-next" hidden><section class="card" aria-labelledby="h-next"><h2 id="h-next">Next · active P0 work</h2><p id="priorities-status" class="source-status" data-panel-fallback="priorities">Unavailable: no verified priorities read received yet.</p><div class="tablebox"><table class="prio"><thead><tr><th>#</th><th>Item</th><th class="who">Owner</th><th>State</th></tr></thead><tbody id="prio"></tbody></table></div></section></div>
+<div class="view" id="v-metrics" role="tabpanel" aria-labelledby="tab-metrics" hidden><p id="metrics-status" class="source-status">Metrics readers await admission. Missing evidence is UNKNOWN.</p><div id="metrics-panels" class="metrics-panels"><p>UNKNOWN · metrics have not loaded.</p></div></div>
 <div class="view" id="v-pace" role="tabpanel" aria-labelledby="tab-pace" hidden><section class="card stack" id="pace" aria-labelledby="h-pace"><h2 id="h-pace">Pace</h2><div class="tiles" id="pace-tiles"></div><div id="pace-detail"></div><p id="pace-src" class="source-status" data-panel-fallback="pace">Unavailable: no verified pace read received yet.</p><p class="pending">Merge and release totals are not yet available. Board history is in the Board tab.</p></section></div>
 <div class="view" id="v-board" role="tabpanel" aria-labelledby="tab-board" hidden><section class="card" aria-labelledby="h-board"><h2 id="h-board">Board · last 31 days</h2><p><a href="../economics/">Ephemeral job economics</a></p><div id="board-summary" data-panel-fallback="stats">Checking board stats…</div><div class="tablebox"><table><thead><tr><th>UTC day</th><th>Created</th><th>Closed</th><th>Closed P0</th><th>Closed P1</th></tr></thead><tbody id="board-daily"></tbody></table></div><p id="board-src" class="source-status">No verified board snapshot yet.</p></section></div>
 <div class="view" id="v-log" role="tabpanel" aria-labelledby="tab-log" hidden><section class="card" aria-labelledby="h-log"><h2 id="h-log">Deploy log · last 24 hours</h2><div id="log" class="log" data-panel-fallback="log"><p class="unavailable">Unavailable: no verified deploy-log read received yet.</p></div></section></div>
@@ -40,4 +43,5 @@
 </main><div class="cap" aria-hidden="true"></div><footer>Read-only brief · Live sources are checked independently. Unknown never means zero.</footer>
 </div>
 <script defer src="./home-fallback.js"></script><script id="brief-home-module" type="module" src="./home.mjs"></script>
+<script type="module" src="./metrics/app.mjs"></script>
 </body></html>

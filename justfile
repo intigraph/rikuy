@@ -22,3 +22,6 @@ book:
 installer-check:
     sh -n install.sh
     python3 scripts/test-install-release.py
+
+# Repository-wide validation entrypoint.
+check: ci

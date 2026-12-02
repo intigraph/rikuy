@@ -1,0 +1,13 @@
+.metrics-panels{display:grid;gap:4px;min-width:0}
+.metrics-panels .tiles{grid-template-columns:repeat(2,minmax(0,1fr))}
+.metrics-panels .tile.unknown .v{font-size:clamp(16px,4vw,26px);overflow-wrap:anywhere}
+.metrics-panels .tile{display:flex;flex-direction:column}
+.metrics-panels .tile .k{order:-1}
+.metrics-panels .note{margin:5px 0 0}
+.metrics-panels table{width:100%;border-collapse:collapse;font-size:12px;table-layout:fixed}
+.metrics-panels th,.metrics-panels td{padding:6px 3px;overflow-wrap:anywhere}
+.metrics-chart{position:relative;height:160px;margin:28px 0 12px;display:flex;align-items:flex-end;gap:8px;padding:0 8px;border-bottom:1px solid var(--c-dim)}
+.metrics-bars{height:100%;flex:1;display:flex;align-items:flex-end;gap:3px;min-width:0}
+.metrics-bar{flex:1;background:var(--c-live);min-width:0}
+.metrics-bar.closed{background:var(--c-quiet)}
+.metrics-cap{height:0;position:absolute;left:0;right:0;border-top:2px dashed var(--c-ask);font-size:11px;color:var(--c-ask);z-index:1;pointer-events:none}

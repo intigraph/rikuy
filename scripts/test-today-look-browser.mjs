@@ -73,7 +73,7 @@ try{
     if(shots){await page.waitForTimeout(1200);await mkdir(shots,{recursive:true});await page.screenshot({path:resolve(shots,'today-390x844.png')});await page.screenshot({path:resolve(shots,'today-390-full.png'),fullPage:true});}
     const widths={};
     const settled=failures.length;
-    for(const tab of ['Today','Next','Pace','Board','Log','Explore']){
+    for(const tab of ['Today','Next','Metrics','Pace','Board','Log','Explore']){
       await page.getByRole('tab',{name:tab}).click();
       widths[tab]=await page.evaluate(()=>document.documentElement.scrollWidth-innerWidth);
       if(shots&&tab==='Pace')await page.waitForTimeout(800),await page.screenshot({path:resolve(shots,'pace-390x844.png')});
@@ -87,7 +87,7 @@ try{
     assert.deepEqual([...failures,...late],[]);
     await context.close();
   }
-  // 3. Phone first screen at 412x915: all six tabs reachable without clipping,
+  // 3. Phone first screen at 412x915: all seven tabs reachable without clipping,
   // three asks with their choices and the P0 count above the fold, the page
   // status on one line, and no horizontal overflow. The same check runs again
   // with the root font at 112.5%, the way a phone with a larger system font
@@ -114,8 +114,8 @@ try{
     console.log(`Today phone first screen at 412x915, root font ${scale}:`,JSON.stringify(m));
     if(shots)await mkdir(shots,{recursive:true}),await page.screenshot({path:resolve(shots,`today-412x915-font-${scale.replace('%','pct')}.png`)});
     phoneSizes[scale]=m.qSize;
-    assert.equal(m.tabs,6);
-    assert.deepEqual(m.clipped,[],`all six tabs are reachable without clipping at 412 px (font ${scale})`);
+    assert.equal(m.tabs,7);
+    assert.deepEqual(m.clipped,[],`all seven tabs are reachable without clipping at 412 px (font ${scale})`);
     assert.ok(m.scrollWidth<=412,`no horizontal overflow at 412 px (font ${scale}, scrollWidth ${m.scrollWidth})`);
     assert.ok(m.asks>=3,`at least three asks with their choices on the first screen (font ${scale}, saw ${m.asks})`);
     assert.equal(m.p0,'3 P0');assert.ok(m.p0Visible,`the P0 count is on the first screen (font ${scale})`);
