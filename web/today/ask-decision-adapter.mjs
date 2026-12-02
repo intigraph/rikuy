@@ -37,7 +37,7 @@ const refuse = key => Object.freeze({enabled: false, reason: NOT_ADMITTED[key]})
 const fn = (value, ...names) => !!value && names.every(name => typeof value[name] === 'function');
 
 export function makeAskDecisionAdapter(deployment = {}) {
-  const {identity, environment, boundary, readRequest, transport, nativeSettlement, openStore = PendingStore.open} = deployment ?? {};
+  const {identity, environment, boundary, readRequest, transport, nativeSettlement, acknowledgementReader, openStore = PendingStore.open} = deployment ?? {};
   // Checked once per factory: a missing piece refuses every card the same way.
   let who, b, problem = null;
   try {who = enrolledIdentity(identity);} catch {problem = 'signer';}
@@ -56,6 +56,6 @@ export function makeAskDecisionAdapter(deployment = {}) {
       writer = new PendingWrite({identity: who, store, transport, sign: webauthnSigner(who, environment)});
     }
     const card = Object.freeze({...row});
-    return Object.freeze({enabled: true, boundary: b, identity: who, writer, nativeSettlement, read: () => readRequest(card)});
+    return Object.freeze({enabled: true, boundary: b, identity: who, writer, nativeSettlement, acknowledgementReader, read: () => readRequest(card)});
   };
 }

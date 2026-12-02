@@ -1,0 +1,14 @@
+@prefix r: <https://intigraph.github.io/rikuy/ns#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+
+# Data only. Loading this shape grants no writer or graph authority.
+# Verified-answer membership is enforced by the producer; the reader ignores
+# acknowledgements outside its verified operation population.
+r:Acknowledgement a rdfs:Class ; rdfs:label "Rikuy acknowledgement" .
+r:AcknowledgementShape a sh:NodeShape ; sh:targetClass r:Acknowledgement ;
+    sh:property [ sh:path r:operation ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path r:notice ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:string ] ;
+    sh:property [ sh:path r:heardBy ; sh:minCount 1 ; sh:maxCount 1 ; sh:nodeKind sh:IRI ] ;
+    sh:property [ sh:path r:heardAt ; sh:minCount 1 ; sh:maxCount 1 ; sh:datatype xsd:dateTime ; sh:pattern "(Z|[+-](0[0-9]|1[0-4]):[0-5][0-9])$" ] .
