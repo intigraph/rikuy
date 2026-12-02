@@ -26,7 +26,7 @@ test('malformed, negative, duplicate and out-of-window evidence fails closed',()
   assert.throws(()=>restoreTime([{...data.restore[0],firstFailedAt:'2026-10-01T00:00:00Z'}],params));
 });
 test('bounded responses, query identity and coverage control independent panels',()=>{
-  for(const patch of [{count:99},{truncated:true},{query:'another'},{sparql:'SELECT * {}'},{rows:Array(101).fill(data.asks[0]),count:101}]){
+  for(const patch of [{count:99},{truncated:true},{query:'another'},{sparql:'SELECT * {}'},{rows:Array(401).fill(data.asks[0]),count:401}]){
     const v=metricsView({...results,asks:{...results.asks,...patch}},sources);assert.equal(v.asks.value,null);assert.equal(v.frequency.value,2);
   }
   const v=metricsView(results,{...sources,steps:{...sources.steps,coverageVerified:false}});assert.equal(v.lead.value,null);assert.equal(v.failure.value,12.5);
