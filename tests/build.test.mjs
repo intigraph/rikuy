@@ -33,6 +33,9 @@ test('Today publishes beside the retained legacy and experimental surfaces with 
  for(const name of ['home.mjs','home.css','home-fallback.js','feed.mjs','reader-config.mjs'])assert.equal(await readFile('dist/today/'+name,'utf8'),await readFile('web/today/'+name,'utf8'));
  assert.match(await readFile('dist/today/reader-config.mjs','utf8'),/enabled=false/);
  assert.match(await readFile('dist/today/home.mjs','utf8'),/readerConfig.enabled===true\?main\(\)/);
+ assert.match(today,/id="tab-metrics"/);
+ for(const name of ['app.mjs','model.mjs','view.mjs','reader.mjs','config.mjs','style.css'])assert.equal(await readFile('dist/today/metrics/'+name,'utf8'),await readFile('web/today/metrics/'+name,'utf8'));
+ assert.match(await readFile('dist/today/metrics/config.mjs','utf8'),/enabled=false/);
  await access('dist/legacy/index.html');
  assert.equal(JSON.parse(await readFile('dist/today/changes/admission.json','utf8')).enabled,false);
  await assert.rejects(access('dist/today/home-model.test.mjs'));

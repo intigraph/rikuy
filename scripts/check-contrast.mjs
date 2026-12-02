@@ -46,6 +46,7 @@ export const TODAY_PAIRS=[
   ['c-live','c-hatch',4.5,'Today priority badge, applied count'],
   ['c-cord','c-hatch',4.5,'Today tab ask-count badge'],
 ];
+TODAY_PAIRS.push(['c-live','c-field',3,'Metrics created bar'],['c-quiet','c-field',3,'Metrics closed bar'],['c-ask','c-field',4.5,'Metrics cap label and line']);
 const lum=hex=>{const [r,g,b]=[1,3,5].map(i=>{const c=parseInt(hex.slice(i,i+2),16)/255;return c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4;});return 0.2126*r+0.7152*g+0.0722*b;};
 export const ratio=(a,b)=>{const [x,y]=[lum(a),lum(b)].sort((p,q)=>q-p);return (x+0.05)/(y+0.05);};
 const problems=[];
@@ -58,7 +59,7 @@ for(const [fg,bg,min,where] of [...PAIRS,...TODAY_PAIRS]){
 const used=new Set(PAIRS.flatMap(([f,b])=>[f,b]));
 for(const name of Object.keys(tokens))if(!used.has(name))problems.push(`--${name} is in no checked pair`);
 // Single token source: Today's own stylesheets may not carry a raw colour.
-for(const name of ['home.css','look.css']){
+for(const name of ['home.css','look.css','metrics/style.css']){
   const css=readFileSync(resolve(import.meta.dirname,'../web/today',name),'utf8');
   const raw=css.match(/#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|(?<![-\w])(?:white|black)(?![-\w])/gi);
   if(raw)problems.push(`web/today/${name} has raw colours ${[...new Set(raw)].join(', ')}; use a --c-* token`);
