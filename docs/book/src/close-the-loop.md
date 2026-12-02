@@ -98,6 +98,20 @@ Defaults until the operator rules otherwise:
 - No quiet hours.
 - Pushes for the same trigger within a minute merge into one.
 
+The client is shipped off: `notificationsEnabled=false` and an empty
+`pushVapidPublicKey` in Today’s deployment-owned `reader-config.mjs`. Admitting
+notifications requires a public, uncompressed P-256 VAPID key in base64url form.
+In Today settings, an explicit Enable notifications tap requests permission,
+activates the local notification worker and exports a copyable subscription JSON
+packet. The operator registers that private packet separately; the page never
+uploads it. Permission alone does not prove sender registration or phone delivery.
+
+The worker accepts at most 2 KiB of JSON with `kind` (`new-ask`, `expiring-ask`,
+`unheard`), a positive integer `count` (at most 1,000,000), and a same-origin `url`.
+Only the count appears in the notification title. Invalid, unknown or oversized
+payloads show “Cards need you” and open Today. Click targets are checked again
+before opening. No sender, private VAPID key or deployment activation is included.
+
 ## Acceptance probes
 
 Each probe runs on the served system, after signed decisions are on.
