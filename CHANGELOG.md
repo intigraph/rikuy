@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.6.0...rikuy-v0.7.0) (2026-12-02)
+
+
+### Features
+
+* **layout:** load screen order from bounded layout records ([#69](https://github.com/intigraph/rikuy/issues/69)) ([0ed2b0e](https://github.com/intigraph/rikuy/commit/0ed2b0e487357933634949decd0b84b9394ffd4d))
+
 ## [0.6.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.5.0...rikuy-v0.6.0) (2026-12-02)
 
 
