@@ -63,7 +63,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
       let delivery;
       try {delivery = (await acknowledgementReader?.read(answers.map(a => operationIri(a.operationId))))?.get(operation);} catch {}
       const mark = node('p', deliveryLabel(delivery, now() * 1000));
-      mark.dataset.delivery = delivery?.state ?? 'Unknown'; mark.setAttribute('role', 'status');
+      mark.dataset.delivery = delivery?.state ?? 'Unknown'; mark.setAttribute('aria-live', 'polite');
       body.append(mark);
       const refreshDelivery = node('button', 'Refresh delivery');
       refreshDelivery.addEventListener('click', () => run(refresh)); body.append(refreshDelivery);
