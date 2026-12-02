@@ -59,9 +59,10 @@ A passkey is registered once per device, by hand.
    and says which graphs it may write and when it expires.
 3. The operator and the person compare fingerprints.
 
-The page accepts only passkeys that stay on one device. A passkey that syncs
-to a cloud account is declined. When choosing a signing device, check that it
-can create a passkey that stays on the device.
+The page accepts device-bound passkeys and synced (backup-eligible) ones, and
+reports which kind it got: the backup-eligible (BE) and backed-up (BS) flags
+are shown with the fingerprint, so the operator registers the key knowing
+whether it lives on one device or in a cloud account.
 
 ## What Quipu knows
 
