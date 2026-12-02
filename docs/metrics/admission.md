@@ -30,7 +30,7 @@ set each cap to the approved ceiling above plus one. The transport is same-origi
 read-only `/ask`, at most seven requests once per page load, 128 KiB per response,
 with a five-second abort deadline. There is no polling or alternative query path.
 
-Before activation, supply the registration tag and full goldblum commit SHA,
+Before activation, supply the registration tag and full deployment-repository commit SHA,
 ten timed runs with identical parameters (all samples, p50 and max), rows and
 source bounds, graph registration/coverage evidence, and rollback for **each**
 source. An aggregate's small output is not proof of cheap input. Existing DORA
