@@ -19,6 +19,14 @@
 <p id="connection" role="status" aria-live="polite" class="connection" tabindex="0">Unavailable: no verified live connection yet.</p>
 <noscript><p class="unavailable">Unavailable: JavaScript is disabled. Live reads require JavaScript.</p></noscript>
 <main>
+<details id="notification-settings" class="card" hidden><summary>Settings · Notifications</summary>
+<p>Notifications are off until you enable them. Lock-screen notices show counts only.</p>
+<button type="button" data-enable>Enable notifications</button>
+<p role="status" aria-live="polite">Notifications off.</p>
+<label>Subscription packet<textarea aria-label="Subscription packet" readonly hidden rows="8" style="width:100%;box-sizing:border-box"></textarea></label>
+<button type="button" data-copy hidden>Copy subscription packet</button>
+<p>Give the packet to your operator to register. Treat it as private. This page does not upload it.</p>
+</details>
 <div class="view" id="v-today" role="tabpanel" aria-labelledby="tab-today">
 <div id="overview" class="overview">
 <section class="brief-panel needs-you" aria-labelledby="h-asks"><h2 id="h-asks">Needs you</h2><p id="asks-status" class="source-status" data-panel-fallback="asks" tabindex="0">Unavailable: no verified asks read received yet.</p><div id="ask-top" data-panel-fallback="ask-top"></div><p id="ask-rest-count"></p></section>

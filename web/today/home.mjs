@@ -1,3 +1,4 @@
+import {notificationSettings} from './push.mjs';
 // Read-only Today view. Independent bounded readers and admitted projection
 // stats; no producer activation. Missing data never masquerades as empty.
 import {readJSON,validateEndpoint} from './feed.mjs';
@@ -183,6 +184,7 @@ async function main(){
 }
 // Navigation is local and remains usable before live-reader admission.
 tabs();
+notificationSettings(document.getElementById('notification-settings'),readerConfig);
 // Keep normal read budgets and late valid responses, but settle the interface
 // within four seconds. Unavailable is honest, even while a read is in flight.
 const deadline=setTimeout(()=>{for(const key of ['asks','priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);
