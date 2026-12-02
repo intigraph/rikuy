@@ -1,0 +1,28 @@
+@prefix r: <https://intigraph.github.io/rikuy/ns#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh: <http://www.w3.org/ns/shacl#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+@prefix schema: <http://schema.org/> .
+
+r:Layout a rdfs:Class ; rdfs:label "Screen layout" .
+r:PanelSlot a rdfs:Class ; rdfs:label "Positioned panel slot" .
+r:screen a rdf:Property ; rdfs:domain r:Layout ; rdfs:range xsd:string .
+r:slot a rdf:Property ; rdfs:domain r:Layout ; rdfs:range r:PanelSlot .
+r:panel a rdf:Property ; rdfs:domain r:PanelSlot ; rdfs:range xsd:string .
+r:position a rdf:Property ; rdfs:domain r:PanelSlot ; rdfs:range xsd:integer .
+r:width a rdf:Property ; rdfs:domain r:PanelSlot ; rdfs:range xsd:string .
+# Reuse schema:version, schema:validFrom and schema:validUntil. The slot set
+# ordered by position is the sequence; no RDF list traversal is required.
+# Shapes do not grant reads or registration. The client additionally verifies
+# unique positions/panels, complete known IDs, one record and active validity.
+r:LayoutShape a sh:NodeShape ; sh:targetClass r:Layout ;
+  sh:property [ sh:path r:screen ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( "today" "metrics" ) ] ;
+  sh:property [ sh:path schema:version ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ; sh:in ( 1 ) ] ;
+  sh:property [ sh:path schema:validFrom ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ; sh:lessThan schema:validUntil ] ;
+  sh:property [ sh:path schema:validUntil ; sh:datatype xsd:dateTime ; sh:minCount 1 ; sh:maxCount 1 ] ;
+  sh:property [ sh:path r:slot ; sh:minCount 1 ; sh:maxCount 31 ; sh:nodeKind sh:IRI ; sh:class r:PanelSlot ; sh:node r:PanelSlotShape ] .
+r:PanelSlotShape a sh:NodeShape ; sh:targetClass r:PanelSlot ;
+  sh:property [ sh:path r:panel ; sh:datatype xsd:string ; sh:minCount 1 ; sh:maxCount 1 ; sh:minLength 1 ] ;
+  sh:property [ sh:path r:position ; sh:datatype xsd:integer ; sh:minCount 1 ; sh:maxCount 1 ; sh:minInclusive 0 ] ;
+  sh:property [ sh:path r:width ; sh:datatype xsd:string ; sh:maxCount 1 ; sh:in ( "full" "half" "third" ) ] .

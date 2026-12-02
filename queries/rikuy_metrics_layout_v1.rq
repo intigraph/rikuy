@@ -1,0 +1,15 @@
+PREFIX r: <https://intigraph.github.io/rikuy/ns#>
+PREFIX schema: <http://schema.org/>
+# Fixed screen; no caller-controlled query text. Do not select one arbitrary
+# record: overlapping active records must reach the client and fail closed.
+SELECT ?layout ?screen ?version ?validFrom ?validUntil ?slot ?panel ?position ?width
+WHERE {
+  ?layout a r:Layout ; r:screen "metrics" ; schema:version ?version ;
+    schema:validFrom ?validFrom ; schema:validUntil ?validUntil ; r:slot ?slot .
+  BIND("metrics" AS ?screen)
+  ?slot a r:PanelSlot ; r:panel ?panel ; r:position ?position .
+  OPTIONAL { ?slot r:width ?width }
+  FILTER(?validFrom <= NOW() && NOW() < ?validUntil)
+}
+ORDER BY ?layout ?position ?slot
+LIMIT 32

@@ -1,16 +1,14 @@
+import {panelOrder,decodeLayout} from '../layout.mjs';
+export {panelOrder} from '../layout.mjs';
 import {storedRows} from '../stored-query.mjs';
 export const PANELS=Object.freeze(['delivery','throughput','asks']);
 export const QUERIES=Object.freeze({deployments:'camayoc_dora_deployments',steps:'camayoc_dora_change_steps',delivered:'camayoc_dora_change_deployed',restore:'camayoc_dora_time_to_restore',board:'seeds_board_metrics_v1',asks:'daily_brief_asks_v6',layout:'rikuy_metrics_layout_v1'});
-export const ROW_LIMITS=Object.freeze({deployments:3,steps:100,delivered:100,restore:100,board:31,asks:400,layout:1});
+export const ROW_LIMITS=Object.freeze({deployments:3,steps:100,delivered:100,restore:100,board:31,asks:400,layout:31});
 const unknown=reason=>({value:null,reason});
 const known=(value,unit)=>({value,unit});
 const count=v=>{if(!/^(0|[1-9][0-9]*)$/.test(String(v))||!Number.isSafeInteger(Number(v)))throw Error('Invalid count');return Number(v);};
 const instant=v=>{if(typeof v!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(v)||!Number.isFinite(Date.parse(v)))throw Error('Missing UTC timestamp');const t=Date.parse(v);if(new Date(t).toISOString().slice(0,19)!==v.slice(0,19))throw Error('Invalid calendar timestamp');return t;};
 const median=values=>{const a=[...values].sort((a,b)=>a-b),i=Math.floor(a.length/2);return a.length%2?a[i]:(a[i-1]+a[i])/2;};
-export function panelOrder(record){
-  if(record?.version!==1||!Array.isArray(record.panels)||record.panels.length!==PANELS.length||new Set(record.panels).size!==PANELS.length||record.panels.some(p=>!PANELS.includes(p)))return {panels:[...PANELS],fallback:true};
-  return {panels:[...record.panels],fallback:false};
-}
 export function deploymentMetrics(rows,params){
   const start=instant(params.start),end=instant(params.end),days=(end-start)/86400000;
   if(days<=0||days>31)throw Error('Window must be at most 31 days');
@@ -85,6 +83,6 @@ export function metricsView(results={},sources={}){
   attempt('restore',()=>{out.restore=restoreTime(rows('restore'),sources.restore.params);});
   attempt('board',()=>{out.weeks=weeklyRows(rows('board'),sources.board.fields);});
   attempt('asks',()=>{out.asks=askCount(rows('asks'));});
-  attempt('layout',()=>{const r=rows('layout');if(r.length!==1||typeof r[0].layout!=='string')throw Error('Missing layout');out.layout=panelOrder(JSON.parse(r[0].layout));});
+  out.layout=decodeLayout(results.layout,sources.layout,'metrics');
   return out;
 }

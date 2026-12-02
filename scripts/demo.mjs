@@ -1,3 +1,4 @@
+import {sources as metricsSources,results as metricsResults,layoutRows} from '../tests/metrics-fixture.mjs';
 import {createServer} from 'node:http';
 import {readFile,realpath} from 'node:fs/promises';
 import {resolve,extname,sep} from 'node:path';
@@ -14,6 +15,14 @@ const mime={'.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','
 const server=createServer(async(req,res)=>{
  try{
   const name=decodeURIComponent(new URL(req.url,'http://localhost').pathname);
+  if(name==='/today/metrics/config.mjs'){res.setHeader('content-type','text/javascript');return res.end('export const enabled=true; export const sources='+JSON.stringify(metricsSources)+';');}
+  if(name==='/today/reader-config.mjs'){res.setHeader('content-type','text/javascript');return res.end('export const enabled=false; export const layoutEnabled=true; export const layoutSource='+JSON.stringify({...metricsSources.layout,definition:{...metricsSources.layout.definition,name:'rikuy_today_layout_v1'}})+';');}
+  if(name==='/ask'&&req.method==='POST'){
+   let input='';for await(const chunk of req){input+=chunk;if(input.length>16384)throw Error('request too large');}
+   const {name:query}=JSON.parse(input),key=Object.keys(metricsSources).find(key=>metricsSources[key].definition.name===query);
+   const body=query==='rikuy_today_layout_v1'?{...metricsResults.layout,query,rows:layoutRows('today',['today','metrics','next','pace','board','log','explore']),count:7}:metricsResults[key];
+   if(!body)throw Error('unknown demo query');res.setHeader('content-type','application/json');return res.end(JSON.stringify(body));
+  }
   if(name==='/demo.mjs'){res.setHeader('content-type','text/javascript');return res.end(demoScript);}
   if(name==='/today/demo-asks/'){res.setHeader('content-type','text/html');return res.end(asksPage);}
   if(name==='/demo-today-asks.mjs'){res.setHeader('content-type','text/javascript');return res.end(asksScript);}

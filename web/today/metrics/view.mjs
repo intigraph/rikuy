@@ -1,8 +1,9 @@
+import {layoutLabel} from '../layout.mjs';
 const el=(tag,text,cls)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const value=m=>m.value===null?'UNKNOWN':Number.isInteger(m.value)?String(m.value):m.value.toFixed(2);
 function tile(label,m,key){const n=el('div',undefined,'tile'+(m.value===null?' unknown':''));n.dataset.metric=key;n.append(el('div',value(m),'v'),el('div',label,'k'),el('p',m.reason||m.unit,'note'));return n;}
 export function renderMetrics(root,view){
-  root.replaceChildren();root.append(el('p',view.layout.fallback?'Layout: built-in fallback · no valid layout record.':'Layout: verified record.','source-status'));
+  root.replaceChildren();root.append(el('p',layoutLabel(view.layout),'source-status'));
   const panels={};
   const panel=(key,title,kind)=>{const n=el('section',undefined,'brief-panel');n.dataset.panel=key;n.dataset.kind=kind;const h=el('h2',title);h.id='metrics-'+key;n.setAttribute('aria-labelledby',h.id);n.append(h);panels[key]=n;return n;};
   const delivery=panel('delivery','Delivery','tiles'),tiles=el('div',undefined,'tiles');

@@ -19,7 +19,7 @@ this public repository.
 | Time to restore | camayoc_dora_time_to_restore | At most 100 streaks | UNKNOWN | UNKNOWN | Disable Metrics reader |
 | Weekly created vs closed | seeds_board_metrics_v1 | At most 31 daily cohorts; live field bindings UNKNOWN | UNKNOWN | UNKNOWN | Disable Metrics reader |
 | Asks | daily_brief_asks_v6 | At most 400 gate rows, deduplicated by item | UNKNOWN | UNKNOWN | Disable Metrics reader |
-| Layout | rikuy_metrics_layout_v1 (proposed, registration UNKNOWN) | Exactly one JSON literal | UNKNOWN | UNKNOWN | Built-in order |
+| Layout | rikuy_metrics_layout_v1 (proposed, registration UNKNOWN) | At most 31 typed slots + overflow sentinel | UNKNOWN | UNKNOWN | Built-in order |
 
 The deployment owns exact stored templates, parameter definitions, parameters,
 source coverage, and receipts in `sources`. Query names are fixed by the client;
@@ -64,20 +64,21 @@ currently **0 of 6 verified**, not accepted or activated.
 
 ## Layout as data
 
-The proposed layout query returns one `layout` JSON literal:
+`shapes/layout.shapes.ttl` declares layouts and positioned slots as data in the
+existing Rikuy namespace. The fixed-screen definitions in `queries/` propose
+`rikuy_metrics_layout_v1` and `rikuy_today_layout_v1`. Registration and input
+read-cost approval remain separate and UNKNOWN. No production reads were run.
+Each query returns at most 32 rows; row 32 is an overflow sentinel, so at most
+31 complete slots are accepted. Multiple active layouts fail closed.
 
-```json
-{"version":1,"panels":["delivery","throughput","asks"]}
-```
+Metrics panels and Today tabs use the same typed-row validator. All built-in
+IDs must appear exactly once, with unique nonnegative integer positions, version
+1, matching screen and layout identity, and a current UTC validity interval.
+Optional width hints are `full`, `half`, or `third`; they do not alter rendering.
+Unknown IDs never create DOM content. Absent, malformed, truncated, inactive or
+failed reads restore the entire built-in order and show the reason.
 
-A separately admitted deployment query reads a fixed layout record in Quipu.
-Quipu only stores and queries data; it needs no Metrics-specific code or built-in
-vocabulary. The deployment owns the record IRI, predicates and template. The public
-client knows only these three panel identifiers and their panel kinds. Missing,
-malformed, duplicate, omitted, extra or unsupported panel identifiers reject the
-whole order and use the built-in order above. Layout cannot introduce HTML,
-endpoints, query names or executable content.
-
-Disable the reader flag to stop all Metrics reads, or re-pin the prior static
-artifact through the normal deployment path. Missing/invalid layout independently
-reverts to the built-in order. No signing or mutation path is added.
+Today layout admission uses `layoutEnabled` (false) and `layoutSource` (null) in
+reader-config.mjs, independently of other readers. It has the same receipt,
+coverage, identity, same-origin, 128 KiB and five-second bounds as Metrics.
+The demo supplies synthetic typed rows for both screens without production reads.

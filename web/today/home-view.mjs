@@ -116,9 +116,9 @@ export function show(view,focus=false,load=true){
 }
 export function tabs(){
   const list=[...document.querySelectorAll('.tabs [role=tab]')];
-  for(const [index,tab] of list.entries()){
+  for(const tab of list){
     tab.addEventListener('click',()=>{show(tab.dataset.v);history.replaceState(null,'','#'+tab.dataset.v);});
-    tab.addEventListener('keydown',event=>{const step=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;if(step){event.preventDefault();show(list[(index+step+list.length)%list.length].dataset.v,true);}});
+    tab.addEventListener('keydown',event=>{const step=event.key==='ArrowRight'?1:event.key==='ArrowLeft'?-1:0;if(step){event.preventDefault();const order=[...document.querySelectorAll('.tabs [role=tab]')],index=order.indexOf(tab);show(order[(index+step+order.length)%order.length].dataset.v,true);}});
   }
   // Today is the landing view. An explicit deep link can select another view.
   show(location.hash.slice(1)||'today');

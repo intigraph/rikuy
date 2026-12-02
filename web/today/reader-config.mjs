@@ -5,3 +5,7 @@ export const liveFeed=false;
 
 // Signing and native settlement require a separately admitted deployment factory.
 export const askDecisionsEnabled=false;
+
+// Layout admission is separate from the other Today sources.
+export const layoutEnabled=false;
+export const layoutSource=null;

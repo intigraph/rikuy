@@ -1,0 +1,6 @@
+{
+  "name": "rikuy_metrics_layout_v1",
+  "template": "PREFIX r: <https://intigraph.github.io/rikuy/ns#>\nPREFIX schema: <http://schema.org/>\n# Fixed screen; no caller-controlled query text. Do not select one arbitrary\n# record: overlapping active records must reach the client and fail closed.\nSELECT ?layout ?screen ?version ?validFrom ?validUntil ?slot ?panel ?position ?width\nWHERE {\n  ?layout a r:Layout ; r:screen \"metrics\" ; schema:version ?version ;\n    schema:validFrom ?validFrom ; schema:validUntil ?validUntil ; r:slot ?slot .\n  BIND(\"metrics\" AS ?screen)\n  ?slot a r:PanelSlot ; r:panel ?panel ; r:position ?position .\n  OPTIONAL { ?slot r:width ?width }\n  FILTER(?validFrom <= NOW() && NOW() < ?validUntil)\n}\nORDER BY ?layout ?position ?slot\nLIMIT 32\n",
+  "params": [],
+  "rowCap": 32
+}
