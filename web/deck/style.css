@@ -5,3 +5,5 @@ textarea { display: block; box-sizing: border-box; width: 100%; min-height: 6rem
 button { padding: .6rem 1rem; margin: .3rem; }
 [role="status"] { padding: 1rem; border: 1px solid currentColor; border-radius: .4rem; }
 section > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+/* Delivery uses text as well as state; fixed pair is WCAG AA (18.88:1). */
+[data-delivery] { color: #111; background: #fff; overflow-wrap: anywhere; animation: none; transition: none; }

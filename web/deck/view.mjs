@@ -1,11 +1,13 @@
 import {Unknown, NS, sha256} from './value.mjs';
 import {scope, readRequest, buildProposal} from './model.mjs';
 import {identity, readAnswer, disposition} from './evidence.mjs';
+import {operationIri} from './model.mjs';
+import {deliveryLabel} from './acknowledgement.mjs';
 import {applySettlement} from './settlement.mjs';
 
 // The deployment supplies bounded admitted readers and a durable PendingWrite.
 // No endpoint, raw query, credential, enrollment or automatic retry is here.
-export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, now = () => Math.floor(Date.now() / 1000)} = {}) {
+export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, acknowledgementReader, now = () => Math.floor(Date.now() / 1000)} = {}) {
   const document = root.ownerDocument;
   const node = (tag, text) => {const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n;};
   const status = node('p', 'Preview · signing is not configured.'), body = node('section');
@@ -56,6 +58,16 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     bundle = next; r = nextRequest; admitted = answers;
     body.replaceChildren(); body.dataset.state = view.state;
     body.append(node('h1', r.title), node('p', `Revision ${r.revision} · ${view.state}`));
+    if (view.state === 'ANSWERED') {
+      const operation = operationIri(view.answer.operationId);
+      let delivery;
+      try {delivery = (await acknowledgementReader?.read(answers.map(a => operationIri(a.operationId))))?.get(operation);} catch {}
+      const mark = node('p', deliveryLabel(delivery, now() * 1000));
+      mark.dataset.delivery = delivery?.state ?? 'Unknown'; mark.setAttribute('aria-live', 'polite');
+      body.append(mark);
+      const refreshDelivery = node('button', 'Refresh delivery');
+      refreshDelivery.addEventListener('click', () => run(refresh)); body.append(refreshDelivery);
+    }
     const note = node('textarea'); note.maxLength = 4096; note.setAttribute('aria-label', 'Comment');
     body.append(note);
     const addAction = (label, action, optionLabel = null) => {
