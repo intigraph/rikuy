@@ -1,8 +1,8 @@
 {
-  "candidate": "quipu 0.16.3\ngit_sha: 771e710de7294b718ceaa1a4b825fd28e4b34c23\ngit_dirty: false",
-  "native_library_sha256": "2ac7b3096f54903dd18664016fc7d102632cb8b079a4fbb239b8818b9d3e1ef8",
-  "helper_source_sha256": "4e78bbc7eeae503b1477881dc9c8e8a93f804fa15f7f12e5e034df11e9dd1bbd",
-  "fixture": "Disposable stores; generated software keys kept only in memory; local native methods and actual operator CLI; no HTTP/service/real credential or production profile union",
+  "candidate": "quipu 0.19.10\ngit_sha: 145c1492dbc64fa9daf271151ddc367e8698f637\ngit_dirty: false",
+  "native_library_sha256": "08c200131aa6ddc01ff381e6fe604f9296638b7d6a6f9b46e7a9115924b4a02e",
+  "helper_source_sha256": "2f143dd5c7ffdd6acafd1ac86cbdca131c60f97d543e95acfc3bd83c30202ae6",
+  "fixture": "Disposable stores; generated software keys kept only in memory; local native methods and actual operator CLI; loopback HTTPS process transport plus local native methods/operator CLI; no production endpoint, real credential or production profile union",
   "results": [
     {
       "case": "choose",
@@ -12,6 +12,12 @@
       "replay_no_mutation": true
     },
     {
+      "case": "choose-stored-reader",
+      "native_registered_queries": true,
+      "graph_creation_bound": true,
+      "typed_facts_and_provenance": true
+    },
+    {
       "case": "later",
       "state": "LATER",
       "canonical_native_match": true,
@@ -19,11 +25,52 @@
       "replay_no_mutation": true
     },
     {
+      "case": "later-stored-reader",
+      "native_registered_queries": true,
+      "graph_creation_bound": true,
+      "typed_facts_and_provenance": true
+    },
+    {
       "case": "comment",
       "state": "WAITING",
       "canonical_native_match": true,
       "native_verified": true,
       "replay_no_mutation": true
+    },
+    {
+      "case": "comment-stored-reader",
+      "native_registered_queries": true,
+      "graph_creation_bound": true,
+      "typed_facts_and_provenance": true
+    },
+    {
+      "case": "bound-choose",
+      "state": "ANSWERED",
+      "canonical_native_match": true,
+      "native_verified": true,
+      "replay_no_mutation": true
+    },
+    {
+      "case": "native-verifier-process-tls",
+      "native_store_dispatch": true,
+      "private_pipe": true,
+      "full_binding": true,
+      "unknown_ca_refused": true,
+      "forged_input_before_network": true,
+      "writer_calls": 0
+    },
+    {
+      "case": "native-process-verifier",
+      "actual_native_receipt": true,
+      "full_binding": true,
+      "wrong_target_and_replaced_graph_refused": true,
+      "caller_verified_flag_refused": true
+    },
+    {
+      "case": "bound-choose-stored-reader",
+      "native_registered_queries": true,
+      "graph_creation_bound": true,
+      "typed_facts_and_provenance": true
     },
     {
       "case": "forged",
@@ -47,6 +94,11 @@
     },
     {
       "case": "request-revision",
+      "refused_no_mutation": true,
+      "nonce_and_counter_unspent": true
+    },
+    {
+      "case": "target-revision",
       "refused_no_mutation": true,
       "nonce_and_counter_unspent": true
     },
@@ -76,6 +128,11 @@
       "deck_reader_refused": true
     },
     {
+      "case": "missing-linked-expectation",
+      "native_verified": true,
+      "deck_reader_refused": true
+    },
+    {
       "case": "missing-comment-floor",
       "native_verified": true,
       "deck_reader_refused": true,
@@ -88,6 +145,12 @@
     {
       "case": "ordinary-graph-and-other-request-revision",
       "deck_reader_refused": true
+    },
+    {
+      "case": "bounded-item-query-v2",
+      "full_status_iri": true,
+      "invalid_extra_status_visible": true,
+      "revision_overflow_refused": true
     }
   ]
 }

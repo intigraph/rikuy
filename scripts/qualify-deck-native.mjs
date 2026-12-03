@@ -1,7 +1,7 @@
 // # arming: agent-invoked explicit disposable qualification; no installed/default store.
 import {mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join, dirname, resolve} from 'node:path';
+import {join, resolve} from 'node:path';
 import {execFileSync, execFile} from 'node:child_process';
 import {createServer} from 'node:https';
 import {createHash, generateKeyPairSync, sign} from 'node:crypto';
@@ -12,10 +12,11 @@ import {admittedChallenge, readAnswer, disposition, readbackProof} from '../web/
 import {DeckReader, readerDefinitions, readerRows, NATIVE_PROVENANCE_NS} from '../web/deck/reader.mjs';
 import {verifySeedsAnswer} from './admission/verify-seeds-answer.mjs';
 import {settlementBinding} from '../web/deck/settlement.mjs';
-import {nativeLibraries} from './admission/native-libraries.mjs';
+import {nativeLibraries, nativeSearchPaths} from './admission/native-libraries.mjs';
 const cli = process.env.QUIPU_CLI, artifacts = process.env.QUIPU_ARTIFACTS;
 if (!cli || !artifacts) throw Error('Explicit candidate QUIPU_CLI and fresh QUIPU_ARTIFACTS JSONL required');
-const libraries = nativeLibraries(readFileSync(artifacts, 'utf8'),
+const inventory = readFileSync(artifacts, 'utf8');
+const libraries = nativeLibraries(inventory,
   {path: process.env.QUIPU_SERDE_JSON_ARTIFACT, sha256: process.env.QUIPU_SERDE_JSON_SHA256},
   path => createHash('sha256').update(readFileSync(path)).digest('hex'));
 const root = mkdtempSync(join(tmpdir(), 'rikuy-native-')), source = resolve(import.meta.dirname, '..');
@@ -79,8 +80,7 @@ async function admit(state, p = state.p) {
   return {issued, body, receipt, facts, row};
 }
 try {
-  const dependencyDirs = [...new Set([...libraries.values()].map(path => dirname(path)))];
-  const compile = ['--edition=2024', join(source, 'tests/native/deck-fixture.rs'), ...dependencyDirs.flatMap(path => ['-L', 'dependency=' + path]), ...[...libraries].flatMap(([name, path]) => ['--extern', `${name}=${path}`]), '-o', native];
+  const compile = ['--edition=2024', join(source, 'tests/native/deck-fixture.rs'), ...nativeSearchPaths(inventory), ...[...libraries].flatMap(([name, path]) => ['--extern', `${name}=${path}`]), '-o', native];
   const metadata = () => ({source_sha256: sha(readFileSync(join(source, 'tests/native/deck-fixture.rs'))), library_sha256: sha(readFileSync(libraries.get('quipu'))), serde_json_sha256: sha(readFileSync(libraries.get('serde_json'))), executable_sha256: sha(readFileSync(native))});
   if (buildAt || !process.env.QUIPU_NATIVE_FIXTURE) {
     try {execFileSync('rustc', compile, {stdio: ['ignore', 'pipe', 'pipe']});}

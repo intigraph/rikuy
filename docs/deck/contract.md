@@ -210,8 +210,14 @@ a real person.
 ### Running it
 
 Generate a fresh Cargo JSONL artifact inventory from the candidate Quipu
-checkout with `cargo test --no-run --message-format=json`. Set `QUIPU_CLI` to
-the clean candidate executable and `QUIPU_ARTIFACTS` to that inventory. Build
+checkout with `cargo build --locked --lib --bin quipu --message-format=json-render-diagnostics`. Set `QUIPU_CLI` to
+the clean candidate executable and `QUIPU_ARTIFACTS` to that inventory. Wait for
+the build to finish successfully before compiling the helper. Set
+`QUIPU_SERDE_JSON_ARTIFACT` and `QUIPU_SERDE_JSON_SHA256` to an explicit
+serde_json library from that inventory and its SHA-256 hash when ambiguous.
+The helper derives transitive dependency directories and build-script native
+search paths from the same inventory; only Quipu and serde_json receive
+explicit `--extern` bindings. Build
 outside the test HOME, then run under the normal HOME guard:
 
 ```sh
