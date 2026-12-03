@@ -49,6 +49,47 @@ async function loadToday({breakDependency=false}={}){
     assert.deepEqual(live,[],'default readers must remain off');
   } finally {await context.close();}
 }
+async function signingHandoff(){
+  const context=await browser.newContext(),page=await context.newPage(),blocked=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){blocked.push(route.request().url());return route.abort();}return route.continue();});
+  try{
+    await page.goto(origin+'/today/');
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'));
+    const url=await page.evaluate(async()=>{
+      const {setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
+      const {makeAskDecisionAdapter}=await import('/today/ask-decision-adapter.mjs');
+      const {requestPublication,revisionIri}=await import('/deck/model.mjs');
+      const boundary={requestGraph:'https://example.test/requests',answerGraph:'https://example.test/answers',itemGraph:'https://seeds.local/project/aegis',itemPrefix:'https://seeds.local/item/',revisionPredicate:'urn:revision',statusPredicate:'urn:status',openStatus:'urn:open'};
+      const ask={id:'https://example.test/request/1',revision:3,seed:boundary.itemPrefix+'aegis-fixture',itemRevision:7,title:'Synthetic choice',options:['Yes','No'],actions:['choose'],expiresAt:2000000000,settlement:{target:boundary.itemPrefix+'aegis-linked',targetRevision:4}};
+      const requestRow={graph:boundary.requestGraph,requestId:ask.id,currentRevision:ask.revision,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value,complete:true};
+      const identity={signer:'dGVzdA',audience:'synthetic-store',origin:'https://sign.example.test',rpId:'sign.example.test',actor:'fixture'};
+      const adapter=makeAskDecisionAdapter({identity,boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>({requestRow})});
+      const row={id:'aegis-fixture',kind:'ask',item:ask.seed,revision:7,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],unblocks:ask.settlement.target,expires:new Date(ask.expiresAt*1000).toISOString()};
+      window.handoffFixture={boundary,identity,requestRow};
+      setAskDecisionAdapter(adapter);renderAsks({rows:[row],incomplete:false},null,Date.now());
+      return (await adapter(row)).handoff.url;
+    });
+    const link=page.getByRole('link',{name:'Sign on the Deck'});
+    await link.waitFor();assert.equal(await link.getAttribute('href'),url);
+    assert.equal(page.url(),origin+'/today/','render must not navigate');
+    await page.evaluate(async url=>{
+      const {mountDeck}=await import('/deck/selected.mjs');
+      const f=window.handoffFixture,root=document.createElement('main');document.body.append(root);root.id='selected-test';
+      window.selectionSeen=null;
+      const config={enabled:true,boundary:f.boundary,identity:f.identity,writer:{identity:f.identity,store:{get:async()=>null}},read:async selection=>{window.selectionSeen=selection;return {complete:true,requestRow:f.requestRow,rows:[]};}};
+      await mountDeck(root,config,url);
+      window.validSelectionText=root.textContent;
+      const tampered=new URL(url);tampered.searchParams.set('itemRevision','99');
+      await mountDeck(root,config,tampered.href);
+    },url);
+    assert.match(await page.evaluate(()=>window.validSelectionText),/Synthetic choice/);
+    assert.match(await page.locator('#selected-test').textContent(),/handoff refused/);
+    assert.equal(await page.locator('#selected-test button').count(),0);
+    assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
+    console.log('PASS exact-request handoff card, no navigation on render, destination selection and tamper refusal');
+  }finally{await context.close();}
+}
 async function demoDecisionCards(){
   const context=await browser.newContext({viewport:{width:390,height:844}}),page=await context.newPage(),failures=[],live=[];
   page.on('pageerror',e=>failures.push(e.message));
@@ -225,6 +266,7 @@ async function demoHeldWork(){
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
   await loadToday();
+  await signingHandoff();
   await explicitAskRecord();
 await asksPerCardMetadata();
   await demoDecisionCards();

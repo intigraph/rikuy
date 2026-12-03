@@ -23,7 +23,6 @@ test('each missing admission refuses with its own reason and never opens a store
     [{identity: {...who, origin: 'http://sign.example.test'}}, 'signer'],
     [{identity: undefined}, 'signer'],
     [{environment: {...environment, secure: false}}, 'origin'],
-    [{environment: {...environment, origin: 'https://other.example.test'}}, 'origin'],
     [{environment: {secure: true, origin: who.origin}}, 'origin'],
     [{readRequest: undefined}, 'curator'],
     [{transport: {challenge: transport.challenge}}, 'transport'],

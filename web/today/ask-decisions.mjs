@@ -1,5 +1,6 @@
 import {mount} from '../deck/view.mjs';
 import {readRequest, scope} from '../deck/model.mjs';
+import {readSelection} from '../deck/handoff.mjs';
 import {GRAPH} from './knowledge/model.mjs';
 
 // A deployment may inject an admitted signer/reader/native Seeds adapter.
@@ -7,6 +8,17 @@ import {GRAPH} from './knowledge/model.mjs';
 export async function mountAskDecision(root, row, adapter) {
   if (row.kind !== 'ask' || typeof adapter !== 'function') throw Error('Typed Ask and admitted adapter required');
   const deps = await adapter(Object.freeze({...row}));
+  if (deps?.handoff) {
+    const url = new URL(deps.handoff.url);
+    const selection = readSelection(url);
+    if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/deck/' ||
+        selection.seed !== row.item || selection.itemRevision !== Number(row.revision) ||
+        selection.target !== row.unblocks || selection.expiresAt !== Date.parse(row.expires) / 1000 || selection.expiresAt <= Date.now() / 1000) throw Error('Invalid signing handoff');
+    const link = root.ownerDocument.createElement('a');
+    link.href = url.href; link.textContent = 'Sign on the Deck';
+    root.replaceChildren(link);
+    return;
+  }
   // A refusing adapter states why; the card shows that reason on disabled choices.
   if (deps?.enabled !== true || typeof deps.read !== 'function' || !deps.nativeSettlement) throw Object.assign(Error('Decision adapter is not admitted'), {reason: typeof deps?.reason === 'string' ? deps.reason : 'Signing not admitted on this deployment'});
   const b = scope(deps.boundary), read = deps.read;
