@@ -1,6 +1,6 @@
 {
   "source_revision": "80024e443907eea74eee6096d2f99c37d5f4c57d",
-  "reviewed_at": "2026-11-27T06:15:32.900257Z",
+  "reviewed_at": "2026-12-03T20:44:59.837067Z",
   "max_age_seconds": 2592000,
   "records": [
     {
@@ -70,7 +70,7 @@
       "source": "docs/book/src/reference.md",
       "subject": "http://aegis.gastown.local/ontology/doc/rikuy/docs%2Fbook%2Fsrc%2Freference.md",
       "summary": "Read the configuration reference before supplying a graph, exact query registration, accepted read cost or other deployment-owned evidence.",
-      "source_sha256": "7bb831dbbd8a5cb7867d7610abb1d0812c7f82e9a5b8f38c32862db356a99854",
+      "source_sha256": "fcc16a10699424a2c53de41dda459cbc4dab3c3b2ee9e6e7302365765338964e",
       "properties": {
         "startHereOrder": 2
       }
