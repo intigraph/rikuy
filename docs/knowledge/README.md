@@ -20,17 +20,29 @@ To use a published pendant, follow the
 - **Stored queries and validating shapes**, which travel with the share.
 
 Each summary is tied to the tracked file that defines it by that file's
-SHA-256 hash. If the file changes, the build refuses until someone reviews the
-summary and updates the hash. The native index must also resolve every curated
-pointer before the build can proceed.
+SHA-256 hash. CI, including merge-group runs, regenerates these hashes in the
+build checkout. The release renderer always emits hashes of the archived release
+bytes. A changed pin warns that its summary may need review, without blocking the
+renderer. The native index must also resolve every curated pointer before the
+build can proceed.
+
+Regeneration uses the existing read-only CI and merge-group path rather than bot
+commits, which would need branch write access and another check-triggering path.
+Generated hashes are build output; do not hand-commit refreshed pins. The checked-in
+pins remain a review baseline, not the authority for the emitted source hash.
+Alignment carrier seals below remain reviewed integrity inputs, not source pins.
+
 
 ## Keeping the summaries current
 
 When you change a file that `repository-knowledge.json` lists as a source:
 
 1. Re-read the summary and correct it if the file now says something else.
-2. Update `source_sha256` for every record that names that file.
-3. Update `reviewed_at`.
+2. Let CI regenerate `source_sha256`; do not edit or commit hashes by hand.
+   To regenerate a local build checkout, run
+   `python3 scripts/build-repository-knowledge.py --refresh`.
+3. Update `reviewed_at` only when you have reviewed the summaries. Automatic
+   regeneration preserves summaries and review dates.
 4. If you renamed a heading that a record's `subject` points at, update the
    subject's fragment.
 5. Run `python3 scripts/test-repository-knowledge.py`.

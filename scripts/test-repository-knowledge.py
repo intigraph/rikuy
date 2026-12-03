@@ -247,11 +247,37 @@ class Knowledge(unittest.TestCase):
             ):
                 self.render(lambda _: value)
 
-    def test_changed_source_refuses(self):
-        path = self.root / self.registry["records"][0]["source"]
-        path.write_text(path.read_text() + "\nchanged\n")
-        with self.assertRaisesRegex(ValueError, "witness changed"):
-            self.render()
+    def test_readme_edit_regenerates_hash_without_summary_review(self):
+        import hashlib
+
+        path = self.root / "README.md"
+        path.write_text(path.read_text() + "\nDocumentation update.\n")
+        expected = hashlib.sha256(path.read_bytes()).hexdigest()
+        before = json.loads(json.dumps(self.registry))
+        with self.assertWarnsRegex(UserWarning, "Summary may need review"):
+            text = self.render()
+        self.assertIn('sourceHash> "' + expected + '"', text)
+        regenerated = subprocess.run(
+            [sys.executable, str(ROOT / "scripts/build-repository-knowledge.py"),
+             "--refresh", "--source", str(self.root)],
+            capture_output=True, text=True, check=True,
+        )
+        self.assertIn("Summaries may need review for: README.md", regenerated.stderr)
+        after = json.loads((self.root / "docs/knowledge/repository-knowledge.json").read_text())
+        for record in before["records"]:
+            if record["source"] == "README.md":
+                record["source_sha256"] = expected
+        self.assertEqual(after, before)
+        self.assertEqual(module.refresh(self.root), set())
+        self.assertEqual(self.render(), text)
+
+    def test_unsafe_missing_and_symlink_source_refuse(self):
+        for path in ("../outside", "/outside", "missing-file"):
+            with self.subTest(path=path), self.assertRaises((ValueError, FileNotFoundError)):
+                module.source_digest(self.root, path)
+        (self.root / "escape").symlink_to(ROOT / "README.md")
+        with self.assertRaisesRegex(ValueError, "invalid source witness path"):
+            module.source_digest(self.root, "escape")
 
     def test_guessed_identity_refuses(self):
         self.registry["records"][0]["subject"] = "https://example.org/guessed"
