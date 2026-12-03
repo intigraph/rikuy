@@ -97,3 +97,28 @@ Clone the repository, check out the revision you want, and run
 
 Keep any other revisions you still use. Removing the files does not touch
 Quipu data or your web server's configuration.
+
+### Ask signing handoff
+
+A deployment may supply `askDecisionAdapter` together with
+`askDecisionsEnabled: true`. `makeAskDecisionAdapter` uses the enrolled identity's
+HTTPS origin as the signing destination. On another secure origin it requires an
+admitted curator read and boundary, validates the displayed card against that
+request, then returns `{handoff: {url}}`. Today renders **Sign on the Deck** as a
+link; evaluating or rendering the adapter never navigates or signs.
+
+The `/deck/` URL contains `request`, `revision`, `seed`, `itemRevision`, `target`,
+`targetRevision`, and `expiresAt`. These fields select evidence, not authority.
+The destination's admitted `config.read(selection)` must return one bounded
+request/answer bundle. Deck validates every field against the curated request,
+including expiry, before displaying controls and on every subsequent read.
+It retains its own signer, transport, storage and native settlement admission.
+A malformed, mismatched or expired selection is refused with a reason.
+
+Both public configs remain disabled. Deploy the destination support and its
+admitted configuration before opting Today into handoff. Deployment configuration
+and live browser acceptance are separate from this source change. Roll back the
+opt-in by restoring the previous reader config (in particular
+`askDecisionsEnabled: false` and no adapter); choices again show their existing
+disabled reasons. No production query registration or signing enrollment is
+performed by this source change.

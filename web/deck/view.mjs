@@ -103,5 +103,5 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     await controls();
   }
   try {await refresh();}
-  catch {body.replaceChildren(); status.textContent = 'UNKNOWN · request or verified answer evidence unavailable.';}
+  catch (error) {body.replaceChildren(); status.textContent = error?.reason || 'UNKNOWN · request or verified answer evidence unavailable.';}
 }

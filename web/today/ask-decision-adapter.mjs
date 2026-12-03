@@ -1,3 +1,4 @@
+import {handoffUrl, cardRequest} from '../deck/handoff.mjs';
 import {scope} from '../deck/model.mjs';
 import {identity as enrolledIdentity} from '../deck/evidence.mjs';
 import {webauthnSigner} from '../deck/sign.mjs';
@@ -13,6 +14,9 @@ import {PendingStore} from '../deck/storage.mjs';
 // transport and native Seeds settlement for mountAskDecision. It owns no
 // store, endpoint or writer of its own, and has no unsigned fallback: a
 // decision is the enrolled operator's signature or it is not offered.
+// On another secure origin, only identity, boundary and the admitted curator
+// read are needed: return {handoff: {url}} to the identity's HTTPS /deck/.
+// This branch never opens storage, constructs a writer, or navigates.
 //
 // deployment = {
 //   identity,          enrolled signer {signer, audience, origin, rpId, actor}
@@ -40,16 +44,26 @@ export function makeAskDecisionAdapter(deployment = {}) {
   const {identity, environment, boundary, readRequest, transport, nativeSettlement, acknowledgementReader, openStore = PendingStore.open} = deployment ?? {};
   // Checked once per factory: a missing piece refuses every card the same way.
   let who, b, problem = null;
+  let foreign = false;
+  try {
+    const source = new URL(environment?.origin);
+    foreign = environment?.secure === true && source.protocol === 'https:' && source.origin === environment.origin && source.origin !== identity?.origin;
+  } catch {}
   try {who = enrolledIdentity(identity);} catch {problem = 'signer';}
-  if (!problem && (environment?.secure !== true || environment.origin !== who.origin || !fn(environment.credentials, 'get'))) problem = 'origin';
+  if (!problem && !foreign && (environment?.secure !== true || environment.origin !== who.origin || !fn(environment.credentials, 'get'))) problem = 'origin';
   if (!problem && typeof readRequest !== 'function') problem = 'curator';
-  if (!problem && !fn(transport, 'challenge', 'commit', 'receipt', 'readback')) problem = 'transport';
-  if (!problem && !fn(nativeSettlement, 'settle', 'reconcile')) problem = 'settlement';
+  if (!problem && !foreign && !fn(transport, 'challenge', 'commit', 'receipt', 'readback')) problem = 'transport';
+  if (!problem && !foreign && !fn(nativeSettlement, 'settle', 'reconcile')) problem = 'settlement';
   if (!problem) {try {b = scope(boundary);} catch {problem = 'boundary';}}
   let writer;
   return async row => {
     if (problem) return refuse(problem);
     if (row?.kind !== 'ask') return refuse('ask');
+    if (foreign) {
+      const bundle = await readRequest(Object.freeze({...row}));
+      const request = cardRequest(bundle?.requestRow, b, row);
+      return Object.freeze({handoff: Object.freeze({url: handoffUrl(who.origin, request)})});
+    }
     if (!writer) {
       let store;
       try {store = await openStore(who, b);} catch {return refuse('store');}
