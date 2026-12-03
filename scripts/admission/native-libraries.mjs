@@ -1,3 +1,5 @@
+import {dirname} from 'node:path';
+
 // Resolve only artifacts present in the complete Cargo producer inventory.
 // An ambiguous serde_json build requires an explicit file+hash pin; rustc must
 // still prove that this exact crate's types link to the selected Quipu library.
@@ -24,4 +26,26 @@ export function nativeLibraries(raw, {path, sha256} = {}, hashFile) {
     }
   }
   return result;
+}
+
+// Cargo may use a shared deps directory or per-crate artifact directories.
+// Use the producer inventory for both layouts and for build-script native libs.
+export function nativeSearchPaths(raw) {
+  const dependency = new Set(), native = new Set();
+  for (const line of raw.split('\n')) {
+    let record; try {record = JSON.parse(line);} catch {continue;}
+    if (record.reason === 'compiler-artifact' && !record.profile?.test) {
+      for (const path of record.filenames ?? []) {
+        if (/\.(rlib|rmeta|so|dylib|dll)$/.test(path)) dependency.add(dirname(path));
+      }
+    }
+    if (record.reason === 'build-script-executed') {
+      for (const path of record.linked_paths ?? []) {
+        // Cargo encodes rustc's optional search kind in this field.
+        native.add(path.replace(/^(native|dependency|framework|all|crate)=/, ''));
+      }
+    }
+  }
+  return [...[...dependency].flatMap(path => ['-L', 'dependency=' + path]),
+    ...[...native].flatMap(path => ['-L', 'native=' + path])];
 }
