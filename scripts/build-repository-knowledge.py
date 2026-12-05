@@ -6,6 +6,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import sys
 from urllib.parse import quote
 
 A = "http://aegis.gastown.local/ontology/"
@@ -15,6 +16,23 @@ PROV = "http://www.w3.org/ns/prov#"
 XSD = "http://www.w3.org/2001/XMLSchema#"
 KINDS = {"idea", "interface", "decision", "start-here"}
 PROPERTIES = {"interfaceKind", "publicName", "status", "supersessionStatus", "startHereOrder", "glossaryTerm"}
+
+
+def source_witnesses(source, records):
+    """Bind output to build bytes; stored hashes only flag possible review drift."""
+    source = Path(source).resolve()
+    hashes = {}
+    for record in records:
+        path = record["source"]
+        witness = source / path
+        if (Path(path).is_absolute() or ".." in Path(path).parts
+                or not witness.resolve().is_relative_to(source)):
+            raise ValueError("invalid source witness path: " + path)
+        if path not in hashes:
+            hashes[path] = hashlib.sha256(witness.read_bytes()).hexdigest()
+        if hashes[path] != record["source_sha256"]:
+            print("WARNING: summary may need review after source changed: " + path, file=sys.stderr)
+    return hashes
 
 
 def render(source, revision, lookup):
@@ -28,6 +46,7 @@ def render(source, revision, lookup):
         raise ValueError("freshness requires an explicit UTC review time and positive seconds")
     after = (reviewed + datetime.timedelta(seconds=age)).isoformat().replace("+00:00", "Z")
     records = registry["records"]
+    hashes = source_witnesses(source, records)
     if {record["kind"] for record in records} != KINDS:
         raise ValueError("ideas/interfaces/decisions/start-here inventory incomplete")
     lines, seen = [], set()
@@ -45,14 +64,6 @@ def render(source, revision, lookup):
 
     for record in records:
         path = record["source"]
-        witness = source / path
-        if (
-            Path(path).is_absolute()
-            or ".." in Path(path).parts
-            or not witness.resolve().is_relative_to(source.resolve())
-            or hashlib.sha256(witness.read_bytes()).hexdigest() != record["source_sha256"]
-        ):
-            raise ValueError("source witness changed: " + path)
         subject = record["subject"]
         bases = (A + "doc/rikuy/" + quote(path, safe=""), A + "code/rikuy/" + quote(path, safe=""))
         if not any(subject == base or subject.startswith(base + "#") for base in bases):
@@ -80,7 +91,7 @@ def render(source, revision, lookup):
             raise ValueError("unreviewed or private summary")
         fact(subject, RDFS + "comment", summary)
         fact(subject, A + "knowledgeKind", record["kind"])
-        fact(subject, A + "sourceHash", record["source_sha256"])
+        fact(subject, A + "sourceHash", hashes[path])
         fact(subject, A + "reviewAfter", after, datatype=XSD + "dateTime")
         fact(subject, A + "maxAge", age, datatype=XSD + "integer")
         fact(subject, "http://purl.org/dc/terms/modified", registry["reviewed_at"], datatype=XSD + "dateTime")

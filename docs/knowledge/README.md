@@ -19,21 +19,27 @@ To use a published pendant, follow the
   starting points. They are listed in `repository-knowledge.json`.
 - **Stored queries and validating shapes**, which travel with the share.
 
-Each summary is tied to the tracked file that defines it by that file's
-SHA-256 hash. If the file changes, the build refuses until someone reviews the
-summary and updates the hash. The native index must also resolve every curated
-pointer before the build can proceed.
+Each summary carries the SHA-256 hash of its defining file from the actual
+build snapshot. CI and release builds regenerate these witnesses in the output;
+authors do not refresh generated hashes by hand. A changed source emits a
+warning to review the curated summary without refusing the build. The native
+index must still resolve every curated pointer before the build can proceed.
 
 ## Keeping the summaries current
 
 When you change a file that `repository-knowledge.json` lists as a source:
 
 1. Re-read the summary and correct it if the file now says something else.
-2. Update `source_sha256` for every record that names that file.
-3. Update `reviewed_at`.
-4. If you renamed a heading that a record's `subject` points at, update the
+2. Update `reviewed_at` only after actually reviewing the summaries. Regeneration
+   leaves the registry's review dates and text unchanged.
+3. If you renamed a heading that a record's `subject` points at, update the
    subject's fragment.
-5. Run `python3 scripts/test-repository-knowledge.py`.
+4. Run `python3 scripts/test-repository-knowledge.py`.
+
+The repository pendant CI controls exercise a README edit without a hash
+refresh. The same renderer runs on the release snapshot before publication,
+so the exported hash identifies the bytes that ship rather than the old review
+baseline. This avoids bot commits and preserves curated review metadata.
 
 ## Alignments: an empty carrier, on purpose
 

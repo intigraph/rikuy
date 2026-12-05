@@ -247,11 +247,41 @@ class Knowledge(unittest.TestCase):
             ):
                 self.render(lambda _: value)
 
-    def test_changed_source_refuses(self):
+    def test_readme_edit_regenerates_without_refresh(self):
+        import contextlib
+        import hashlib
+        import io
+
+        record = self.registry["records"][0]
+        path = self.root / "README.md"
+        path.write_text("Introduction.\n")
+        record.update(source="README.md", subject=module.A + "doc/rikuy/README.md",
+                      source_sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+        self.save()
+        registry_path = self.root / "docs/knowledge/repository-knowledge.json"
+        before = registry_path.read_bytes()
+        path.write_text("Introduction updated.\n")
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        warnings = io.StringIO()
+        with contextlib.redirect_stderr(warnings):
+            rendered = self.render()
+        self.assertIn('sourceHash> "' + digest + '"', rendered)
+        self.assertNotIn('sourceHash> "' + record["source_sha256"] + '"', rendered)
+        self.assertIn("summary", warnings.getvalue())
+        self.assertEqual(before, registry_path.read_bytes())
+        self.assertIn(record["summary"], rendered)
+        self.assertIn(self.registry["reviewed_at"], rendered)
+
+    def test_missing_or_escaping_source_refuses(self):
         path = self.root / self.registry["records"][0]["source"]
-        path.write_text(path.read_text() + "\nchanged\n")
-        with self.assertRaisesRegex(ValueError, "witness changed"):
+        path.unlink()
+        with self.assertRaises(FileNotFoundError):
             self.render()
+        for source in ("../outside", "/outside"):
+            self.registry["records"][0]["source"] = source
+            self.save()
+            with self.subTest(source=source), self.assertRaisesRegex(ValueError, "invalid source witness"):
+                self.render()
 
     def test_guessed_identity_refuses(self):
         self.registry["records"][0]["subject"] = "https://example.org/guessed"
