@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.8.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.7.0...rikuy-v0.8.0) (2026-12-05)
+
+
+### Features
+
+* **today:** hand off exact Ask requests to the signing Deck ([#73](https://github.com/intigraph/rikuy/issues/73)) ([cad79b2](https://github.com/intigraph/rikuy/commit/cad79b27daa037bc7e92c2d48d861ffeb61ebc32))
+
+
+### Bug Fixes
+
+* **deck:** qualify native fixture against Quipu 0.19.10 ([#71](https://github.com/intigraph/rikuy/issues/71)) ([eff1073](https://github.com/intigraph/rikuy/commit/eff10735f2845d8bc767afe218b8094de7d04ef4))
+* **knowledge:** regenerate source witnesses during builds ([#74](https://github.com/intigraph/rikuy/issues/74)) ([50752e6](https://github.com/intigraph/rikuy/commit/50752e6ed477f5de5b245beda4fe009d4c2de7c8))
+
 ## [0.7.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.6.0...rikuy-v0.7.0) (2026-12-02)
 
 
