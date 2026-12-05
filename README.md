@@ -179,3 +179,7 @@ in public builds. Registration, read-cost approval and activation are separate
 operator steps; this source change grants none of them. `just demo` serves a
 synthetic reversed layout at `/today/` and `/today/#metrics`, without production
 queries. Missing metric and work evidence remains UNKNOWN in that demo.
+
+The disabled [Spend panel](docs/spend.md) has a synthetic demo at
+`/today/demo-spend/` when running `npm run demo`. Query registration and live
+activation are separate from this source delivery.
