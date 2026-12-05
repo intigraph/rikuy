@@ -1,5 +1,5 @@
 // Screen vocabulary is local: records can reorder existing panels, never mint UI.
-export const PANELS=Object.freeze({today:Object.freeze(['needs-you','overview','changes','other-decisions','deferred','watches','later','held']),metrics:Object.freeze(['delivery','throughput','asks'])});
+export const PANELS=Object.freeze({today:Object.freeze(['needs-you','overview','changes','other-decisions','deferred','watches','later','held','spend']),metrics:Object.freeze(['delivery','throughput','asks'])});
 export const QUERY='rikuy_layout_v1';
 export const fallback=(screen,reason)=>({panels:[...PANELS[screen]],fallback:true,reason});
 export const layoutLabel=view=>view.fallback?`layout: built-in (${view.reason})`:'layout: Quipu record';

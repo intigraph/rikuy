@@ -1,0 +1,24 @@
+{
+  "name": "rikuy_work_item_spend_v1",
+  "description": "PROPOSAL ONLY. One day maximum, fixed example graph; normalized disjoint request evidence required. Registration and served-plan cost approval are separate. At 64 rows completeness is UNKNOWN.",
+  "template": "PREFIX r: <https://intigraph.github.io/rikuy/ns#>\nPREFIX xsd: <http://www.w3.org/2001/XMLSchema#>\nSELECT (<{workitem}> AS ?workitem) ('{start}' AS ?start) ('{end}' AS ?end) ?source ?harness ?model\n (SUM(IF(BOUND(?item) && ?item = <{workitem}>, ?used, 0)) AS ?tokens)\n (COUNT(*) - COUNT(?used) AS ?missingTokens)\n (SUM(IF(BOUND(?item) && ?item = <{workitem}>, 1, 0)) AS ?attributed)\n (SUM(IF(!BOUND(?item), 1, 0)) AS ?unattributed)\n (SUM(IF(BOUND(?item) && ?item != <{workitem}>, 1, 0)) AS ?other)\nWHERE {\n GRAPH <https://example.org/graph/request-usage> {\n  ?request a r:SpendRequest ; r:source ?source ; r:harness ?harness ; r:model ?model ; r:observedAt ?at .\n  FILTER(?at >= xsd:dateTime('{start}') && ?at < xsd:dateTime('{end}'))\n  OPTIONAL { ?request r:workitem ?item }\n  OPTIONAL { ?request r:tokens ?used }\n }\n}\nGROUP BY ?source ?harness ?model\nORDER BY ?source ?harness ?model\nLIMIT 64\n",
+  "params": [
+    {
+      "name": "workitem",
+      "type": "iri",
+      "required": true
+    },
+    {
+      "name": "start",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "end",
+      "type": "text",
+      "required": true
+    }
+  ],
+  "rowCap": 65,
+  "maxRows": 64
+}

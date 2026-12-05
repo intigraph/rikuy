@@ -1,3 +1,4 @@
+import {spendDemo} from './demo-spend.mjs';
 import {layoutSource,demoLayout} from './demo-layout.mjs';
 import {createServer} from 'node:http';
 import {readFile,realpath} from 'node:fs/promises';
@@ -22,6 +23,9 @@ const server=createServer(async(req,res)=>{
    const packet=JSON.parse(text);if(packet.name!=='rikuy_layout_v1')throw Error('demo query');
    res.setHeader('content-type','application/json');return res.end(JSON.stringify(demoLayout(packet.params)));
   }
+  if(name==='/today/demo-spend/'){res.setHeader('content-type','text/html');return res.end(await readFile(resolve(import.meta.dirname,'demo-spend.html')));}
+  if(name==='/demo-spend.mjs'){res.setHeader('content-type','text/javascript');return res.end(await readFile(resolve(import.meta.dirname,'../web/today/spend/demo.mjs')));}
+  if(name==='/demo-spend.json'){res.setHeader('content-type','application/json');return res.end(JSON.stringify(spendDemo()));}
   if(name==='/demo.mjs'){res.setHeader('content-type','text/javascript');return res.end(demoScript);}
   if(name==='/today/demo-asks/'){res.setHeader('content-type','text/html');return res.end(asksPage);}
   if(name==='/demo-today-asks.mjs'){res.setHeader('content-type','text/javascript');return res.end(asksScript);}
