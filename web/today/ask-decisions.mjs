@@ -17,6 +17,11 @@ export async function mountAskDecision(root, row, adapter) {
     const link = root.ownerDocument.createElement('a');
     link.href = url.href; link.textContent = 'Sign on the Deck';
     root.replaceChildren(link);
+    if (typeof deps.handoff.availabilityNote === 'string' && deps.handoff.availabilityNote) {
+      const note = root.ownerDocument.createElement('p');
+      note.textContent = deps.handoff.availabilityNote;
+      root.append(note);
+    }
     return;
   }
   // A refusing adapter states why; the card shows that reason on disabled choices.

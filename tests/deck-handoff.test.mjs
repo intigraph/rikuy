@@ -29,3 +29,26 @@ test('selection rejects tampering, duplicates, missing fields, and expiry', () =
   assert.throws(() => checkSelection(readSelection(url), request, request.expiresAt), /refused/);
   assert.throws(() => handoffUrl('http://sign.example.test', request), /refused/);
 });
+test('handoff carries an optional plain-text availability note without admitting signing', async () => {
+  const deployment = {identity: who, environment: {secure: true, origin: 'https://today.example.test'}, boundary, readRequest: async () => ({requestRow}), openStore: () => {throw Error('must not open');}};
+  for (const availabilityNote of ['Signing opens when a window is announced', '<img src=x onerror=alert(1)>', '', null, 42]) {
+    const result = await makeAskDecisionAdapter({...deployment, availabilityNote})(card);
+    assert.deepEqual(result.handoff, {url: handoffUrl(who.origin, request), ...(typeof availabilityNote === 'string' && availabilityNote ? {availabilityNote} : {})});
+  }
+});
+test('enabled Deck without selection prompts without reading; preview and malformed selection retain their behavior', async () => {
+  const {mountDeck} = await import('../web/deck/selected.mjs');
+  const root = {ownerDocument: {createElement: tag => ({tag, setAttribute() {}})}, replaceChildren(...children) {this.children = children;}};
+  let reads = 0;
+  const config = {enabled: true, read: async () => {reads++; throw Error('no request');}};
+  for (const url of ['https://sign.example.test/deck/', 'https://sign.example.test/deck/#section']) {
+    await mountDeck(root, config, url);
+    assert.match(root.children[0].textContent, /^No decision selected/);
+    assert.doesNotMatch(root.children[0].textContent, /UNKNOWN/);
+  }
+  await mountDeck(root, {...config, enabled: false}, 'https://sign.example.test/deck/');
+  assert.equal(root.children[0].textContent, 'Preview · signing is not configured.');
+  await mountDeck(root, config, 'https://sign.example.test/deck/?request=invalid');
+  assert.match(root.textContent, /handoff refused/);
+  assert.equal(reads, 0);
+});

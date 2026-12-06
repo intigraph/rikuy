@@ -64,7 +64,7 @@ async function signingHandoff(){
       const ask={id:'https://example.test/request/1',revision:3,seed:boundary.itemPrefix+'aegis-fixture',itemRevision:7,title:'Synthetic choice',options:['Yes','No'],actions:['choose'],expiresAt:2000000000,settlement:{target:boundary.itemPrefix+'aegis-linked',targetRevision:4}};
       const requestRow={graph:boundary.requestGraph,requestId:ask.id,currentRevision:ask.revision,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value,complete:true};
       const identity={signer:'dGVzdA',audience:'synthetic-store',origin:'https://sign.example.test',rpId:'sign.example.test',actor:'fixture'};
-      const adapter=makeAskDecisionAdapter({identity,boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>({requestRow})});
+      const adapter=makeAskDecisionAdapter({availabilityNote:'Signing window <img src=x onerror=alert(1)>',identity,boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>({requestRow})});
       const row={id:'aegis-fixture',kind:'ask',item:ask.seed,revision:7,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],unblocks:ask.settlement.target,expires:new Date(ask.expiresAt*1000).toISOString()};
       window.handoffFixture={boundary,identity,requestRow};
       setAskDecisionAdapter(adapter);renderAsks({rows:[row],incomplete:false},null,Date.now());
@@ -73,13 +73,22 @@ async function signingHandoff(){
     const link=page.getByRole('link',{name:'Sign on the Deck'});
     await link.waitFor();assert.equal(await link.getAttribute('href'),url);
     assert.equal(page.url(),origin+'/today/','render must not navigate');
+    assert.match(await link.locator('..').textContent(),/Signing window <img src=x onerror=alert\(1\)>/);
+    assert.equal(await link.locator('..').locator('img').count(),0);
     await page.evaluate(async url=>{
       const {mountDeck}=await import('/deck/selected.mjs');
       const f=window.handoffFixture,root=document.createElement('main');document.body.append(root);root.id='selected-test';
       window.selectionSeen=null;
       const config={enabled:true,boundary:f.boundary,identity:f.identity,writer:{identity:f.identity,store:{get:async()=>null}},read:async selection=>{window.selectionSeen=selection;return {complete:true,requestRow:f.requestRow,rows:[]};}};
+      let idleReads=0;
+      await mountDeck(root,{...config,read:async()=>{idleReads++;throw Error('must not read');}},location.origin+'/deck/');
+      if(idleReads!==0 || !root.textContent.startsWith('No decision selected') || root.textContent.includes('UNKNOWN') || root.querySelector('button')) throw Error('invalid empty selection state');
+      await mountDeck(root,{enabled:false},location.origin+'/deck/');
+      if(!root.textContent.includes('Preview')) throw Error('preview changed');
       await mountDeck(root,config,url);
       window.validSelectionText=root.textContent;
+      await mountDeck(root,{...config,read:async()=>({complete:false,requestRow:f.requestRow})},url);
+      if(!root.textContent.includes('UNKNOWN')) throw Error('selected evidence failure must remain UNKNOWN');
       const tampered=new URL(url);tampered.searchParams.set('itemRevision','99');
       await mountDeck(root,config,tampered.href);
     },url);

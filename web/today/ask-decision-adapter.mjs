@@ -25,6 +25,7 @@ import {PendingStore} from '../deck/storage.mjs';
 //   readRequest,       admitted curator read: async row => request/answer bundle
 //   transport,         attested-write {challenge, commit, receipt, readback}
 //   nativeSettlement,  trusted Seeds port {settle, reconcile}
+//   availabilityNote,  optional plain-text note on a signing handoff card
 //   openStore,         optional; defaults to the Deck PendingStore
 // }
 export const NOT_ADMITTED = Object.freeze({
@@ -62,7 +63,7 @@ export function makeAskDecisionAdapter(deployment = {}) {
     if (foreign) {
       const bundle = await readRequest(Object.freeze({...row}));
       const request = cardRequest(bundle?.requestRow, b, row);
-      return Object.freeze({handoff: Object.freeze({url: handoffUrl(who.origin, request)})});
+      return Object.freeze({handoff: Object.freeze({url: handoffUrl(who.origin, request), ...(typeof deployment.availabilityNote === 'string' && deployment.availabilityNote ? {availabilityNote: deployment.availabilityNote} : {})})});
     }
     if (!writer) {
       let store;
