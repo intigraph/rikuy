@@ -106,6 +106,14 @@ HTTPS origin as the signing destination. On another secure origin it requires an
 admitted curator read and boundary, validates the displayed card against that
 request, then returns `{handoff: {url}}`. Today renders **Sign on the Deck** as a
 link; evaluating or rendering the adapter never navigates or signs.
+The factory's deployment config accepts an optional `availabilityNote` string,
+returned as `handoff.availabilityNote` and displayed as plain text beside the
+handoff link (for example, "Signing opens when a window is announced"). Omit it
+for the existing link-only behavior. The note grants no signing authority.
+
+Opening an enabled Deck without a URL selection shows "No decision selected ·
+open a decision from the brief." and does not call the evidence reader.
+Evidence failures for a selected request still show UNKNOWN or a refusal.
 
 The `/deck/` URL contains `request`, `revision`, `seed`, `itemRevision`, `target`,
 `targetRevision`, and `expiresAt`. These fields select evidence, not authority.
