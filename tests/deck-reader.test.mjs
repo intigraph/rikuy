@@ -51,7 +51,7 @@ test('bounded source adapter reads exact requests, native receipts and complete 
 test('empty answer population needs positive request/item controls and graph bindings', async () => {
   const f = await fixture({change: (v, {role}) => role === 'answers' ? {...v, rows: [], count: 0} : v});
   assert.deepEqual((await f.reader.read(ask.id)).rows, []);
-  for (const role of ['request', 'item']) {
+  for (const role of ['item']) {
     const bad = await fixture({change: (v, ctx) => ctx.role === role ? {...v, rows: [], count: 0} : v});
     await assert.rejects(() => bad.reader.read(ask.id));
   }
@@ -148,4 +148,35 @@ test('bound Ask reader brackets linked revision and retains historical choices a
   let count = 0;
   const race = await fixture({requestValue: r, change: (v, c) => c.role === 'item' && c.options.body.params.seed === r.settlement.target && ++count === 2 ? {...v, rows: [{revision: 13, status: boundary.openStatus}]} : v});
   await assert.rejects(() => race.reader.read(r.id));
+});
+
+test('only verified zero request rows establish missing; integrity failures stay unverified', async () => {
+  const f = await fixture({change: (v, {role}) => role === 'request' ? {...v, rows: [], count: 0} : v});
+  assert.deepEqual(await f.reader.read(ask.id), {complete: true, requestRow: null, rows: []});
+  assert.equal(f.calls.some(c => c.body?.name === f.reader.definitions.answers.name), false);
+  for (const change of [v => ({...v, query: 'wrong'}), v => ({...v, truncated: true}), v => ({...v, count: 1})]) {
+    const bad = await fixture({change: (v, {role}) => role === 'request' ? change({...v, rows: [], count: 0}) : v});
+    await assert.rejects(() => bad.reader.read(ask.id), e => e.kind === 'integrity');
+  }
+});
+
+test('fetch failures, HTTP errors and deadlines are transport; content and bounds remain integrity', async () => {
+  const ctl = new AbortController(), options = {body: {}, signal: ctl.signal, cap: 100};
+  for (const fetcher of [async () => {throw new TypeError('blocked');}, async () => new Response('{}', {status: 503}), async () => new Response('{}', {status: 201})]) {
+    await assert.rejects(() => readerTransport('https://reader.example.test/', fetcher)('https://reader.example.test/ask', options), e => e.kind === 'transport');
+  }
+  for (const response of [new Response('{}', {headers: {'content-type': 'text/html'}}), new Response('x'.repeat(101), {headers: {'content-type': 'application/json'}})]) {
+    await assert.rejects(() => readerTransport('https://reader.example.test/', async () => response)('https://reader.example.test/ask', options), e => e.kind === 'integrity');
+  }
+  const f = await fixture({deadlineMs: 10, change: () => new Promise(() => {})});
+  await assert.rejects(() => f.reader.read(ask.id), e => e.kind === 'transport');
+});
+
+
+test('invalid UTF-8 and malformed JSON stay integrity failures through the real adapter', async () => {
+  for (const bytes of [new Uint8Array([255]), '{']) {
+    const f = await fixture();
+    f.reader.request = readerTransport(f.options.endpoint, async () => new Response(bytes, {headers: {'content-type': 'application/json'}}));
+    await assert.rejects(() => f.reader.read(ask.id), e => e.kind === 'integrity');
+  }
 });
