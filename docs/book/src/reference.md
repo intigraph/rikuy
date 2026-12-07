@@ -113,7 +113,32 @@ for the existing link-only behavior. The note grants no signing authority.
 
 Opening an enabled Deck without a URL selection shows "No decision selected ·
 open a decision from the brief." and does not call the evidence reader.
-Evidence failures for a selected request still show UNKNOWN or a refusal.
+Each status exposes `data-reason` for probes. Selection refusals state an action:
+
+| Code | Evidence and next step |
+| --- | --- |
+| `none` | No query string. Open a decision from the brief. |
+| `malformed` | Missing, duplicate or invalid selection fields. Open the decision again from the brief. |
+| `foreign` | The configured request space rejects the request IRI before any read. Open today's decision from the brief. |
+| `missing` | An admitted, complete request read returns zero rows. The decision was withdrawn or is not published; open today's decision. |
+| `superseded` | The same admitted request has a newer revision. Shows both revision numbers and a link to the admitted current revision. |
+| `expired` | The admitted expiry has passed. Shows local expiry time; open today's decision. |
+| `changed` | Selected seed, item revision, target, target revision or other selection fields differ. Open the decision again from the brief. |
+| `unreachable` | Fetch, HTTP or timeout failure. Nothing was signed; try again. |
+| `unverified` | Query identity, bounds or receipt verification fails. UNKNOWN; do not sign. |
+
+`config.requestSpace(iri)` is an optional deployment-owned predicate. If omitted,
+there is no pre-read request-space filter; the existing admitted read still
+validates the selection. `config.retired` may map exact rejected request IRIs to
+plain-text explanatory sentences with a next step. Rikuy ships no retired entries.
+Neither hook accepts content or authority from URL fields.
+
+Missing requests use the explicit admitted bundle
+`{complete: true, requestRow: null, rows: []}`. Missing or malformed bundle fields
+remain unverified. Comparison precedence is missing, superseded, expired, changed.
+Transport errors carry `Unknown.kind = 'transport'`; integrity errors carry
+`'integrity'` (the default). Pending-receipt and durable-storage uncertainty retain
+their existing UNKNOWN messages. Readers remain bounded and disabled by default.
 
 The `/deck/` URL contains `request`, `revision`, `seed`, `itemRevision`, `target`,
 `targetRevision`, and `expiresAt`. These fields select evidence, not authority.

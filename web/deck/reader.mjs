@@ -57,20 +57,26 @@ export function readerTransport(endpoint, fetcher = globalThis.fetch) {
     const url = new URL(address);
     if (url.origin !== origin.origin || !['/graphs', '/ask', '/attest/receipt'].includes(url.pathname) || !Number.isSafeInteger(cap) || cap < 1 || cap > 262144) throw new Unknown('Reader route or byte bound refused');
     if (url.pathname === '/graphs' ? body !== undefined || [...url.searchParams.keys()].join(',') !== 'graph' : url.search !== '' || body === undefined) throw new Unknown('Reader route parameters refused');
-    const response = await fetcher(url.href, {method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body), signal, redirect: 'error', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Quipu-Client': 'daily-brief'}});
-    if (!response.ok || response.redirected || response.url && new URL(response.url).origin !== origin.origin || !response.body || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) throw new Unknown('Reader HTTP response unavailable');
+    let response;
+    try {response = await fetcher(url.href, {method: body === undefined ? 'GET' : 'POST', body: body === undefined ? undefined : JSON.stringify(body), signal, redirect: 'error', credentials: 'omit', cache: 'no-store', headers: {'Content-Type': 'application/json', 'X-Quipu-Client': 'daily-brief'}});}
+    catch (error) {if (error instanceof Unknown) throw error; throw new Unknown('Reader fetch unavailable', 'transport');}
+    if (response.status !== 200) throw new Unknown('Reader HTTP response unavailable', 'transport');
+    if (response.redirected || response.url && new URL(response.url).origin !== origin.origin || !response.body || !/^application\/json(?:;|$)/i.test(response.headers.get('content-type') ?? '')) throw new Unknown('Reader HTTP response unavailable');
     const reader = response.body.getReader(), chunks = []; let size = 0;
     try {
       while (true) {
-        if (signal.aborted) throw new Unknown('Reader response aborted');
-        const {done, value} = await reader.read(); if (done) break;
+        if (signal.aborted) throw new Unknown('Reader response aborted', 'transport');
+        let part;
+        try {part = await reader.read();} catch {throw new Unknown('Reader stream unavailable', 'transport');}
+        const {done, value} = part; if (done) break;
         size += value.byteLength;
         if (size > cap) throw new Unknown('Reader response exceeds byte bound');
         chunks.push(value);
       }
       const bytes = new Uint8Array(size); let offset = 0;
       for (const chunk of chunks) {bytes.set(chunk, offset); offset += chunk.byteLength;}
-      return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));
+      try {return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));}
+      catch {throw new Unknown('Reader response decoding failed');}
     } finally {await reader.cancel().catch(() => {}); reader.releaseLock();}
   };
 }
@@ -95,11 +101,18 @@ export class DeckReader {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), this.deadlineMs);
     let aborted;
-    const abort = new Promise((_, reject) => {aborted = () => reject(new Unknown('Reader cycle deadline exceeded')); ctl.signal.addEventListener('abort', aborted, {once: true});});
+    const abort = new Promise((_, reject) => {aborted = () => reject(new Unknown('Reader cycle deadline exceeded', 'transport')); ctl.signal.addEventListener('abort', aborted, {once: true});});
     const call = async (path, body, cap = 262144) => {
-      if (ctl.signal.aborted) throw new Unknown('Reader cycle deadline exceeded');
-      const value = await Promise.race([this.request(new URL(path, this.endpoint).href, {body, signal: ctl.signal, cap}), abort]);
-      if (utf8(JSON.stringify(value)).length > cap || ctl.signal.aborted) throw new Unknown('Reader response exceeds bound');
+      if (ctl.signal.aborted) throw new Unknown('Reader cycle deadline exceeded', 'transport');
+      let value;
+      try {value = await Promise.race([this.request(new URL(path, this.endpoint).href, {body, signal: ctl.signal, cap}), abort]);}
+      catch (error) {
+        if (error instanceof Unknown) throw error;
+        if (error instanceof TypeError || error?.name === 'AbortError') throw new Unknown('Reader transport unavailable', 'transport');
+        throw error;
+      }
+      if (ctl.signal.aborted) throw new Unknown('Reader cycle deadline exceeded', 'transport');
+      if (utf8(JSON.stringify(value)).length > cap) throw new Unknown('Reader response exceeds bound');
       return value;
     };
     const ask = async (role, params) => {
@@ -108,7 +121,8 @@ export class DeckReader {
     };
     const requestRow = async () => {
       const rows = await ask('request', {requestId});
-      if (rows.length !== 1) throw new Unknown('Request revision missing or ambiguous');
+      if (!rows.length) return null;
+      if (rows.length !== 1) throw new Unknown('Request revision ambiguous');
       exact(rows[0], ['revision', 'revisionIri', 'manifest']);
       const row = {graph: this.boundary.requestGraph, requestId, currentRevision: rows[0].revision, revisionIri: rows[0].revisionIri, manifest: rows[0].manifest, complete: true};
       readRequest(row, this.boundary); return row;
@@ -131,7 +145,9 @@ export class DeckReader {
         if (!expected) throw new Unknown('Graph registration receipt missing');
         creationBinding(await call('/graphs?graph=' + encodeURIComponent(graph)), expected);
       }
-      const first = await requestRow(), askValue = readRequest(first, this.boundary);
+      const first = await requestRow();
+      if (first === null) return {complete: true, requestRow: null, rows: []};
+      const askValue = readRequest(first, this.boundary);
       const freshItem = await itemRow(askValue, !!askValue.settlement);
       const targetRequest = askValue.settlement ? {seed: askValue.settlement.target, itemRevision: askValue.settlement.targetRevision} : null;
       const targetItem = targetRequest ? await itemRow(targetRequest, true) : null;

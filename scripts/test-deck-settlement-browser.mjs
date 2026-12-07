@@ -14,7 +14,7 @@ try {
       const u = new URL(route.request().url());
       if (u.origin === 'https://sign.example.test') {
         if (u.pathname === '/') return route.fulfill({contentType: 'text/html', body: '<main></main>'});
-        if (/^\/(web\/deck\/[a-z-]+|tests\/deck-fixture|web\/today\/ask-decisions|web\/today\/ask-decision-adapter|web\/today\/knowledge\/model)\.mjs$/.test(u.pathname)) return route.fulfill({contentType: 'text/javascript', body: await readFile(root + u.pathname)});
+        if (/^\/(web\/deck\/[a-z-]+|tests\/deck-(?:fixture|reasons-fixture)|web\/today\/ask-decisions|web\/today\/ask-decision-adapter|web\/today\/knowledge\/model)\.mjs$/.test(u.pathname)) return route.fulfill({contentType: 'text/javascript', body: await readFile(root + u.pathname)});
       }
       blocked.push(u.href); await route.abort();
     });
@@ -97,6 +97,40 @@ try {
     if (process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted') {await page.screenshot({path: process.env.RIKUY_SETTLEMENT_DEMO_DIR + '/after.png'}); await page.waitForTimeout(1200);}
     assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
     console.log(`PASS ${mode}: synthetic admitted answer + native port; no external requests, no automatic resend`);
+    await context.close();
+  }
+  for (const code of ['none', 'malformed', 'foreign', 'missing', 'superseded', 'expired', 'changed', 'unreachable', 'unverified']) {
+    const context = await browser.newContext(), page = await context.newPage(), blocked = [], errors = [];
+    page.on('pageerror', error => errors.push(error.message));
+    await context.route('**/*', async route => {
+      const u = new URL(route.request().url());
+      if (u.origin === 'https://sign.example.test') {
+        if (u.pathname === '/') return route.fulfill({contentType: 'text/html', body: '<main></main>'});
+        if (/^\/(web\/deck\/[a-z-]+|tests\/deck-(?:fixture|reasons-fixture))\.mjs$/.test(u.pathname)) return route.fulfill({contentType: 'text/javascript', body: await readFile(root + u.pathname)});
+      }
+      blocked.push(u.href); await route.abort();
+    });
+    await page.goto('https://sign.example.test/');
+    const expected = await page.evaluate(async code => {
+      const {reasonFixture, reasonCases} = await import('/tests/deck-reasons-fixture.mjs');
+      const {mountDeck} = await import('/web/deck/selected.mjs');
+      const f = reasonFixture(code);
+      await mountDeck(document.querySelector('main'), f.config, f.url);
+      return {sentence: reasonCases[code], reads: f.reads(), admitted: f.admitted};
+    }, code);
+    const status = page.getByRole('status');
+    assert.equal(await status.getAttribute('data-reason'), code);
+    assert.ok((await status.textContent()).includes(expected.sentence));
+    assert.equal((await status.textContent()).includes('UNKNOWN'), code === 'unverified');
+    assert.equal(await page.locator('button').count(), 0);
+    assert.equal(expected.reads, ['none', 'malformed', 'foreign'].includes(code) ? 0 : 1);
+    if (code === 'superseded') {
+      const link = new URL(await status.locator('a').getAttribute('href'));
+      assert.equal(link.searchParams.get('revision'), String(expected.admitted.revision));
+      assert.equal(link.searchParams.get('request'), expected.admitted.id);
+    }
+    assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
+    console.log(`PASS typed Deck reason ${code}: synthetic evidence, no signing controls or external requests`);
     await context.close();
   }
 } finally {await browser.close();}

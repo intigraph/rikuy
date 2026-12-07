@@ -4,14 +4,15 @@ import {identity, readAnswer, disposition} from './evidence.mjs';
 import {operationIri} from './model.mjs';
 import {deliveryLabel} from './acknowledgement.mjs';
 import {applySettlement} from './settlement.mjs';
+import {DeckRefusal, reasonCode, showReason} from './reason.mjs';
 
 // The deployment supplies bounded admitted readers and a durable PendingWrite.
 // No endpoint, raw query, credential, enrollment or automatic retry is here.
-export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, acknowledgementReader, now = () => Math.floor(Date.now() / 1000)} = {}) {
+export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, acknowledgementReader, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
   const document = root.ownerDocument;
   const node = (tag, text) => {const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n;};
   const status = node('p', 'Preview · signing is not configured.'), body = node('section');
-  status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
+  status.setAttribute('data-reason', 'preview'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   root.replaceChildren(status, body);
   if (enabled !== true) return;
   const b = scope(boundary), operator = identity(who);
@@ -20,7 +21,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   const pending = () => writer.store.get();
   const disable = () => body.querySelectorAll('button').forEach(button => button.disabled = true);
   const settle = async (result, recover = false) => {
-    if (result?.state !== 'ACCEPTED') {status.textContent = 'Pending · receipt or read-back UNKNOWN. Use Recover receipt; do not sign again.'; return;}
+    if (result?.state !== 'ACCEPTED') {status.setAttribute('data-reason', 'pending'); status.textContent = 'Pending · receipt or read-back UNKNOWN. Use Recover receipt; do not sign again.'; return;}
     await refresh();
     const op = result.proposal.datums.find(d => d.p === NS + 'operationId')?.o.value;
     const answer = admitted.find(a => a.operationId === op && a.receiptIri === result.proof.receiptIri);
@@ -35,10 +36,15 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     if (busy) return;
     busy = true; root.setAttribute('aria-busy', 'true'); disable();
     try {await operation();}
-    catch {status.textContent = 'UNKNOWN · retained intent and source evidence need reconciliation.';}
+    catch (error) {
+      if (error instanceof DeckRefusal) {
+        body.replaceChildren();
+        if (onReadRefusal) onReadRefusal(error); else showReason(status, reasonCode(error), error);
+      } else {status.setAttribute('data-reason', error?.kind === 'transport' ? 'pending' : 'unverified'); status.textContent = 'UNKNOWN · retained intent and source evidence need reconciliation.';}
+    }
     finally {
       busy = false;
-      try {await controls();} catch {disable(); status.textContent = 'UNKNOWN · durable intent storage unavailable.';}
+      try {await controls();} catch {disable(); status.setAttribute('data-reason', 'storage'); status.textContent = 'UNKNOWN · durable intent storage unavailable.';}
       root.setAttribute('aria-busy', 'false');
     }
   };
@@ -99,9 +105,10 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
       body.append(check);
     }
     for (const comment of view.comments) body.append(node('p', `${comment.actor} · ${new Date(comment.recordedAt * 1000).toISOString()}: ${comment.text}`));
+    status.setAttribute('data-reason', view.state.toLowerCase());
     status.textContent = view.state === 'WAITING' ? 'Current request · no admitted decision.' : view.state === 'LATER' ? 'Later · retained in the visible Later state.' : r.settlement ? 'Decision signed · linked work has not been confirmed.' : `Answered · ${view.answer.actor} · ${new Date(view.answer.recordedAt * 1000).toISOString()}`;
     await controls();
   }
   try {await refresh();}
-  catch (error) {body.replaceChildren(); status.textContent = error?.reason || 'UNKNOWN · request or verified answer evidence unavailable.';}
+  catch (error) {body.replaceChildren(); if (onReadRefusal) onReadRefusal(error); else showReason(status, reasonCode(error), error);}
 }

@@ -1,5 +1,7 @@
 // Bounded online attested-write values. This is not the offline wire protocol.
-export class Unknown extends Error {}
+export class Unknown extends Error {
+  constructor(message, kind = 'integrity') {super(message); this.kind = kind;}
+}
 export const NS = 'https://intigraph.github.io/rikuy/ns#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 export const utf8 = value => new TextEncoder().encode(value);

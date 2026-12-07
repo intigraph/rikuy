@@ -49,6 +49,47 @@ test('enabled Deck without selection prompts without reading; preview and malfor
   await mountDeck(root, {...config, enabled: false}, 'https://sign.example.test/deck/');
   assert.equal(root.children[0].textContent, 'Preview · signing is not configured.');
   await mountDeck(root, config, 'https://sign.example.test/deck/?request=invalid');
-  assert.match(root.textContent, /handoff refused/);
+  assert.match(root.children[0].textContent, /incomplete or damaged/);
   assert.equal(reads, 0);
+});
+
+test('every refusal has a typed reason; only unverified evidence is UNKNOWN', async () => {
+  const {mountDeck} = await import('../web/deck/selected.mjs');
+  const {reasonCases, reasonFixture} = await import('./deck-reasons-fixture.mjs');
+  const element = tag => ({tag, attrs: {}, children: [], setAttribute(k, v) {this.attrs[k] = v;}, append(...nodes) {this.children.push(...nodes);}});
+  for (const [code, sentence] of Object.entries(reasonCases)) {
+    const root = {ownerDocument: {createElement: element}, replaceChildren(...children) {this.children = children;}};
+    const f = reasonFixture(code);
+    await mountDeck(root, f.config, f.url);
+    const status = root.children[0];
+    assert.equal(status.attrs['data-reason'], code);
+    assert.ok(status.textContent.includes(sentence), status.textContent);
+    assert.equal(status.textContent.includes('UNKNOWN'), code === 'unverified');
+    assert.equal(f.reads(), ['none', 'malformed', 'foreign'].includes(code) ? 0 : 1);
+    if (code === 'superseded') assert.equal(status.children[0].href, handoffUrl(new URL(f.url).origin, f.admitted));
+  }
+});
+
+test('selection precedence uses admitted revision and expiry, never URL expiry', () => {
+  const selection = readSelection(handoffUrl(who.origin, request));
+  assert.throws(() => checkSelection(selection, null), e => e.code === 'missing');
+  assert.throws(() => checkSelection(selection, {...request, revision: request.revision + 1}, request.expiresAt), e => e.code === 'superseded');
+  assert.throws(() => checkSelection({...selection, targetRevision: 99}, request, request.expiresAt), e => e.code === 'expired');
+  assert.throws(() => checkSelection({...selection, expiresAt: 1}, request, request.expiresAt - 1), e => e.code === 'changed');
+});
+
+test('retired sentences are deployment-owned plain text; incomplete reads stay unverified', async () => {
+  const {mountDeck} = await import('../web/deck/selected.mjs');
+  const {reasonFixture} = await import('./deck-reasons-fixture.mjs');
+  const root = {ownerDocument: {createElement: () => ({attrs: {}, setAttribute(k, v) {this.attrs[k] = v;}})}, replaceChildren(...children) {this.children = children;}};
+  const f = reasonFixture('foreign');
+  f.config.retired = {'urn:other:decision': '<b>Retired test decision. Open the brief.</b>'};
+  await mountDeck(root, f.config, f.url);
+  assert.equal(root.children[0].textContent, f.config.retired['urn:other:decision']);
+  assert.equal(f.reads(), 0);
+  const valid = reasonFixture('missing');
+  for (const bundle of [undefined, {requestRow: null, rows: []}, {complete: true, requestRow: undefined, rows: []}]) {
+    await mountDeck(root, {...valid.config, read: async () => bundle}, valid.url);
+    assert.equal(root.children[0].attrs['data-reason'], 'unverified');
+  }
 });
