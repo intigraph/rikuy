@@ -13,7 +13,7 @@ export async function mountAskDecision(root, row, adapter) {
     const selection = readSelection(url);
     if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/deck/' ||
         selection.seed !== row.item || selection.itemRevision !== Number(row.revision) ||
-        selection.target !== row.unblocks || selection.expiresAt !== Date.parse(row.expires) / 1000 || selection.expiresAt <= Date.now() / 1000) throw Error('Invalid signing handoff');
+        ('target' in selection && selection.target !== row.unblocks) || selection.expiresAt !== Date.parse(row.expires) / 1000 || selection.expiresAt <= Date.now() / 1000) throw Error('Invalid signing handoff');
     const link = root.ownerDocument.createElement('a');
     link.href = url.href; link.textContent = 'Sign on the Deck';
     root.replaceChildren(link);
@@ -31,7 +31,7 @@ export async function mountAskDecision(root, row, adapter) {
     const bundle = await read(), r = readRequest(bundle?.requestRow, b);
     if (b.itemGraph !== GRAPH || b.itemPrefix !== 'https://seeds.local/item/' ||
         r.seed !== row.item || r.itemRevision !== Number(row.revision) ||
-        r.settlement?.target !== row.unblocks || r.expiresAt !== Date.parse(row.expires) / 1000) throw Object.assign(Error('Curated decision does not match the displayed Ask'), {reason: 'Decision refused · the curated request does not match this card'});
+        (r.settlement && r.settlement.target !== row.unblocks) || r.expiresAt !== Date.parse(row.expires) / 1000) throw Object.assign(Error('Curated decision does not match the displayed Ask'), {reason: 'Decision refused · the curated request does not match this card'});
     return bundle;
   };
   // Do not display signing controls until the exact card/request binding reads.

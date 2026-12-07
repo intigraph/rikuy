@@ -3,19 +3,23 @@ import {iri} from './value.mjs';
 import {DeckRefusal} from './reason.mjs';
 
 const keys = ['request', 'revision', 'seed', 'itemRevision', 'target', 'targetRevision', 'expiresAt'];
+// A request without settlement selects by these five keys; settlement adds target and targetRevision.
+const unsettled = ['request', 'revision', 'seed', 'itemRevision', 'expiresAt'];
 const refused = (code = 'changed', details) => new DeckRefusal(code, details);
-const selectionOf = r => ({request: r.id, revision: r.revision, seed: r.seed, itemRevision: r.itemRevision, target: r.settlement?.target, targetRevision: r.settlement?.targetRevision, expiresAt: r.expiresAt});
+const selectionOf = r => ({request: r.id, revision: r.revision, seed: r.seed, itemRevision: r.itemRevision, ...(r.settlement ? {target: r.settlement.target, targetRevision: r.settlement.targetRevision} : {}), expiresAt: r.expiresAt});
 export function readSelection(url) {
   const params = new URL(url).searchParams;
-  if (params.size !== keys.length || keys.some(k => params.getAll(k).length !== 1 || !params.get(k))) throw refused('malformed');
-  const result = Object.fromEntries(keys.map(k => [k, params.get(k)]));
-  for (const key of ['revision', 'itemRevision', 'targetRevision', 'expiresAt']) {
+  const expected = params.has('target') || params.has('targetRevision') ? keys : unsettled;
+  if (params.size !== expected.length || expected.some(k => params.getAll(k).length !== 1 || !params.get(k))) throw refused('malformed');
+  const result = Object.fromEntries(expected.map(k => [k, params.get(k)]));
+  const numeric = ['revision', 'itemRevision', 'targetRevision', 'expiresAt'].filter(k => expected.includes(k));
+  for (const key of numeric) {
     if (!/^(0|[1-9][0-9]*)$/.test(result[key]) || !Number.isSafeInteger(Number(result[key]))) throw refused('malformed');
     result[key] = Number(result[key]);
   }
-  try {for (const key of ['request', 'seed', 'target']) iri(result[key]);}
+  try {for (const key of ['request', 'seed', 'target'].filter(k => expected.includes(k))) iri(result[key]);}
   catch {throw refused('malformed');}
-  if (['revision', 'itemRevision', 'targetRevision', 'expiresAt'].some(key => result[key] < 1)) throw refused('malformed');
+  if (numeric.some(key => result[key] < 1)) throw refused('malformed');
   return Object.freeze(result);
 }
 export function checkSelection(selection, request, now = Math.floor(Date.now() / 1000)) {
@@ -28,7 +32,7 @@ export function checkSelection(selection, request, now = Math.floor(Date.now() /
 }
 export function cardRequest(requestRow, boundary, row) {
   const r = readRequest(requestRow, boundary);
-  if (r.seed !== row.item || r.itemRevision !== Number(row.revision) || r.settlement?.target !== row.unblocks || r.expiresAt !== Date.parse(row.expires) / 1000) throw refused();
+  if (r.seed !== row.item || r.itemRevision !== Number(row.revision) || (r.settlement && r.settlement.target !== row.unblocks) || r.expiresAt !== Date.parse(row.expires) / 1000) throw refused();
   return checkSelection(selectionOf(r), r);
 }
 export function handoffUrl(origin, request, now) {
@@ -36,7 +40,7 @@ export function handoffUrl(origin, request, now) {
   if (url.protocol !== 'https:' || url.origin !== origin || url.username || url.password) throw refused();
   url.pathname = '/deck/';
   const selection = selectionOf(request);
-  for (const key of keys) url.searchParams.set(key, selection[key]);
+  for (const key of keys) if (key in selection) url.searchParams.set(key, selection[key]);
   checkSelection(readSelection(url), request, now);
   return url.href;
 }
