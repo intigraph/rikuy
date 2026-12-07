@@ -93,7 +93,8 @@ async function signingHandoff(){
       await mountDeck(root,config,tampered.href);
     },url);
     assert.match(await page.evaluate(()=>window.validSelectionText),/Synthetic choice/);
-    assert.match(await page.locator('#selected-test').textContent(),/handoff refused/);
+    assert.match(await page.locator('#selected-test').textContent(),/work behind this decision changed/);
+    assert.equal(await page.locator('#selected-test [role=status]').getAttribute('data-reason'),'changed');
     assert.equal(await page.locator('#selected-test button').count(),0);
     assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
     console.log('PASS exact-request handoff card, no navigation on render, destination selection and tamper refusal');
