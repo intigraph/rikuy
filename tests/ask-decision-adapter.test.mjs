@@ -57,3 +57,18 @@ test('an admitted deployment composes the Deck PendingWrite once and binds the r
   assert.equal(seen.item, boundary.itemPrefix + '2');
   assert.ok(Object.isFrozen(seen));
 });
+
+test('Today request batches preserve request and card binding without point reads',async()=>{
+  const {requestPublication,revisionIri}=await import('../web/deck/model.mjs');
+  const ask={id:'https://example.test/request/1',revision:1,seed:boundary.itemPrefix+'1',itemRevision:2,title:'Synthetic choice',options:['Yes','No'],actions:['choose'],expiresAt:2000000000};
+  const value={requestId:ask.id,revision:1,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value};
+  const card={kind:'ask',item:ask.seed,revision:2,expires:new Date(ask.expiresAt*1000).toISOString()};
+  let points=0;
+  const adapter=makeAskDecisionAdapter({...admitted,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{points++;throw Error('point read');}});
+  const batch=rows=>({requests:async()=>({graph:boundary.requestGraph,rows})});
+  assert.ok((await adapter(card,batch([value]))).handoff.url.startsWith(who.origin+'/deck/'));
+  for(const rows of [[],[value,value],[{...value,revision:2}],[{...value,manifest:'invalid'}],[{...value,extra:'foreign'}]])await assert.rejects(adapter(card,batch(rows)));
+  await assert.rejects(adapter({...card,revision:3},batch([value])));
+  await assert.rejects(adapter(card,{requests:async()=>({graph:'https://example.test/foreign',rows:[value]})}));
+  assert.equal(points,0);
+});

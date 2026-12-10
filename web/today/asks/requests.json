@@ -1,0 +1,9 @@
+{
+  "name": "daily_brief_deck_requests_v1",
+  "description": "Bounded current request manifests for Today cards. Registration and cost admission are separate.",
+  "params": [],
+  "graph": "https://seeds.local/decision-requests/aegis",
+  "rowCap": 401,
+  "scope": "Current request heads; overflow is UNKNOWN",
+  "template": "SELECT ?requestId ?revision ?revisionIri ?manifest WHERE { GRAPH <https://seeds.local/decision-requests/aegis> { ?requestId <https://intigraph.github.io/rikuy/ns#currentRevision> ?revision . ?revisionIri <https://intigraph.github.io/rikuy/ns#requestManifest> ?manifest . FILTER(?revisionIri = IRI(CONCAT(STR(?requestId), \"#revision-\", STR(?revision)))) } } ORDER BY ?requestId LIMIT 401"
+}

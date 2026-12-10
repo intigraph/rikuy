@@ -1,3 +1,18 @@
 Today source imported from Aegis `b377ca42896210221c1bf72da4305b5e45dc98c4`, `web/daily-brief/`.
 
 Query definitions are source; live admissions, reader configuration, deferral installation coverage and operator snapshots are deployment-owned. Disabled templates replace those values; no active admission is copied. The default build starts no live readers. Existing Rikuy knowledge/offline/enrollment/deck surfaces remain separate.
+
+Today Ask cards read `asks/items.json` (`daily_brief_ask_items_v1`) once per
+reader cycle, including active titled Asks. The query derives membership in the
+store and returns bounded OPTIONS/REC excerpts. Missing or changed batch rows
+retain UNKNOWN card choices; unavailable registration never starts point reads.
+The overflow sentinel is included in the query LIMIT and refused by the decoder.
+
+`asks/requests.json` (`daily_brief_deck_requests_v1`) supplies current request
+heads and manifests for Today signing handoffs. The adapter checks the graph,
+request manifest and exact card revision/expiry through the existing Deck
+validators. The Deck signing page retains its exact-request reader. Deployment
+adapters must forward the Today context argument to `makeAskDecisionAdapter`.
+Both query definitions require separate registry and read-cost admission through
+the normal infrastructure role before activation. Source delivery does not
+register queries, enroll signers or change default reader admission.
