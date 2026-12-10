@@ -1,0 +1,90 @@
+import assert from 'node:assert/strict';
+import {createServer} from 'node:http';
+import {readFile,mkdir} from 'node:fs/promises';
+import {resolve,sep} from 'node:path';
+import {chromium} from 'playwright';
+const root=resolve('dist'),baseline=await readFile('tests/fixtures/today-asks-off.html','utf8');
+const server=createServer(async(req,res)=>{
+  try{
+    const url=new URL(req.url,'http://localhost');let path=url.pathname;
+    if(path==='/today/demo-choice/'){res.setHeader('Content-Type','text/html');return res.end((await readFile('scripts/demo-today-asks.html','utf8')).replace('/demo-today-asks.mjs','/demo-today-choice.mjs'));}
+    if(path==='/demo-today-choice.mjs'){res.setHeader('Content-Type','text/javascript');return res.end(await readFile('scripts/demo-today-choice.mjs'));}
+    if(path.endsWith('/'))path+='index.html';
+    const file=resolve(root,'.'+path);if(!file.startsWith(root+sep))throw Error('path');
+    res.setHeader('Content-Type',/\.m?js$/.test(path)?'text/javascript':path.endsWith('.css')?'text/css':path.endsWith('.json')?'application/json':'text/html');res.end(await readFile(file));
+  }catch{res.writeHead(404);res.end();}
+});
+await new Promise(r=>server.listen(0,'127.0.0.1',r));
+const origin=`http://127.0.0.1:${server.address().port}`;
+const browser=await chromium.launch({executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
+const context=await browser.newContext({viewport:{width:412,height:915}}),page=await context.newPage(),remote=[],errors=[];
+let mode='recorded',posts=0,release;
+page.on('pageerror',e=>errors.push(e.message));
+await page.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin){remote.push(url.href);return route.abort();}
+  if(url.pathname==='/demo-choice'){
+    posts++;const packet=route.request().postDataJSON();
+    assert.equal(route.request().method(),'POST');assert.equal(packet.itemRevision,3);assert.ok(Number.isFinite(Date.parse(packet.clientTime)));
+    if(mode==='timeout')return;
+    if(mode==='delay')await new Promise(r=>release=r);
+    const response=mode==='recorded'||mode==='delay'?{recorded:{...packet,at:'2026-12-10T20:00:00Z',by:'https://example.test/actor/demo',record:'sample-receipt'}}:{refused:mode,reason:'Source says <b>'+mode+'</b> — try again.'};
+    return route.fulfill({status:response.recorded?200:409,contentType:'application/json',body:JSON.stringify(response)});
+  }
+  return route.continue();
+});
+const card=()=>page.locator('#ask-top .ask, #asks .ask');
+const open=async()=>{await page.goto(origin+'/today/demo-choice/');await page.getByRole('button',{name:'Verify',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.decision-choice').disabled);};
+try{
+  await open();
+  const off=await page.evaluate(async()=>{
+    const current=await import('/today/home-view.mjs');
+    const row={id:'sample-off',item:'https://example.test/item/sample-off',revision:3,title:'Choose (Blue / Green)',gates:['ask-type'],priority:1,status:'open',created:'2026-12-01T00:00:00Z',options:'Blue | Green',rec:'Blue'};
+    current.setAskChoiceAdapter(undefined);current.setAskChoicesReader(undefined);
+    const capture=view=>{view.renderAsks({rows:[row],incomplete:false},null,1000);return ['ask-top','asks'].map(id=>document.getElementById(id).outerHTML).join('');};
+    const originalNow=Date.now;Date.now=()=>Date.parse('2026-12-10T20:00:00Z');
+    try{return capture(current);}finally{Date.now=originalNow;}
+  });
+  assert.equal(off,baseline,'OFF card HTML bytes unchanged');
+  await open();
+  const shots=process.env.RIKUY_CHOICE_SCREENSHOTS;if(shots)await mkdir(shots,{recursive:true});
+  if(shots)await page.screenshot({path:shots+'/tap-phone.png',fullPage:true});
+  await page.getByRole('button',{name:'Verify',exact:true}).click();
+  assert.equal(posts,0,'tap alone never posts');assert.equal(await page.locator('dialog').textContent(),'VerifyRecord this choiceCancel');
+  if(shots)await page.screenshot({path:shots+'/confirm-phone.png',fullPage:true});
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(posts,0);
+  await page.getByRole('button',{name:'Later',exact:true}).click();await page.keyboard.press('Escape');assert.equal(posts,0);
+  await page.getByRole('button',{name:'Verify',exact:true}).click();mode='delay';
+  await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
+  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='recording...');
+  await page.evaluate(async()=>{
+    const {renderAsks}=await import('/today/home-view.mjs');
+    renderAsks({rows:[{id:'sample-choice',item:'https://example.test/item/sample-choice',revision:3,title:'Choose the next step (Verify / Wait / Stop)',status:'open',priority:1,created:'2026-12-01T00:00:00Z',gates:['ask-type'],options:'',rec:''}],incomplete:false},null,Date.now());
+  });
+  await page.getByText('recording...',{exact:true}).waitFor();
+  assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Wait',exact:true}).isDisabled(),true);
+  release();await page.getByText('Recorded: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  assert.equal(await card().getAttribute('data-decided'),'true');
+  if(shots)await page.screenshot({path:shots+'/recorded-phone.png',fullPage:true});
+  for(const refusal of ['closed','unavailable','stale']){
+    mode=refusal;await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
+    await page.getByText('Source says <b>'+refusal+'</b> — try again.',{exact:true}).waitFor();
+    assert.equal(await card().locator('b').count(),0,'refusal rendered as text');await page.getByRole('button',{name:'Retry',exact:true}).waitFor();
+    if(refusal!=='stale'){
+      mode='recorded';await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();await page.getByText(/Recorded: Verify/).waitFor();
+    }else assert.equal(await page.getByRole('button',{name:'Verify',exact:true}).isDisabled(),true,'stale revision cannot resubmit');
+  }
+  mode='timeout';await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
+  await page.getByText('Choice recording timed out',{exact:true}).waitFor({timeout:12000});await page.getByRole('button',{name:'Retry',exact:true}).waitFor();
+  // With a curated request present, the plain adapter must never be invoked.
+  const curated=await page.evaluate(async()=>{
+    const view=await import('/today/home-view.mjs');let signed=0;
+    view.setAskChoiceAdapter({subscribe(){throw Error('plain path used');}},async()=>true);
+    view.setAskDecisionAdapter(async()=>{signed++;return {enabled:false,reason:'Synthetic signing handoff unchanged'};});
+    view.renderAsks({rows:[{id:'sample-curated',item:'https://example.test/item/sample-curated',revision:3,title:'Curated choice',kind:'ask',gates:['ask-type'],priority:1,status:'open',created:'2026-12-01T00:00:00Z',unblocks:'https://example.test/item/work',default:'Wait',expires:'2099-01-01T00:00:00Z'}],incomplete:false},null,Date.now());
+    await new Promise(r=>setTimeout(r,0));return {signed,text:document.querySelector('.decision-status').textContent};
+  });
+  assert.deepEqual(curated,{signed:1,text:'Synthetic signing handoff unchanged'});
+  assert.deepEqual(remote,[]);assert.deepEqual(errors,[]);
+  console.log('PASS plain choice phone flow: OFF bytes, confirm/cancel, receipt, refusals/retry, stale, 10 s timeout, one POST on double tap, curated signing preserved; zero nonlocal requests');
+}finally{await context.close();await browser.close();await new Promise(r=>server.close(r));}

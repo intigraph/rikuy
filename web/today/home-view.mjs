@@ -1,6 +1,7 @@
 import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
 import {DeckRefusal,showReason} from '../deck/reason.mjs';
 import {mountAskDecision} from './ask-decisions.mjs';
+import {mountPlainChoice} from './ask-choice-view.mjs';
 import {askChoices} from './ask-choices.mjs';
 import {choiceReads} from './ask-choice-reads.mjs';
 import {NOT_ADMITTED} from './ask-decision-adapter.mjs';
@@ -17,6 +18,8 @@ export function cite(node,href,label='Query definition'){
 export function unavailable(node,reason,at=Date.now()){
   mark(node).replaceChildren(el('p','Unavailable: '+reason,'unavailable'),el('time','Checked '+stamp(at),'source-time'));
 }
+let plainChoiceAdapter,plainChoiceCheck;
+export function setAskChoiceAdapter(adapter,check){plainChoiceAdapter=adapter;plainChoiceCheck=check;}
 let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads;
 const decisionCards=new Map();
 export function setAskDecisionAdapter(adapter){if(adapter!==askDecisionAdapter)decisionCards.clear();askDecisionAdapter=adapter;}
@@ -47,8 +50,10 @@ function watchClamps(){
 }
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
+  let plain=false,disposePlain;
   let choices=row.options||row.rec?{state:'read',options:row.options||'',rec:row.rec||''}:{state:'none'};
   const draw=reason=>{
+    disposePlain?.();
     const parsed=askChoices({title:questionLabel(row.title),default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
     const why=el('div',undefined,'decision-why');for(const line of parsed.why)why.append(el('p',line,'decision-context'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
@@ -67,6 +72,7 @@ function decisionCard(card,row){
       const failed=el('p','Recorded options could not be read; showing '+(parsed.source==='title'?'the title choices':'Yes / No')+'. ','note');failed.append(retry);section.append(failed);
     }
     section.dataset.reason=reason;
+    if(plain)disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
   };
   const redraw=()=>{if(!section.dataset.mounted)draw(section.dataset.reason);};
   const done=found=>{choices=found;if(section.isConnected)redraw();};
@@ -74,6 +80,7 @@ function decisionCard(card,row){
   if(choices.state==='none'&&cardReads)choices=cardReads.request(row,done);
   draw(decisionReason());
   card.append(section);
+  const signed=()=>{
   if(askDecisionAdapter){
     if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
     const actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
@@ -82,6 +89,15 @@ function decisionCard(card,row){
         else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);draw(status.textContent||error.message);}
         else draw('Decision unavailable · admitted request or settlement evidence is missing. ('+(error?.constructor?.name||typeof error)+')');});
   }
+  };
+  if(plainChoiceAdapter&&plainChoiceCheck){
+    plainChoiceCheck(row).then(curated=>{
+      if(!section.isConnected)return;
+      if(curated){signed();return;}
+      if(row.askMetadata==='incomplete'||!['open','in_progress'].includes(row.status))return;
+      plain=true;draw('Choose an option to record');
+    }).catch(()=>draw('Decision unavailable · curated request coverage UNKNOWN'));
+  }else signed();
 }
 export function setRecordReader(read){recordReader=read;}
 export async function openRecord(id,title){
