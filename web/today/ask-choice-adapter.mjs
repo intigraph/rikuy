@@ -22,8 +22,11 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
         const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Choice recording timed out'));},timeoutMs);});
         const result=await Promise.race([(async()=>{
           const response=await fetcher(url.href,{method:'POST',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({item:row.item,itemRevision:row.revision,option,clientTime:now()})});
-          const text=await response.text();if(text.length>16384)throw Error('Choice response exceeds its budget');
-          const body=JSON.parse(text);
+          const reader=response.body.getReader(),chunks=[];let bytes=0;
+          try{for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.length;if(bytes>16384)throw Error('Choice response exceeds its budget');chunks.push(value);}}
+          finally{await reader.cancel().catch(()=>{});}
+          const data=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}
+          const body=JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(data));
           if(response.status===200){
             const r=body.recorded;
             if(r?.item!==row.item||r.itemRevision!==row.revision||r.option?.index!==option.index||r.option?.text!==option.text||!/^\d{4}-\d\d-\d\dT/.test(r.at)||!Number.isFinite(Date.parse(r.at))||typeof r.by!=='string'||!/^https?:|^urn:/.test(r.by)||typeof r.record!=='string'||!r.record)throw Error('Choice receipt did not verify');

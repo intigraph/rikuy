@@ -120,3 +120,9 @@ footer{color:var(--c-dim)}
 @keyframes sweep{from{transform:scaleX(0)}}
 /* Reduced motion: every state still shows, nothing moves. */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.choice-confirm{box-sizing:border-box;width:min(26rem,calc(100% - 32px));border:1px solid var(--accent);border-radius:16px;padding:24px;background:var(--surface,#14232d);color:var(--text,#f4f1e8);box-shadow:0 16px 64px #0008}
+.choice-confirm::backdrop{background:#0009}
+.choice-confirm p{margin:0 0 20px;overflow-wrap:anywhere}
+.choice-confirm button{min-height:44px;margin:4px;padding:8px 12px;border-radius:8px}
+.ask.unclamped .ask-decide .decision-status{white-space:pre-wrap;overflow-wrap:anywhere}
+.ask[data-decided=true]{border-color:var(--accent)}

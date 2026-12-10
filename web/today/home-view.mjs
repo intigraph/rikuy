@@ -48,9 +48,10 @@ function watchClamps(){
 }
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
-  let plain=false;
+  let plain=false,disposePlain;
   let choices=row.options||row.rec?{state:'read',options:row.options||'',rec:row.rec||''}:{state:'none'};
   const draw=reason=>{
+    disposePlain?.();
     const parsed=askChoices({title:questionLabel(row.title),default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
     const why=el('div',undefined,'decision-why');for(const line of parsed.why)why.append(el('p',line,'decision-context'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
@@ -69,7 +70,7 @@ function decisionCard(card,row){
       const failed=el('p','Recorded options could not be read; showing '+(parsed.source==='title'?'the title choices':'Yes / No')+'. ','note');failed.append(retry);section.append(failed);
     }
     section.dataset.reason=reason;
-    if(plain)mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
+    if(plain)disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
   };
   const redraw=()=>{if(!section.dataset.mounted)draw(section.dataset.reason);};
   const done=found=>{choices=found;if(section.isConnected)redraw();};

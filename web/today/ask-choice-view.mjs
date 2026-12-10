@@ -32,4 +32,5 @@ export function mountPlainChoice(section,card,row,parsed,adapter){
     sheet.append(label,submit,cancel);doc.body.append(sheet);sheet.showModal();
   }
   buttons.forEach((button,index)=>{if(button.dataset.action!=='comment')button.addEventListener('click',()=>confirm({index,text:parsed.choices[index].label}));});
+  return ()=>{unsubscribe();sheet?.remove();observer.disconnect();};
 }
