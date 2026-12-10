@@ -1,4 +1,5 @@
 import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
+import {DeckRefusal,showReason} from '../deck/reason.mjs';
 import {mountAskDecision} from './ask-decisions.mjs';
 import {askChoices} from './ask-choices.mjs';
 import {choiceReads} from './ask-choice-reads.mjs';
@@ -17,7 +18,8 @@ export function unavailable(node,reason,at=Date.now()){
   mark(node).replaceChildren(el('p','Unavailable: '+reason,'unavailable'),el('time','Checked '+stamp(at),'source-time'));
 }
 let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads;
-export function setAskDecisionAdapter(adapter){askDecisionAdapter=adapter;}
+const decisionCards=new Map();
+export function setAskDecisionAdapter(adapter){if(adapter!==askDecisionAdapter)decisionCards.clear();askDecisionAdapter=adapter;}
 export function setAskChoicesReader(read){askChoicesReader=read;cardReads=read?choiceReads(read):undefined;}
 // Today supplies one revision-checked batch for OPTIONS/REC. Missing evidence
 // keeps the existing UNKNOWN choices state and Retry control on the card.
@@ -76,7 +78,9 @@ function decisionCard(card,row){
     if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
     const actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
     mountAskDecision(actions,row,askDecisionAdapter).then(()=>{section.dataset.mounted='true';section.hidden=true;actions.hidden=false;})
-      .catch(error=>{actions.remove();draw(typeof error?.reason==='string'?error.reason:'Decision unavailable · admitted request or settlement evidence is missing.');});
+      .catch(error=>{actions.remove();if(typeof error?.reason==='string')draw(error.reason);
+        else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);draw(status.textContent||error.message);}
+        else draw('Decision unavailable · admitted request or settlement evidence is missing. ('+(error?.constructor?.name||typeof error)+')');});
   }
 }
 export function setRecordReader(read){recordReader=read;}
@@ -137,6 +141,11 @@ export function renderAsks(view,reason,at){
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
   order.textContent=`Order: priority first (P0 highest), then oldest first. The top ${decisions.featured.length||3} are explicit asks; every other question and human gate follows in the same order.`;
   const cardFor=(row,index)=>{
+    const key=JSON.stringify(row),cached=decisionCards.get(row.item||row.id);
+    if(cached?.key===key){
+      cached.card.querySelector('.q').textContent=(index===undefined?'':(index+1)+'. ')+questionLabel(row.title);
+      return cached.card;
+    }
     const card=el('article',undefined,'ask');card.dataset.item=row.id;
     card.append(el('div',(index===undefined?'':(index+1)+'. ')+questionLabel(row.title),'q'));
     // Priority, age and owner sit on the card itself, with Open record on the same line.
@@ -174,6 +183,7 @@ export function renderAsks(view,reason,at){
     if(details.open)loadChoices();
     decisionCard(card,row);
     card.append(details);
+    decisionCards.set(row.item||row.id,{key,card});
     return card;
   };
   for(const [index,row] of decisions.featured.entries())top.append(cardFor(row,index));
