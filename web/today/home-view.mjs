@@ -19,11 +19,8 @@ export function unavailable(node,reason,at=Date.now()){
 let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads;
 export function setAskDecisionAdapter(adapter){askDecisionAdapter=adapter;}
 export function setAskChoicesReader(read){askChoicesReader=read;cardReads=read?choiceReads(read):undefined;}
-// Decision cards read OPTIONS/REC through the same per-seed point reader as the
-// details panel (cached by seed@revision, timed out, failures evicted), at most
-// two in flight. A failed read keeps the title/fallback choices, says so, and
-// offers a retry. A re-render does not re-read a failed seed@revision; only
-// Retry does.
+// Today supplies one revision-checked batch for OPTIONS/REC. Missing evidence
+// keeps the existing UNKNOWN choices state and Retry control on the card.
 const decisionReason=()=>askDecisionAdapter?'Checking signing admission…':NOT_ADMITTED.signer;
 // Every Needs-you card is a decision card. Choices render disabled with the
 // visible reason until an admitted adapter mounts the signed Deck controls.

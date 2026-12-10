@@ -273,9 +273,65 @@ async function demoHeldWork(){
     }finally{await context.close();}
   }
 }
+async function batchedCards(){
+  const context=await browser.newContext(),page=await context.newPage(),calls=[],blocked=[];
+  const itemDef=JSON.parse(await readFile('web/today/asks/items.json','utf8'));
+  const requestDef=JSON.parse(await readFile('web/today/asks/requests.json','utf8'));
+  const fixture=itemDef.graph.replace('/project/','/item/')+'-fixture';
+  const boundary={requestGraph:requestDef.graph,answerGraph:'https://example.test/answers',itemGraph:itemDef.graph,itemPrefix:itemDef.graph.replace('/project/','/item/').replace(/[^/]+$/,''),revisionPredicate:'urn:revision',statusPredicate:'urn:status',openStatus:'urn:open'};
+  const {requestPublication,revisionIri}=await import('../web/deck/model.mjs');
+  const rows=Array.from({length:63},(_,i)=>({item:fixture+i,id:fixture.split('/').at(-1)+i,revision:2,title:'Synthetic choice '+i,priority:1,status:'open',created:'2026-11-01T00:00:00Z',modified:'2026-11-01T00:00:00Z',gates:['ask-type'],unblocks:fixture+'linked',default:'Keep current',kind:i<20?'ask':undefined,expires:new Date(2000000000*1000).toISOString(),options:'',rec:''}));
+  const requests=rows.slice(0,20).map((row,i)=>{
+    const ask={id:'https://example.test/request/'+i,revision:1,seed:row.item,itemRevision:2,title:row.title,options:['Yes','No'],actions:['choose'],expiresAt:2000000000};
+    return {requestId:ask.id,revision:1,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value};
+  });
+  await page.route('**/*',route=>{
+    const u=new URL(route.request().url());
+    if(u.origin!==origin){blocked.push(u.href);return route.abort();}
+    if(u.pathname==='/ask'){
+      const {name}=route.request().postDataJSON();calls.push(name);
+      const def=name===itemDef.name?itemDef:requestDef;
+      const values=name===itemDef.name?rows.map(r=>({...r,options:'Yes | No',rec:'Yes'})):requests;
+      return route.fulfill({contentType:'application/json',body:JSON.stringify({query:def.name,sparql:def.template,rows:values,count:values.length,truncated:false})});
+    }
+    return route.continue();
+  });
+  try{
+    await page.goto(origin+'/today/demo-asks/');
+    await page.waitForFunction(()=>window.demoAsksRendered===true);
+    await page.waitForTimeout(100);
+    await page.evaluate(async({rows,itemDef,requestDef,boundary})=>{
+      const {batchChoicesReader,batchRequestReader}=await import('/today/asks/model.mjs');
+      const {setAskChoicesReader,setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
+      const {makeAskDecisionAdapter}=await import('/today/ask-decision-adapter.mjs');
+      const request=async(url,options)=>{const response=await fetch(url,{method:'POST',body:JSON.stringify(options.body),signal:options.signal});return response.json();};
+      const choices=batchChoicesReader({request,endpoint:location.origin,definition:itemDef});
+      const requests=batchRequestReader({request,endpoint:location.origin,definition:requestDef});
+      const adapter=makeAskDecisionAdapter({identity:{signer:'dGVzdA',audience:'synthetic-store',origin:'https://sign.example.test',rpId:'sign.example.test',actor:'fixture'},boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{throw Error('legacy fan-out called');}});
+      window.batchChoices=choices;setAskChoicesReader(choices);setAskDecisionAdapter(row=>adapter(row,{requests}));
+      renderAsks({rows,incomplete:false},null,Date.now());
+    },{rows,itemDef,requestDef,boundary});
+    await page.locator('a').filter({hasText:'Sign on the Deck'}).nth(19).waitFor({state:'attached'});
+    await page.waitForFunction(()=>!document.body.textContent.includes('Reading recorded options'));
+    await page.waitForTimeout(12000);
+    assert.equal(await page.locator('.ask-decide').count(),63);
+    assert.deepEqual(calls.sort(),[itemDef.name,requestDef.name].sort());
+    assert.deepEqual(blocked,[]);
+    await page.evaluate(async row=>{
+      const {setAskChoicesReader,setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
+      setAskChoicesReader(window.batchChoices);setAskDecisionAdapter(undefined);
+      renderAsks({rows:[{...row,item:row.item+'missing',id:row.id+'missing',kind:undefined}],incomplete:false},null,Date.now());
+    },rows[0]);
+    await page.getByText(/Recorded options could not be read/).waitFor();
+    assert.equal(await page.locator('.ask-decide').count(),1,'missing batch item keeps its card');
+    assert.equal(calls.length,2,'missing card never starts a point read');
+    console.log('PASS synthetic Today cards + 12 s: 63 choice reads and 20 handoffs use 2 batch POSTs; zero nonlocal requests');
+  }finally{await context.close();}
+}
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
   await loadToday();
+  await batchedCards();
   await signingHandoff();
   await explicitAskRecord();
 await asksPerCardMetadata();

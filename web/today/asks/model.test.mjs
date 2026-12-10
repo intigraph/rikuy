@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {asks,later,sourceControl,asksReader,titleItems,askChoices,askChoicesReader} from './model.mjs';
 const load=name=>JSON.parse(fs.readFileSync(new URL(name,import.meta.url)));
-const definitions={asks:load('./query.json'),titles:load('./titles.json'),item:load('./item.json')},control=load('./control.json');
+const definitions={asks:load('./query.json'),titles:load('./titles.json'),item:load('./item.json'),items:load('./items.json')},control=load('./control.json');
 const laterDef=JSON.parse(fs.readFileSync(new URL('../later/query.json',import.meta.url)));
 const now=Date.parse('2026-10-22T17:00:00Z');
 const IRI=id=>'https://seeds.local/item/'+id;
@@ -44,18 +44,18 @@ test('titles arm accepts only ASK Stiwi titles on aegis items',()=>{
   for(const bad of [[{item:IRI('aegis-hwd'),title:'Not an ask',status:'open'}],[{item:'https://evil.example/x',title:'ASK Stiwi',status:'open'}]])assert.throws(()=>titleItems(t(bad),definitions.titles));
 });
 
-test('reader: control first, then asks and titles, point-reads only unlabelled titled asks',async()=>{
+test('reader: control first, then list, titles and one batch for all titled asks',async()=>{
   const calls=[],seed=IRI('aegis-hwd');
   const read=asksReader({endpoint:'https://reader.example',control,definitions,request:async(url,options)=>{
     const name=options.body.name;calls.push(name);
     if(name===control.name)return positive;
     if(name===definitions.asks.name)return body(definitions.asks,[row()]);
     if(name===definitions.titles.name)return body(definitions.titles,[{item:IRI('aegis-one'),title:'ASK Stiwi: labelled too',status:'open'},{item:seed,title:'ASK Stiwi: unlabelled',status:'open'}]);
-    return itemBody(seed,[row('aegis-hwd',{title:'ASK Stiwi: unlabelled'})]);
+    return body(definitions.items,[row(seed.split('/').at(-1),{title:'ASK Stiwi: unlabelled'})]);
   }});
   const result=await read({name:definitions.asks.name,params:{}},new AbortController().signal);
-  assert.deepEqual(calls,[control.name,definitions.asks.name,definitions.titles.name,definitions.item.name]);
-  assert.deepEqual(result.unlabelled,[seed]);assert.equal(result.items.length,1);
+  assert.deepEqual(calls,[control.name,definitions.asks.name,definitions.titles.name,definitions.items.name]);
+  assert.deepEqual(result.unlabelled,[seed]);assert.equal(result.batchBody.rows.length,1);
 });
 
 test('missing population control prevents every asks read',async()=>{
@@ -167,4 +167,18 @@ test('item_v2 template reads status as OPTIONAL with a BOUND filter',()=>{
   assert.match(template,/FILTER\(BOUND\(\?status\)\) \} \} LIMIT 2$/);
   assert.deepEqual(params,[{name:'seed',type:'iri',required:true}]);
   assert.equal(rowCap,3);
+});
+
+test('a missing batch keeps labelled cards and never falls back to point reads',async()=>{
+  const calls=[];
+  const read=asksReader({endpoint:'https://reader.example',control,definitions,request:async(_,options)=>{
+    const name=options.body.name;calls.push(name);
+    if(name===control.name)return positive;
+    if(name===definitions.asks.name)return body(definitions.asks,[row()]);
+    if(name===definitions.titles.name)return body(definitions.titles,[]);
+    throw Error('unregistered batch');
+  }});
+  const result=await read({},new AbortController().signal);
+  assert.equal(asks(result,definitions,now).rows.length,1);
+  assert.deepEqual(calls,[control.name,definitions.asks.name,definitions.titles.name,definitions.items.name]);
 });

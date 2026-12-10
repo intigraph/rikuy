@@ -63,7 +63,9 @@ export function makeAskDecisionAdapter(deployment = {}) {
     if (foreign) {
       let bundle;
       if(today){
-        const rows=await today.requests(),found=[];
+        const batch=await today.requests(),found=[];
+        if(batch.graph!==b.requestGraph)throw new Error('Foreign request batch graph');
+        const rows=batch.rows;
         for(const value of rows){
           const {requestId,revision,revisionIri,manifest,...rest}=value;
           if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');

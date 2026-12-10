@@ -28,8 +28,10 @@ const expand=(definition,seed)=>{
 export function asks(body,definition,now=Date.now()){
   const labelled=validatePanel('asks',queryRows(body.asks,definition.asks),now);
   const have=new Set(labelled.map(r=>r.item)),extra=[];
-  for(const {seed,body:one} of body.items){
-    const rows=queryRows(one,expand(definition.item,seed)).map(r=>({...r,gate:'ask-title'}));
+  const batchRows=body.batchBody?queryRows(body.batchBody,definition.items):null;
+  const items=batchRows?body.unlabelled.slice(0,MAX_UNLABELLED).map(seed=>({seed,rows:batchRows.filter(r=>r.item===seed)})):body.items;
+  for(const {seed,body:one,rows:batched} of items){
+    const rows=(batched||queryRows(one,expand(definition.item,seed))).map(r=>({...r,gate:'ask-title'}));
     if(rows.length!==1||rows[0].item!==seed)throw new Unknown('Titled ask point read changed');
     extra.push(...validatePanel('asks',rows,now));
   }
@@ -81,7 +83,7 @@ export function sourceControl(body,definition){
   const rows=queryRows(body,definition);
   if(rows.length!==1||rows[0].item!=='https://seeds.local/item/aegis-blh.1'||!Number.isSafeInteger(Number(rows[0].revision))||Number(rows[0].revision)<1)throw new Unknown('Populated Seeds control missing');
 }
-export function asksReader({request,endpoint,control,definitions,batch}){
+export function asksReader({request,endpoint,control,definitions,batch=batchChoicesReader({request,endpoint,definition:definitions.items}),onCycle=()=>{}}){
   return async(_body,signal)=>{
     const read=async(path,options,cap)=>{
       if(signal.aborted)throw new Unknown('Read cycle cancelled');
@@ -91,23 +93,15 @@ export function asksReader({request,endpoint,control,definitions,batch}){
       finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
     };
     sourceControl(await read('/ask',{body:{name:control.name,params:{}}},16384),control);
+    onCycle();
     const asksBody=await read('/ask',{body:{name:definitions.asks.name,params:{}}},262144);
     const titlesBody=await read('/ask',{body:{name:definitions.titles.name,params:{}}},65536);
     const labelled=new Set((asksBody.rows||[]).map(r=>r.item));
     const unlabelled=titleItems(titlesBody,definitions.titles).filter(seed=>!labelled.has(seed));
-    const items=[];
-    if(batch){
-      batch.refresh();
-      // Labelled cards remain visible when the batch is unavailable.
-      let found;try{found=await batch.rows();}catch{found=new Map();}
-      for(const seed of unlabelled.slice(0,MAX_UNLABELLED)){
-        const row=found.get(seed);
-        if(row)items.push({seed,body:{query:definitions.item.name,sparql:expand(definitions.item,seed).template,rows:[row],count:1,truncated:false}});
-      }
-    }else{
-      for(const seed of unlabelled.slice(0,MAX_UNLABELLED))items.push({seed,body:await read('/ask',{body:{name:definitions.item.name,params:{seed}}},16384)});
-    }
-    return {asks:asksBody,items,unlabelled};
+    batch.refresh();
+    // A failed batch leaves labelled cards visible with UNKNOWN choices.
+    let found;try{found=await batch.rows();}catch{found=null;}
+    return {asks:asksBody,items:[],unlabelled,batchBody:found?.response};
   };
 }
 
@@ -125,6 +119,7 @@ export function batchChoicesReader({request,endpoint,definition,timeoutMs=6000})
             if(typeof row.options!=='string'||row.options.length>280||typeof row.rec!=='string'||row.rec.length>240)throw new Unknown('Invalid Ask excerpts');
             found.set(row.item,row);
           }
+          found.response=body;
           return found;
         }).finally(()=>clearTimeout(timer));
     }
@@ -142,12 +137,14 @@ export function batchChoicesReader({request,endpoint,definition,timeoutMs=6000})
 
 export function batchRequestReader({request,endpoint,definition,timeoutMs=6000}){
   let pending;
-  return ()=>{
+  const read=()=>{
     if(!pending){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
       pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,signal:ctl.signal}))
-        .then(body=>queryRows(body,definition)).finally(()=>clearTimeout(timer));
+        .then(body=>({graph:definition.graph,rows:queryRows(body,definition)})).finally(()=>clearTimeout(timer));
     }
     return pending;
   };
+  read.refresh=()=>{pending=undefined;};
+  return read;
 }
