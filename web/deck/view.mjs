@@ -49,7 +49,9 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     }
   };
   async function controls() {
-    const record = await pending();
+    let record;
+    try {record = await pending();}
+    catch {disable(); status.setAttribute('data-reason', 'storage'); status.textContent = 'UNKNOWN · durable intent storage unavailable.'; return;}
     body.querySelectorAll('[data-action]').forEach(button => button.disabled = busy || !!record || body.dataset.state !== 'WAITING');
     const recover = body.querySelector('[data-recover]'); if (recover) recover.disabled = busy || !record;
     const cancel = body.querySelector('[data-cancel]'); if (cancel) cancel.disabled = busy || record?.state !== 'PENDING';
