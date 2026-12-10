@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.9.0...rikuy-v0.9.1) (2026-12-10)
+
+
+### Bug Fixes
+
+* **today:** batch Ask card detail and request reads ([#85](https://github.com/intigraph/rikuy/issues/85)) ([b131fb5](https://github.com/intigraph/rikuy/commit/b131fb5bfd751b3384dba3ef856292818e324767))
+
 ## [0.9.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.8.0...rikuy-v0.9.0) (2026-12-10)
 
 
