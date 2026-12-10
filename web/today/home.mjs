@@ -2,6 +2,7 @@ import {notificationSettings} from './push.mjs';
 // Read-only Today view. Independent bounded readers and admitted projection
 // stats; no producer activation. Missing data never masquerades as empty.
 import {readJSON,validateEndpoint} from './feed.mjs';
+import {makeAskChoiceAdapter,hasCuratedRequest} from './ask-choice-adapter.mjs';
 import * as readerConfig from './reader-config.mjs';
 import {FeedSocket} from './feed-socket.mjs';
 import {GRAPH} from './knowledge/model.mjs';
@@ -16,8 +17,12 @@ import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
-import {$,el,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
+import {$,el,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 let todayRequests;
+if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
+  readerOrigin:readerConfig.readerOrigin,
+  reload:()=>{const client=clients.find(c=>c.definition?.name==='daily_brief_asks_v6');client?.kick('live');}
+}),async row=>{if(!todayRequests)throw Error('Request batch unavailable');return hasCuratedRequest(await todayRequests(),row);});
 if(readerConfig.askDecisionsEnabled===true&&typeof readerConfig.askDecisionAdapter==='function')setAskDecisionAdapter(row=>readerConfig.askDecisionAdapter(row,{requests:()=>{if(!todayRequests)throw new Error('Request batch unavailable');return todayRequests();}}));
 const state={asks:undefined,later:undefined,priorities:undefined,deploys:undefined,stats:undefined,held:undefined,deferred:undefined,watches:undefined,changes:undefined},checked={},reasons={};
 const now=()=>Date.now();

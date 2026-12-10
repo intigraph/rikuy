@@ -1,0 +1,55 @@
+// Optional deployment transport. No configuration means no choice writer.
+export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
+  const url=new URL(endpoint),origin=new URL(readerOrigin).origin;
+  if(!['http:','https:'].includes(url.protocol)||url.origin!==origin||url.username||url.password||url.hash)throw Error('Choice endpoint must share the reader origin');
+  const states=new Map();
+  const state=row=>{
+    const key=row.item+'@'+row.revision;
+    if(!states.has(key))states.set(key,{phase:'idle',listeners:new Set()});
+    return states.get(key);
+  };
+  const notify=s=>{for(const listener of s.listeners)listener(s);};
+  return {
+    state,
+    subscribe(row,listener){const s=state(row);s.listeners.add(listener);listener(s);return ()=>s.listeners.delete(listener);},
+    async record(row,option){
+      const s=state(row);
+      if(s.phase==='recording'||s.phase==='recorded'||s.code==='stale')return;
+      if(typeof row.item!=='string'||!Number.isSafeInteger(row.revision)||row.revision<1||!Number.isSafeInteger(option.index)||option.index<0||typeof option.text!=='string')throw Error('Invalid choice');
+      s.phase='recording';s.option={...option};notify(s);
+      const controller=new AbortController();let timer;
+      try{
+        const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Choice recording timed out'));},timeoutMs);});
+        const result=await Promise.race([(async()=>{
+          const response=await fetcher(url.href,{method:'POST',credentials:'same-origin',redirect:'error',headers:{'Content-Type':'application/json'},signal:controller.signal,body:JSON.stringify({item:row.item,itemRevision:row.revision,option,clientTime:now()})});
+          const text=await response.text();if(text.length>16384)throw Error('Choice response exceeds its budget');
+          const body=JSON.parse(text);
+          if(response.status===200){
+            const r=body.recorded;
+            if(r?.item!==row.item||r.itemRevision!==row.revision||r.option?.index!==option.index||r.option?.text!==option.text||!/^\d{4}-\d\d-\d\dT/.test(r.at)||!Number.isFinite(Date.parse(r.at))||typeof r.by!=='string'||!/^https?:|^urn:/.test(r.by)||typeof r.record!=='string'||!r.record)throw Error('Choice receipt did not verify');
+            return {phase:'recorded',recorded:r};
+          }
+          if(response.status>=400&&['stale','closed','not-ask','unknown-option','unavailable'].includes(body.refused)&&typeof body.reason==='string')return {phase:'refused',code:body.refused,reason:body.reason};
+          throw Error('Choice response did not verify');
+        })(),deadline]);
+        Object.assign(s,result);
+      }catch(error){Object.assign(s,{phase:'refused',code:'unavailable',reason:error.message||'Choice recording unavailable'});}
+      finally{clearTimeout(timer);notify(s);}
+      if(s.code==='stale')await reload(row);
+    }
+  };
+}
+
+// Absence is established only by a complete, validated request batch. An
+// unreadable manifest is UNKNOWN, never permission for an unsigned choice.
+export function hasCuratedRequest(batch,row){
+  if(!Array.isArray(batch?.rows))throw Error('Curated request coverage UNKNOWN');
+  let found=false;
+  for(const entry of batch.rows){
+    if(typeof entry.manifest!=='string'||entry.manifest.length>16384)throw Error('Curated request coverage UNKNOWN');
+    const request=JSON.parse(entry.manifest);
+    if(typeof request.seed!=='string'||!request.seed)throw Error('Curated request coverage UNKNOWN');
+    if(request.seed===row.item)found=true;
+  }
+  return found;
+}
