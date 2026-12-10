@@ -124,5 +124,5 @@ footer{color:var(--c-dim)}
 .choice-confirm::backdrop{background:var(--c-field);opacity:.75}
 .choice-confirm p{margin:0 0 20px;overflow-wrap:anywhere}
 .choice-confirm button{min-height:44px;margin:4px;padding:8px 12px;border-radius:8px}
-.ask.unclamped .ask-decide .decision-status{white-space:pre-wrap;overflow-wrap:anywhere}
+.ask[data-plain-choice=true].unclamped .ask-decide .decision-status{white-space:pre-wrap;overflow-wrap:anywhere}
 .ask[data-decided=true]{border-color:var(--c-live)}

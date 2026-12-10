@@ -1,5 +1,6 @@
 // Plain choice confirmation; all evidence and refusal text stays textContent.
 export function mountPlainChoice(section,card,row,parsed,adapter){
+  card.dataset.plainChoice='true';
   const doc=section.ownerDocument;
   const node=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const buttons=[...section.querySelectorAll('.decision-choice')],note=section.querySelector('.decision-status');
