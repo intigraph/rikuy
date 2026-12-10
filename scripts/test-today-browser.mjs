@@ -64,17 +64,36 @@ async function signingHandoff(){
       const ask={id:'https://example.test/request/1',revision:3,seed:boundary.itemPrefix+'aegis-fixture',itemRevision:7,title:'Synthetic choice',options:['Yes','No'],actions:['choose'],expiresAt:2000000000,settlement:{target:boundary.itemPrefix+'aegis-linked',targetRevision:4}};
       const requestRow={graph:boundary.requestGraph,requestId:ask.id,currentRevision:ask.revision,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value,complete:true};
       const identity={signer:'dGVzdA',audience:'synthetic-store',origin:'https://sign.example.test',rpId:'sign.example.test',actor:'fixture'};
-      const adapter=makeAskDecisionAdapter({availabilityNote:'Signing window <img src=x onerror=alert(1)>',identity,boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>({requestRow})});
+      let reads=0;const adapter=makeAskDecisionAdapter({availabilityNote:'Signing window <img src=x onerror=alert(1)>',identity,boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{reads++;return {requestRow};}});
       const row={id:'aegis-fixture',kind:'ask',item:ask.seed,revision:7,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],unblocks:ask.settlement.target,expires:new Date(ask.expiresAt*1000).toISOString()};
+      row.expires='2000-01-01T00:00:00Z';
       window.handoffFixture={boundary,identity,requestRow};
       setAskDecisionAdapter(adapter);renderAsks({rows:[row],incomplete:false},null,Date.now());
-      return (await adapter(row)).handoff.url;
+      await new Promise(resolve=>setTimeout(resolve,0));
+      for(let i=0;i<12;i++)renderAsks({rows:[row],incomplete:false},null,Date.now());
+      await new Promise(resolve=>setTimeout(resolve,0));
+      if(reads!==1)throw Error('Expected one handoff read, got '+reads);
+      return document.querySelector('.ask-signing a')?.href;
     });
     const link=page.getByRole('link',{name:'Sign on the Deck'});
     await link.waitFor();assert.equal(await link.getAttribute('href'),url);
     assert.equal(page.url(),origin+'/today/','render must not navigate');
     assert.match(await link.locator('..').textContent(),/Signing window <img src=x onerror=alert\(1\)>/);
     assert.equal(await link.locator('..').locator('img').count(),0);
+    await page.evaluate(async()=>{
+      const view=await import('/today/home-view.mjs');
+      const {DeckRefusal}=await import('/deck/reason.mjs');
+      const row={id:'synthetic-refusal',kind:'ask',item:'https://example.test/item/refusal',revision:1,title:'Synthetic refusal?',priority:1,status:'open',unblocks:'https://example.test/item/target'};
+      for(const error of [new DeckRefusal('expired'),new DeckRefusal('changed',{reason:'request is for item revision 7, item is at 99'}),new TypeError('unknown')]){
+        view.setAskDecisionAdapter(async()=>{throw error;});
+        view.renderAsks({rows:[row],incomplete:false},null,Date.now());
+        await new Promise(resolve=>setTimeout(resolve,0));
+        const text=document.querySelector('.decision-status').textContent;
+        if(error instanceof DeckRefusal){
+          if(text.includes('evidence is missing')||!text.includes(error.reason||'expired'))throw Error('Lost typed refusal: '+text);
+        }else if(!text.includes('TypeError'))throw Error('Missing unknown error class');
+      }
+    });
     await page.evaluate(async url=>{
       const {mountDeck}=await import('/deck/selected.mjs');
       const f=window.handoffFixture,root=document.createElement('main');document.body.append(root);root.id='selected-test';

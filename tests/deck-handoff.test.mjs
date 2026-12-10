@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {boundary, who, ask} from './deck-fixture.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
-import {handoffUrl, readSelection, checkSelection} from '../web/deck/handoff.mjs';
+import {handoffUrl, readSelection, checkSelection, cardRequest} from '../web/deck/handoff.mjs';
 import {makeAskDecisionAdapter} from '../web/today/ask-decision-adapter.mjs';
 const request = {...ask, settlement: {target: boundary.itemPrefix + '2', targetRevision: 4}};
 const requestRow = {graph: boundary.requestGraph, requestId: request.id, currentRevision: request.revision, revisionIri: revisionIri(request), manifest: requestPublication(request, boundary).datums[1].o.value, complete: true};
@@ -125,4 +125,20 @@ test('selection without settlement rejects tampering, partial settlement keys an
   const settled = new URL(handoffUrl(who.origin, request));
   settled.searchParams.delete('target'); settled.searchParams.delete('targetRevision');
   assert.throws(() => checkSelection(readSelection(settled), request), /refused/);
+});
+
+test('signed expiry is authoritative for cards; mismatches explain both sides', () => {
+  const differing = {...card, expires: '2000-01-01T00:00:00Z'};
+  assert.equal(readSelection(handoffUrl(who.origin, cardRequest(requestRow, boundary, differing))).expiresAt, request.expiresAt);
+  for (const [patch, values] of [
+    [{revision: 99}, ['7', '99']],
+    [{item: boundary.itemPrefix + 'other'}, [request.seed, boundary.itemPrefix + 'other']],
+    [{unblocks: boundary.itemPrefix + 'other'}, [request.settlement.target, boundary.itemPrefix + 'other']]
+  ]) {
+    assert.throws(() => cardRequest(requestRow, boundary, {...card, ...patch}), error =>
+      error.code === 'changed' && values.every(value => error.reason?.includes(value)));
+  }
+  const expired = {...request, expiresAt: 1};
+  const expiredRow = {...requestRow, manifest: requestPublication(expired, boundary).datums[1].o.value};
+  assert.throws(() => cardRequest(expiredRow, boundary, card), error => error.code === 'expired');
 });

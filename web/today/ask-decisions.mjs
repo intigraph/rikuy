@@ -13,7 +13,7 @@ export async function mountAskDecision(root, row, adapter) {
     const selection = readSelection(url);
     if (url.protocol !== 'https:' || url.username || url.password || url.pathname !== '/deck/' ||
         selection.seed !== row.item || selection.itemRevision !== Number(row.revision) ||
-        ('target' in selection && selection.target !== row.unblocks) || selection.expiresAt !== Date.parse(row.expires) / 1000 || selection.expiresAt <= Date.now() / 1000) throw Error('Invalid signing handoff');
+        ('target' in selection && selection.target !== row.unblocks) || selection.expiresAt <= Date.now() / 1000) throw Error('Invalid signing handoff');
     const link = root.ownerDocument.createElement('a');
     link.href = url.href; link.textContent = 'Sign on the Deck';
     root.replaceChildren(link);

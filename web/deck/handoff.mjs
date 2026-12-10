@@ -32,7 +32,9 @@ export function checkSelection(selection, request, now = Math.floor(Date.now() /
 }
 export function cardRequest(requestRow, boundary, row) {
   const r = readRequest(requestRow, boundary);
-  if (r.seed !== row.item || r.itemRevision !== Number(row.revision) || (r.settlement && r.settlement.target !== row.unblocks) || r.expiresAt !== Date.parse(row.expires) / 1000) throw refused();
+  if (r.seed !== row.item) throw refused('changed', {reason: `Decision refused · request is for seed ${r.seed}, item is ${row.item}`});
+  if (r.itemRevision !== Number(row.revision)) throw refused('changed', {reason: `Decision refused · request is for item revision ${r.itemRevision}, item is at ${row.revision}`});
+  if (r.settlement && r.settlement.target !== row.unblocks) throw refused('changed', {reason: `Decision refused · request settlement target is ${r.settlement.target}, card target is ${row.unblocks}`});
   return checkSelection(selectionOf(r), r);
 }
 export function handoffUrl(origin, request, now) {
