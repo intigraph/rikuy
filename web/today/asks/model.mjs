@@ -81,7 +81,7 @@ export function sourceControl(body,definition){
   const rows=queryRows(body,definition);
   if(rows.length!==1||rows[0].item!=='https://seeds.local/item/aegis-blh.1'||!Number.isSafeInteger(Number(rows[0].revision))||Number(rows[0].revision)<1)throw new Unknown('Populated Seeds control missing');
 }
-export function asksReader({request,endpoint,control,definitions}){
+export function asksReader({request,endpoint,control,definitions,batch}){
   return async(_body,signal)=>{
     const read=async(path,options,cap)=>{
       if(signal.aborted)throw new Unknown('Read cycle cancelled');
@@ -96,7 +96,58 @@ export function asksReader({request,endpoint,control,definitions}){
     const labelled=new Set((asksBody.rows||[]).map(r=>r.item));
     const unlabelled=titleItems(titlesBody,definitions.titles).filter(seed=>!labelled.has(seed));
     const items=[];
-    for(const seed of unlabelled.slice(0,MAX_UNLABELLED))items.push({seed,body:await read('/ask',{body:{name:definitions.item.name,params:{seed}}},16384)});
+    if(batch){
+      batch.refresh();
+      // Labelled cards remain visible when the batch is unavailable.
+      let found;try{found=await batch.rows();}catch{found=new Map();}
+      for(const seed of unlabelled.slice(0,MAX_UNLABELLED)){
+        const row=found.get(seed);
+        if(row)items.push({seed,body:{query:definitions.item.name,sparql:expand(definitions.item,seed).template,rows:[row],count:1,truncated:false}});
+      }
+    }else{
+      for(const seed of unlabelled.slice(0,MAX_UNLABELLED))items.push({seed,body:await read('/ask',{body:{name:definitions.item.name,params:{seed}}},16384)});
+    }
     return {asks:asksBody,items,unlabelled};
+  };
+}
+
+// One batch per reader cycle; rejected/missing evidence never triggers point reads.
+export function batchChoicesReader({request,endpoint,definition,timeoutMs=6000}){
+  let pending;
+  const load=()=>{
+    if(!pending){
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
+      pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,signal:ctl.signal}))
+        .then(body=>{
+          const rows=queryRows(body,definition),found=new Map();
+          for(const row of rows){
+            if(typeof row.item!=='string'||!/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(row.item)||found.has(row.item)||!Number.isSafeInteger(Number(row.revision))||Number(row.revision)<1)throw new Unknown('Ambiguous Ask batch');
+            if(typeof row.options!=='string'||row.options.length>280||typeof row.rec!=='string'||row.rec.length>240)throw new Unknown('Invalid Ask excerpts');
+            found.set(row.item,row);
+          }
+          return found;
+        }).finally(()=>clearTimeout(timer));
+    }
+    return pending;
+  };
+  const read=async(seed,revision)=>{
+    const row=(await load()).get(seed);
+    if(!row||Number(row.revision)!==Number(revision))throw new Unknown('Ask batch item missing or changed');
+    return {options:text(row.options),rec:text(row.rec)};
+  };
+  read.rows=load;
+  read.refresh=()=>{pending=undefined;};
+  return read;
+}
+
+export function batchRequestReader({request,endpoint,definition,timeoutMs=6000}){
+  let pending;
+  return ()=>{
+    if(!pending){
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
+      pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,signal:ctl.signal}))
+        .then(body=>queryRows(body,definition)).finally(()=>clearTimeout(timer));
+    }
+    return pending;
   };
 }

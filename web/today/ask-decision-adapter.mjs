@@ -1,5 +1,5 @@
 import {handoffUrl, cardRequest} from '../deck/handoff.mjs';
-import {scope} from '../deck/model.mjs';
+import {scope,readRequest as decodeRequest} from '../deck/model.mjs';
 import {identity as enrolledIdentity} from '../deck/evidence.mjs';
 import {webauthnSigner} from '../deck/sign.mjs';
 import {PendingWrite} from '../deck/pending.mjs';
@@ -57,11 +57,23 @@ export function makeAskDecisionAdapter(deployment = {}) {
   if (!problem && !foreign && !fn(nativeSettlement, 'settle', 'reconcile')) problem = 'settlement';
   if (!problem) {try {b = scope(boundary);} catch {problem = 'boundary';}}
   let writer;
-  return async row => {
+  return async (row,today) => {
     if (problem) return refuse(problem);
     if (row?.kind !== 'ask') return refuse('ask');
     if (foreign) {
-      const bundle = await readRequest(Object.freeze({...row}));
+      let bundle;
+      if(today){
+        const rows=await today.requests(),found=[];
+        for(const value of rows){
+          const {requestId,revision,revisionIri,manifest,...rest}=value;
+          if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');
+          const requestRow={graph:b.requestGraph,requestId,currentRevision:revision,revisionIri,manifest,complete:true};
+          const decoded=decodeRequest(requestRow,b);
+          if(decoded.seed===row.item)found.push(requestRow);
+        }
+        if(found.length!==1)throw new Error('Request batch missing or ambiguous');
+        bundle={requestRow:found[0]};
+      }else bundle = await readRequest(Object.freeze({...row}));
       const request = cardRequest(bundle?.requestRow, b, row);
       return Object.freeze({handoff: Object.freeze({url: handoffUrl(who.origin, request), ...(typeof deployment.availabilityNote === 'string' && deployment.availabilityNote ? {availabilityNote: deployment.availabilityNote} : {})})});
     }
