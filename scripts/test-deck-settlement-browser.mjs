@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const browser = await chromium.launch({executablePath: process.env.RIKUY_BROWSER_EXECUTABLE || undefined,
   headless: process.env.RIKUY_BROWSER_HEADED !== '1', args: ['--no-sandbox', '--disable-dev-shm-usage']});
 try {
-  for (const mode of ['accepted', 'lost-response', 'disabled', 'today-card', 'mismatched-card', 'adapter-card', 'adapter-mismatch']) {
+  for (const mode of ['storage-failure', 'accepted', 'lost-response', 'disabled', 'today-card', 'mismatched-card', 'adapter-card', 'adapter-mismatch']) {
     const context = await browser.newContext(process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted' ? {viewport: {width: 1280, height: 720}, recordVideo: {dir: process.env.RIKUY_SETTLEMENT_DEMO_DIR, size: {width: 1280, height: 720}}} : {}), page = await context.newPage(), errors = [], blocked = [];
     page.on('pageerror', e => errors.push(e.message));
     await context.route('**/*', async route => {
@@ -30,7 +30,7 @@ try {
         settle: async b => {window.calls.send++; closed = true; result = {...b, askRevision: 8, targetRevision: 13, commentIndex: 1, complete: true}; if (mode === 'lost-response') throw Error('lost response'); return result;},
         reconcile: async () => {window.calls.read++; if (!result) throw Error('unproven'); return result;}
       };
-      const writer = {identity: f.who, store: {get: async () => pending},
+      const writer = {identity: f.who, store: {get: async () => {if (mode === 'storage-failure') throw Error('IndexedDB transaction failed'); return pending;}},
         submit: async p => {window.calls.sign++; pending = {state: 'SENT'}; evidence = await f.evidence(p); return {state: 'ACCEPTED', proposal: p, proof: {receiptIri: evidence.row.receiptIri}};},
         reconcile: async () => ({state: 'ACCEPTED', proposal: JSON.parse(evidence.row.manifest), proof: {receiptIri: evidence.row.receiptIri}}),
         acknowledge: async () => {pending = null;}
@@ -58,6 +58,18 @@ try {
         catch (e) {if (mode !== 'mismatched-card' && mode !== 'adapter-mismatch') throw e; document.querySelector('main').textContent = 'Mismatched card refused';}
       } else await mount(document.querySelector('main'), deps);
     }, mode);
+    if (mode === 'storage-failure') {
+      assert.equal(await page.locator('[role=status]').getAttribute('data-reason'), 'storage');
+      assert.equal(await page.locator('[role=status]').textContent(), 'UNKNOWN · durable intent storage unavailable.');
+      assert.equal(await page.locator('h1').textContent(), (await page.evaluate(async () => (await import('/tests/deck-fixture.mjs')).ask.title)));
+      assert.match(await page.locator('main').textContent(), /Revision 3 · WAITING/);
+      assert.ok(await page.locator('button').count() > 0);
+      assert.equal(await page.locator('button:enabled').count(), 0);
+      assert.deepEqual(await page.evaluate(() => window.calls), {send: 0, read: 0, sign: 0});
+      assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
+      console.log('PASS initial storage failure retains verified request and disables every button');
+      await context.close(); continue;
+    }
     if (mode === 'adapter-card') {
       await page.getByRole('button', {name: 'Yes', exact: true}).waitFor();
       assert.equal(await page.getByRole('button', {name: 'No', exact: true}).count(), 1);
