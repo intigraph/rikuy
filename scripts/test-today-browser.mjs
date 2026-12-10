@@ -312,7 +312,7 @@ async function batchedCards(){
       renderAsks({rows,incomplete:false},null,Date.now());
     },{rows,itemDef,requestDef,boundary});
     await page.locator('a').filter({hasText:'Sign on the Deck'}).nth(19).waitFor({state:'attached'});
-    await page.waitForFunction(()=>!document.body.textContent.includes('Reading recorded options'));
+    await page.waitForFunction(()=>[...document.querySelectorAll('.ask-decide:not([hidden])')].every(node=>!node.textContent.includes('Reading recorded options')));
     await page.waitForTimeout(12000);
     assert.equal(await page.locator('.ask-decide').count(),63);
     assert.deepEqual(calls.sort(),[itemDef.name,requestDef.name].sort());
