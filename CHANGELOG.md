@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.9.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.8.0...rikuy-v0.9.0) (2026-12-10)
+
+
+### Features
+
+* **deck:** typed, actionable reasons instead of generic UNKNOWN for stale, foreign and expired links ([#80](https://github.com/intigraph/rikuy/issues/80)) ([9d996fd](https://github.com/intigraph/rikuy/commit/9d996fd0649677b9a80fc87300a79daf3fe7a8d8))
+
+
+### Bug Fixes
+
+* **deck:** preserve verified request on storage failure ([#83](https://github.com/intigraph/rikuy/issues/83)) ([c6c079b](https://github.com/intigraph/rikuy/commit/c6c079bee554ad011d482fd108abc63152194dfb))
+
 ## [0.8.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.7.0...rikuy-v0.8.0) (2026-12-07)
 
 
