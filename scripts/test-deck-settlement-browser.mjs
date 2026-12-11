@@ -14,7 +14,7 @@ try {
       const u = new URL(route.request().url());
       if (u.origin === 'https://sign.example.test') {
         if (u.pathname === '/') return route.fulfill({contentType: 'text/html', body: '<main></main>'});
-        if (/^\/(web\/deck\/[a-z-]+|tests\/deck-(?:fixture|reasons-fixture)|web\/today\/ask-decisions|web\/today\/ask-decision-adapter|web\/today\/knowledge\/model)\.mjs$/.test(u.pathname)) return route.fulfill({contentType: 'text/javascript', body: await readFile(root + u.pathname)});
+        if (/^\/(web\/deck\/[a-z-]+|tests\/deck-(?:fixture|reasons-fixture)|web\/today\/ask-decisions|web\/today\/ask-decision-adapter|web\/today\/request-batch|web\/today\/knowledge\/model)\.mjs$/.test(u.pathname)) return route.fulfill({contentType: 'text/javascript', body: await readFile(root + u.pathname)});
       }
       blocked.push(u.href); await route.abort();
     });
