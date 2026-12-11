@@ -53,10 +53,10 @@ export function hasCuratedRequest(batch,row){
     const kind=requestBatchKind(entry,row.item);
     if(kind==='ignore')continue;
     try{
-    if(typeof entry.manifest!=='string'||entry.manifest.length>16384)throw Error('Curated request coverage UNKNOWN');
-    const request=JSON.parse(entry.manifest);
-    if(typeof request.seed!=='string'||!request.seed)throw Error('Curated request coverage UNKNOWN');
-    if(request.seed===row.item)found=true;
+      if(typeof entry.manifest!=='string'||entry.manifest.length>16384)throw Error('Curated request coverage UNKNOWN');
+      const request=JSON.parse(entry.manifest);
+      if(typeof request.seed!=='string'||!request.seed)throw Error('Curated request coverage UNKNOWN');
+      if(request.seed===row.item)found=true;
     }catch{if(kind==='ask')throw Error('Curated request coverage UNKNOWN');}
   }
   return found;

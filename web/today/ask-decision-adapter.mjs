@@ -71,11 +71,11 @@ export function makeAskDecisionAdapter(deployment = {}) {
           const kind=requestBatchKind(value,row.item);
           if(kind==='ignore')continue;
           try {
-          const {requestId,revision,revisionIri,manifest,...rest}=value;
-          if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');
-          const requestRow={graph:b.requestGraph,requestId,currentRevision:revision,revisionIri,manifest,complete:true};
-          const decoded=decodeRequest(requestRow,b);
-          if(decoded.seed===row.item)found.push(requestRow);
+            const {requestId,revision,revisionIri,manifest,...rest}=value;
+            if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');
+            const requestRow={graph:b.requestGraph,requestId,currentRevision:revision,revisionIri,manifest,complete:true};
+            const decoded=decodeRequest(requestRow,b);
+            if(decoded.seed===row.item)found.push(requestRow);
           } catch(error) {if(kind==='ask')throw error;}
         }
         if(found.length!==1)throw new Error('Request batch missing or ambiguous');

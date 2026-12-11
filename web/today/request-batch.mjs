@@ -5,7 +5,7 @@ export function requestBatchKind(entry, item) {
   const prefix = 'urn:aegis:deck:ask:';
   if (id.startsWith(prefix)) {
     const key = id.slice(prefix.length);
-    return key && item === item.slice(0, item.lastIndexOf('/') + 1) + key ? 'ask' : 'ignore';
+    return key && item.endsWith('/' + key) ? 'ask' : 'ignore';
   }
   return id.startsWith('urn:aegis:deck:scratch:') ? 'scratch' : 'ignore';
 }
