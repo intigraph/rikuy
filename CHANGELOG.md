@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.9.1...rikuy-v0.10.0) (2026-12-10)
+
+
+### Features
+
+* **today:** record plain Ask choices with confirmation ([#88](https://github.com/intigraph/rikuy/issues/88)) ([f4f056f](https://github.com/intigraph/rikuy/commit/f4f056f5aea7b0c520b987ba878b0b0ff7ec9f3c))
+
+
+### Bug Fixes
+
+* **today:** preserve signed handoffs and explain refusals ([#87](https://github.com/intigraph/rikuy/issues/87)) ([65d2598](https://github.com/intigraph/rikuy/commit/65d2598f4b41c3c262d9454141914bdca16b5c19))
+
 ## [0.9.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.9.0...rikuy-v0.9.1) (2026-12-10)
 
 
