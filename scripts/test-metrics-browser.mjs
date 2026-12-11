@@ -12,7 +12,7 @@ await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
 try{
-  for(const width of [320,412])for(const mode of ['off','synthetic','missing-merge','invalid-layout']){
+  for(const width of [320,412])for(const mode of ['off','synthetic','missing-merge','invalid-layout','missing-week-column','weekly-overflow']){
     const context=await browser.newContext({viewport:{width,height:915},reducedMotion:'reduce'}),page=await context.newPage(),failures=[],reads=[];
     page.on('pageerror',error=>failures.push(error.message));
     page.on('console',msg=>{if(msg.type()==='error')failures.push(msg.text());});
@@ -24,6 +24,8 @@ try{
         const {name}=route.request().postDataJSON();reads.push(name);const key=Object.keys(QUERIES).find(k=>QUERIES[k]===name);const body=structuredClone(results[key]);
         if(mode==='missing-merge'&&['steps','delivered'].includes(key)){body.rows=[];body.count=0;}
         if(mode==='invalid-layout'&&key==='layout')body.rows=[{layout:'{"version":1,"panels":["unknown"]}'}];
+        if(key==='board'&&mode==='missing-week-column')body.rows=body.rows.map(({closed,...row})=>row);
+        if(key==='board'&&mode==='weekly-overflow'){body.rows=Array(12).fill(body.rows[0]);body.count=12;}
         return route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
       }
       return route.continue();
@@ -39,9 +41,12 @@ try{
     }else{
       assert.equal(reads.length,7);assert.equal(await page.locator('[data-metric=lead] .v').textContent(),mode==='missing-merge'?'UNKNOWN':'2');
       assert.equal(await page.locator('[data-metric=failure] .v').textContent(),'12.50');assert.equal(await page.locator('[data-metric=restore] .v').textContent(),'30');assert.equal(await page.locator('[data-metric=asks] .v').textContent(),'2');
+      if(['missing-week-column','weekly-overflow'].includes(mode)){assert.equal(await page.locator('.metrics-chart').count(),0);assert.match(await page.locator('[data-panel=throughput]').textContent(),/UNKNOWN/);}else{
+      assert.equal(await page.locator('.metrics-bars').count(),9);
       assert.equal(await page.locator('.metrics-cap').textContent(),'200 cap');assert.match(await page.locator('#metrics-panels table').textContent(),/280210/);
       assert.deepEqual(await page.locator('#metrics-panels [data-panel]').evaluateAll(nodes=>nodes.map(n=>n.dataset.panel)),mode==='invalid-layout'?['delivery','throughput','asks']:['asks','delivery','throughput']);
       const cap=await page.locator('.metrics-cap').evaluate(n=>parseFloat(n.style.bottom));assert.ok(Math.abs(cap-200/280*100)<0.01,'cap uses full data range, not clipped at 200');
+      }
     }
     const measured=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,animations:document.getAnimations().length,clipped:[...document.querySelectorAll('#metrics-panels *')].filter(n=>{const r=n.getBoundingClientRect();return r.width&&(r.right>innerWidth+1||r.left<0);}).map(n=>n.tagName)}));
     assert.equal(measured.overflow,false,`${width} ${mode}: page overflow`);assert.deepEqual(measured.clipped,[],`${width} ${mode}: panel overflow`);assert.equal(measured.animations,0);assert.deepEqual(failures,[]);

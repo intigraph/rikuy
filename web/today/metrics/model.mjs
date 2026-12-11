@@ -1,8 +1,8 @@
 import {validateLayout,fallback,QUERY} from '../layout/model.mjs';
 import {storedRows} from '../stored-query.mjs';
 export const PANELS=Object.freeze(['delivery','throughput','asks']);
-export const QUERIES=Object.freeze({deployments:'camayoc_dora_deployments',steps:'camayoc_dora_change_steps',delivered:'camayoc_dora_change_deployed',restore:'camayoc_dora_time_to_restore',board:'seeds_board_metrics_v1',asks:'daily_brief_asks_v6',layout:QUERY});
-export const ROW_LIMITS=Object.freeze({deployments:3,steps:100,delivered:100,restore:100,board:31,asks:400,layout:32});
+export const QUERIES=Object.freeze({deployments:'camayoc_dora_deployments',steps:'camayoc_dora_change_steps',delivered:'camayoc_dora_change_deployed',restore:'camayoc_dora_time_to_restore',board:'seeds_board_weekly_v1',asks:'daily_brief_asks_v6',layout:QUERY});
+export const ROW_LIMITS=Object.freeze({deployments:3,steps:100,delivered:100,restore:100,board:11,asks:400,layout:32});
 const unknown=reason=>({value:null,reason});
 const known=(value,unit)=>({value,unit});
 const count=v=>{if(!/^(0|[1-9][0-9]*)$/.test(String(v))||!Number.isSafeInteger(Number(v)))throw Error('Invalid count');return Number(v);};
@@ -45,23 +45,25 @@ export function restoreTime(rows,params){
   }
   return known(median(durations),'minutes · median');
 }
-// Board field bindings are deployment data: do not guess the live query schema.
-// Missing day buckets stay UNKNOWN; only explicit complete seven-day cohorts
-// become weekly points. UTC Monday weeks; partial edge weeks are labelled.
-export function weeklyRows(rows,fields){
-  if(!fields||!['day','created','closed'].every(k=>typeof fields[k]==='string'))throw Error('Board field bindings not admitted');
-  const days=new Map(),weeks=new Map();
-  for(const row of rows){
-    const day=row[fields.day];if(typeof day!=='string'||!/^\d{4}-\d\d-\d\d$/.test(day))throw Error('Invalid day');
-    const at=instant(day+'T00:00:00Z');if(new Date(at).toISOString().slice(0,10)!==day||days.has(day))throw Error('Duplicate or invalid day');
-    days.set(day,{at,created:count(row[fields.created]),closed:count(row[fields.closed])});
-  }
-  if(days.size>31)throw Error('Board window overflow');
-  for(const d of days.values()){
-    const at=d.at-((new Date(d.at).getUTCDay()+6)%7)*86400000,key=new Date(at).toISOString().slice(0,10);
-    const w=weeks.get(key)||{week:key,created:0,closed:0,days:0};w.created+=d.created;w.closed+=d.closed;w.days++;weeks.set(key,w);
-  }
-  return [...weeks.values()].sort((a,b)=>a.week.localeCompare(b.week)).map(w=>({...w,partial:w.days!==7}));
+const DAY=86400000,WEEK=7*DAY;
+export function weeklyWindow(now=new Date()){
+  const end=now.getTime(),date=new Date(end);
+  date.setUTCHours(0,0,0,0);
+  const monday=date.getTime()-((date.getUTCDay()+6)%7)*DAY;
+  return {start:new Date(monday-8*WEEK).toISOString(),end:new Date(end).toISOString()};
+}
+export function weeklyRows(rows,params){
+  const start=instant(params.start),end=instant(params.end);
+  if(end<=start||end-start>63*DAY||rows.length>10)throw Error('Invalid weekly window');
+  const first=start-((new Date(start).getUTCDay()+6)%7)*DAY;
+  const expected=Math.ceil((end-first)/WEEK);
+  if(rows.length!==expected)throw Error('Missing weekly evidence');
+  return rows.map((row,i)=>{
+    const at=instant(row.week_start);
+    if(at!==first+i*WEEK)throw Error('Invalid or unordered UTC week');
+    const days=Math.ceil((Math.min(end,at+WEEK)-Math.max(start,at))/DAY);
+    return {week:new Date(at).toISOString().slice(0,10),created:count(row.created),closed:count(row.closed),days,partial:start>at||end<at+WEEK};
+  });
 }
 export function askCount(rows){
   const ids=new Set();for(const r of rows){if(typeof r.item!=='string'||!r.item)throw Error('Missing Ask identity');ids.add(r.item);}return known(ids.size,'active Asks');
@@ -80,7 +82,7 @@ export function metricsView(results={},sources={}){
   attempt('lead',()=>{out.lead=leadTime(rows('steps'),rows('delivered'),sources.steps.params);if(sources.steps.params.repository!==sources.delivered.params.repository||sources.steps.params.start!==sources.delivered.params.start||sources.steps.params.end!==sources.delivered.params.end)throw Error('Lead windows differ');});
   if(out.errors.lead)out.lead=unknown('Merge and deployment sources did not verify');
   attempt('restore',()=>{out.restore=restoreTime(rows('restore'),sources.restore.params);});
-  attempt('board',()=>{out.weeks=weeklyRows(rows('board'),sources.board.fields);});
+  attempt('board',()=>{out.weeks=weeklyRows(rows('board'),sources.board.params);});
   attempt('asks',()=>{out.asks=askCount(rows('asks'));});
   out.layout=validateLayout(results.layout,'metrics');
   if(!out.layout.fallback)try{rows('layout');}catch{out.layout=fallback('metrics','shape mismatch');}
