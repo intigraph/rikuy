@@ -60,7 +60,7 @@ test('an admitted deployment composes the Deck PendingWrite once and binds the r
 
 test('Today request batches preserve request and card binding without point reads',async()=>{
   const {requestPublication,revisionIri}=await import('../web/deck/model.mjs');
-  const ask={id:'https://example.test/request/1',revision:1,seed:boundary.itemPrefix+'1',itemRevision:2,title:'Synthetic choice',options:['Yes','No'],actions:['choose'],expiresAt:2000000000};
+  const ask={id:'urn:aegis:deck:ask:1',revision:1,seed:boundary.itemPrefix+'1',itemRevision:2,title:'Synthetic choice',options:['Yes','No'],actions:['choose'],expiresAt:2000000000};
   const value={requestId:ask.id,revision:1,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value};
   const card={kind:'ask',item:ask.seed,revision:2,expires:new Date(ask.expiresAt*1000).toISOString()};
   let points=0;
@@ -70,5 +70,12 @@ test('Today request batches preserve request and card binding without point read
   for(const rows of [[],[value,value],[{...value,revision:2}],[{...value,manifest:'invalid'}],[{...value,extra:'foreign'}]])await assert.rejects(adapter(card,batch(rows)));
   await assert.rejects(adapter({...card,revision:3},batch([value])));
   await assert.rejects(adapter(card,{requests:async()=>({graph:'https://example.test/foreign',rows:[value]})}));
+  const probe={requestId:'urn:aegis:deck:probe:sample',manifest:'not JSON'};
+  const scratchAsk={...ask,id:'urn:aegis:deck:scratch:sample',seed:boundary.itemPrefix+'scratch'};
+  const scratch={requestId:scratchAsk.id,revision:1,revisionIri:revisionIri(scratchAsk),manifest:requestPublication(scratchAsk,boundary).datums[1].o.value};
+  assert.ok((await adapter(card,batch([value,probe,scratch]))).handoff);
+  const badOther={...value,requestId:'urn:aegis:deck:ask:other',manifest:'not JSON'};
+  assert.ok((await adapter(card,batch([badOther,value,probe,scratch]))).handoff);
+  await assert.rejects(adapter(card,batch([{...value,manifest:'not JSON'},probe,scratch])));
   assert.equal(points,0);
 });
