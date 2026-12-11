@@ -250,6 +250,13 @@ class Knowledge(unittest.TestCase):
     def test_readme_edit_regenerates_hash_without_summary_review(self):
         import hashlib
 
+        # This test changes one source. Normalize only its disposable baseline
+        # first: unrelated source edits must not require changing public pins
+        # merely to exercise README refresh and summary preservation.
+        module.refresh(self.root)
+        self.registry = json.loads(
+            (self.root / "docs/knowledge/repository-knowledge.json").read_text()
+        )
         path = self.root / "README.md"
         path.write_text(path.read_text() + "\nDocumentation update.\n")
         expected = hashlib.sha256(path.read_bytes()).hexdigest()
