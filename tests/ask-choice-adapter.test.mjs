@@ -35,6 +35,19 @@ test('unbound and malformed receipts never mark decided',async()=>{
 });
 test('curated presence prevents plain path; unreadable coverage is UNKNOWN',()=>{
   assert.equal(hasCuratedRequest({rows:[]},row),false);
-  assert.equal(hasCuratedRequest({rows:[{manifest:JSON.stringify({seed:row.item})}]},row),true);
-  for(const batch of [null,{rows:[{manifest:'{}'}]},{rows:[{manifest:'invalid'}]}])assert.throws(()=>hasCuratedRequest(batch,row));
+  assert.equal(hasCuratedRequest({rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:JSON.stringify({seed:row.item})}]},row),true);
+  for(const batch of [null,{rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:'{}'}]},{rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:'invalid'}]}])assert.throws(()=>hasCuratedRequest(batch,row));
+});
+
+test('request coverage isolates malformed rows by Ask identity',()=>{
+  const ask={requestId:'urn:aegis:deck:ask:sample',manifest:JSON.stringify({seed:row.item})};
+  const probe={requestId:'urn:aegis:deck:probe:sample',manifest:'not JSON'};
+  const scratch={requestId:'urn:aegis:deck:scratch:sample',manifest:JSON.stringify({seed:row.item+'/other'})};
+  const batch={rows:[ask,probe,scratch]};
+  assert.equal(hasCuratedRequest(batch,row),true);
+  assert.equal(hasCuratedRequest(batch,{item:row.item+'/other'}),true);
+  assert.equal(hasCuratedRequest(batch,{item:'https://example.test/item/other'}),false);
+  const malformed={rows:[{...ask,manifest:'not JSON'},probe,scratch]};
+  assert.throws(()=>hasCuratedRequest(malformed,row),/UNKNOWN/);
+  assert.equal(hasCuratedRequest(malformed,{item:'https://example.test/item/other'}),false);
 });

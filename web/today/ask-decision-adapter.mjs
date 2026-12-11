@@ -1,3 +1,4 @@
+import {requestBatchKind} from './request-batch.mjs';
 import {handoffUrl, cardRequest} from '../deck/handoff.mjs';
 import {scope,readRequest as decodeRequest} from '../deck/model.mjs';
 import {identity as enrolledIdentity} from '../deck/evidence.mjs';
@@ -67,11 +68,15 @@ export function makeAskDecisionAdapter(deployment = {}) {
         if(batch.graph!==b.requestGraph)throw new Error('Foreign request batch graph');
         const rows=batch.rows;
         for(const value of rows){
-          const {requestId,revision,revisionIri,manifest,...rest}=value;
-          if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');
-          const requestRow={graph:b.requestGraph,requestId,currentRevision:revision,revisionIri,manifest,complete:true};
-          const decoded=decodeRequest(requestRow,b);
-          if(decoded.seed===row.item)found.push(requestRow);
+          const kind=requestBatchKind(value,row.item);
+          if(kind==='ignore')continue;
+          try {
+            const {requestId,revision,revisionIri,manifest,...rest}=value;
+            if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');
+            const requestRow={graph:b.requestGraph,requestId,currentRevision:revision,revisionIri,manifest,complete:true};
+            const decoded=decodeRequest(requestRow,b);
+            if(decoded.seed===row.item)found.push(requestRow);
+          } catch(error) {if(kind==='ask')throw error;}
         }
         if(found.length!==1)throw new Error('Request batch missing or ambiguous');
         bundle={requestRow:found[0]};

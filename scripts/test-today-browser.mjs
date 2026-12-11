@@ -301,9 +301,10 @@ async function batchedCards(){
   const {requestPublication,revisionIri}=await import('../web/deck/model.mjs');
   const rows=Array.from({length:63},(_,i)=>({item:fixture+i,id:fixture.split('/').at(-1)+i,revision:2,title:'Synthetic choice '+i,priority:1,status:'open',created:'2026-11-01T00:00:00Z',modified:'2026-11-01T00:00:00Z',gates:['ask-type'],unblocks:fixture+'linked',default:'Keep current',kind:i<20?'ask':undefined,expires:new Date(2000000000*1000).toISOString(),options:'',rec:''}));
   const requests=rows.slice(0,20).map((row,i)=>{
-    const ask={id:'https://example.test/request/'+i,revision:1,seed:row.item,itemRevision:2,title:row.title,options:['Yes','No'],actions:['choose'],expiresAt:2000000000};
+    const ask={id:'urn:aegis:deck:ask:'+row.id,revision:1,seed:row.item,itemRevision:2,title:row.title,options:['Yes','No'],actions:['choose'],expiresAt:2000000000};
     return {requestId:ask.id,revision:1,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value};
   });
+  requests.push({requestId:'urn:aegis:deck:probe:synthetic',revision:1,revisionIri:'urn:aegis:deck:probe:synthetic#revision-1',manifest:'not JSON'});
   await page.route('**/*',route=>{
     const u=new URL(route.request().url());
     if(u.origin!==origin){blocked.push(u.href);return route.abort();}

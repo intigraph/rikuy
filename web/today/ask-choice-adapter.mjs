@@ -1,3 +1,4 @@
+import {requestBatchKind} from './request-batch.mjs';
 // Optional deployment transport. No configuration means no choice writer.
 export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
   const url=new URL(endpoint),origin=new URL(readerOrigin).origin;
@@ -49,10 +50,14 @@ export function hasCuratedRequest(batch,row){
   if(!Array.isArray(batch?.rows))throw Error('Curated request coverage UNKNOWN');
   let found=false;
   for(const entry of batch.rows){
-    if(typeof entry.manifest!=='string'||entry.manifest.length>16384)throw Error('Curated request coverage UNKNOWN');
-    const request=JSON.parse(entry.manifest);
-    if(typeof request.seed!=='string'||!request.seed)throw Error('Curated request coverage UNKNOWN');
-    if(request.seed===row.item)found=true;
+    const kind=requestBatchKind(entry,row.item);
+    if(kind==='ignore')continue;
+    try{
+      if(typeof entry.manifest!=='string'||entry.manifest.length>16384)throw Error('Curated request coverage UNKNOWN');
+      const request=JSON.parse(entry.manifest);
+      if(typeof request.seed!=='string'||!request.seed)throw Error('Curated request coverage UNKNOWN');
+      if(request.seed===row.item)found=true;
+    }catch{if(kind==='ask')throw Error('Curated request coverage UNKNOWN');}
   }
   return found;
 }
