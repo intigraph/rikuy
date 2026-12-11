@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.10.2](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.1...rikuy-v0.10.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **metrics:** read bounded weekly board counts ([#94](https://github.com/intigraph/rikuy/issues/94)) ([3a5c5af](https://github.com/intigraph/rikuy/commit/3a5c5af40fe03f0c73b5e07ed73ee6823753c31d))
+* **pendant:** align public names with the receiver contract ([61d5b77](https://github.com/intigraph/rikuy/commit/61d5b776456a2d9f72f88355c851955e578a734e))
+
 ## [0.10.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.0...rikuy-v0.10.1) (2026-12-11)
 
 
