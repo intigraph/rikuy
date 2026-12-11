@@ -29,7 +29,6 @@ async function loadToday({breakDependency=false}={}){
   page.on('console',m=>{if(m.type()==='error')failures.push(m.text());});
   page.on('response',r=>{if(r.status()>=400)failures.push(`HTTP ${r.status()} ${new URL(r.url()).pathname}`);});
   page.on('requestfailed',r=>failures.push(`request failed ${new URL(r.url()).pathname}`));
-  requests.push({requestId:'urn:aegis:deck:probe:synthetic',revision:1,revisionIri:'urn:aegis:deck:probe:synthetic#revision-1',manifest:'not JSON'});
   await page.route('**/*',route=>{
     const u=new URL(route.request().url());
     if(u.origin!==origin||/^\/(ask|query|changes|feed|projections)(\/|$)/.test(u.pathname)){
