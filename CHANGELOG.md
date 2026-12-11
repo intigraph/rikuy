@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.0...rikuy-v0.10.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **today:** isolate malformed request batch rows ([#91](https://github.com/intigraph/rikuy/issues/91)) ([136dc1f](https://github.com/intigraph/rikuy/commit/136dc1f20697a9f73b85ef613253bdf4e45706fb))
+
 ## [0.10.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.9.1...rikuy-v0.10.0) (2026-12-10)
 
 
