@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.3](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.2...rikuy-v0.10.3) (2026-12-12)
+
+
+### Bug Fixes
+
+* **today:** bound decision admission and version query identities ([effe477](https://github.com/intigraph/rikuy/commit/effe477b803da23682a8be534d2cbc45f5283c3f))
+* **today:** keep decided asks locked across feed refreshes ([81f92f6](https://github.com/intigraph/rikuy/commit/81f92f66a4e75a832207365ecc406fbba8aefb90))
+* **today:** keep decided asks locked across feed refreshes ([e18b814](https://github.com/intigraph/rikuy/commit/e18b8140bcfa1dada14103842a185ef82ecfe287))
+* **today:** resolve plain choice admission states ([cff66e8](https://github.com/intigraph/rikuy/commit/cff66e886d16d1f31b28bbf57dfd743396f4beff))
+* **today:** resolve plain choice admission states ([53360da](https://github.com/intigraph/rikuy/commit/53360da0f88059413830426b78a2c3d7b41f29cd))
+* **today:** retain admission failure diagnostics ([e8b3070](https://github.com/intigraph/rikuy/commit/e8b30705a8cde3e7aa4419738a248da10df3d811))
+
 ## [0.10.2](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.1...rikuy-v0.10.2) (2026-12-11)
 
 
