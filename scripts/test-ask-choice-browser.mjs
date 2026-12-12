@@ -113,7 +113,7 @@ try{
       view.renderAsks({rows:[{id:'sample-status',item:'https://example.test/item/sample-status',revision:3,title:'Choose (Verify / Wait)',status,askMetadata,priority:1,gates:['ask-type'],options:'Verify | Wait'}],incomplete:false},null,Date.now());
     },{status,askMetadata});
     await page.getByText(expected,{exact:true}).waitFor();
-    assert.equal(await card().locator('.decision-choice:enabled').count(),expected==='Choose an option to record'?4:0);
+    assert.equal(await card().locator('.decision-choice:enabled').count(),expected==='Choose an option to record'?3:0);
   }
   const curated=await page.evaluate(async()=>{
     const view=await import('/today/home-view.mjs');let signed=0;
