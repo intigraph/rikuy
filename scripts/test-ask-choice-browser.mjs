@@ -97,8 +97,13 @@ try{
       mode='recorded';await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();await page.getByText(/Recorded: Verify/).waitFor();
     }else assert.equal(await page.getByRole('button',{name:'Verify',exact:true}).isDisabled(),true,'stale revision cannot resubmit');
   }
+  const beforeLoss=posts;
   mode='timeout';await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
-  await page.getByText('Choice recording timed out',{exact:true}).waitFor({timeout:12000});await page.getByRole('button',{name:'Retry',exact:true}).waitFor();
+  await page.getByText(/Recording UNKNOWN · Choice recording timed out/).waitFor({timeout:12000});
+  await page.getByRole('button',{name:'Check again'}).click();
+  assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+  assert.equal(await page.locator('dialog').count(),0);
+  assert.equal(posts,beforeLoss+1);
   // With a curated request present, the plain adapter must never be invoked.
   for(const [status,askMetadata,expected] of [
     ['blocked',undefined,'Choose an option to record'],
@@ -115,42 +120,79 @@ try{
     await page.getByText(expected,{exact:true}).waitFor();
     assert.equal(await card().locator('.decision-choice:enabled').count(),expected==='Choose an option to record'?3:0);
   }
-  for(const failure of ['check-hang','mount-hang','mount-reject']){
-    await open();
+  await open();
+  await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  const beforeChecks=posts;
+  for(const failure of ['check-hang','check-reject','unknown','combined','mount-hang','mount-reject']){
     await page.evaluate(async failure=>{
       const view=await import('/today/home-view.mjs');
-      const {makeAskChoiceAdapter}=await import('/today/ask-choice-adapter.mjs');
-      window.admissionCalls={check:0,mount:0};
+      const {makeAskChoiceAdapter,hasCuratedRequest}=await import('/today/ask-choice-adapter.mjs');
+      const {batchRequestReader}=await import('/today/asks/model.mjs');
+      const definition=await (await fetch('/today/asks/requests.json')).json();
+      const row={id:'sample',item:'https://example.test/item/sample',revision:3,title:'Choose (Verify / Wait)',kind:'ask',unblocks:'https://example.test/item/work',expires:'2099-01-01T00:00:00Z',default:'Wait',gates:['ask-type'],priority:1,status:'open',options:'Verify | Wait'};
+      window.calls={reads:0,mounts:0};
       window.releaseAdmission=undefined;
-      view.setAskChoicesReader(undefined);
-      view.setAskChoiceAdapter(makeAskChoiceAdapter({endpoint:location.origin+'/demo-choice'},{readerOrigin:location.origin}),()=>{
-        window.admissionCalls.check++;
-        return failure==='check-hang'?new Promise(resolve=>{window.releaseAdmission=()=>resolve(false);}):Promise.resolve(true);
+      const requests=batchRequestReader({endpoint:location.origin,definition,request:async()=>{
+        const first=++window.calls.reads===1;
+        if(first&&failure==='check-reject')throw Error('Synthetic refusal');
+        if(first&&failure==='check-hang')await new Promise(resolve=>window.releaseAdmission=resolve);
+        if(first&&failure==='combined')await new Promise(resolve=>setTimeout(resolve,4000));
+        const rows=first?[{requestId:'urn:aegis:deck:ask:sample',manifest:JSON.stringify({seed:row.item})}]:[];
+        return {query:definition.name,sparql:definition.template,rows,count:rows.length,truncated:false};
+      }});
+      view.setAskChoicesReader(undefined,requests);
+      view.setAskChoiceAdapter(makeAskChoiceAdapter({endpoint:location.origin+'/demo-choice'},{readerOrigin:location.origin}),async card=>{
+        const batch=await requests();
+        if(failure==='unknown'&&window.calls.reads===1)return undefined;
+        return hasCuratedRequest(batch,card);
       });
-      view.setAskDecisionAdapter(()=>{
-        window.admissionCalls.mount++;
-        if(failure==='mount-reject')return Promise.reject(Error('Synthetic request read failure'));
-        return new Promise(resolve=>{window.releaseAdmission=()=>resolve({enabled:false,reason:'Late signing result'});});
+      view.setAskDecisionAdapter(async()=>{
+        window.calls.mounts++;
+        await requests();
+        if(failure==='mount-reject')throw Error('Synthetic refusal');
+        if(failure==='combined')await new Promise(resolve=>setTimeout(resolve,3000));
+        else await new Promise(resolve=>window.releaseAdmission=resolve);
+        return {enabled:false,reason:'Late signing result'};
       });
-      view.renderAsks({rows:[{id:'sample-admission',item:'https://example.test/item/sample-admission',revision:3,title:'Choose (Verify / Wait)',kind:'ask',gates:['ask-type'],priority:1,status:'open',options:'Verify | Wait',unblocks:'https://example.test/item/work',default:'Wait',expires:'2099-01-01T00:00:00Z'}],incomplete:false},null,Date.now());
+      view.renderAsks({rows:[row],incomplete:false},null,Date.now());
     },failure);
-    await page.getByText('Decision unavailable · signing admission could not be verified. Retry. (Error)',{exact:true}).waitFor({timeout:12000});
-    assert.equal(await card().locator('.decision-choice:enabled').count(),0,failure+' fails closed');
-    assert.equal(await card().locator('.retry-admission:enabled').count(),1,failure+' permits retry');
-    assert.deepEqual(await page.evaluate(()=>window.admissionCalls),{check:1,mount:failure==='check-hang'?0:1});
+    const retry=card().getByRole('button',{name:'Check again',exact:true});
+    if(failure.endsWith('hang')||failure==='combined'){
+      await page.clock.runFor(5999);
+      assert.equal(await retry.count(),0);
+      await page.clock.runFor(1);
+    }
+    const mounts=failure.startsWith('check')||failure==='unknown'?0:1;
+    assert.deepEqual(await page.evaluate(()=>window.calls),{reads:1,mounts});
+    assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+    assert.equal(await retry.isEnabled({timeout:1000}),true);
+    await retry.evaluate(button=>{button.click();button.click();});
     await page.evaluate(()=>window.releaseAdmission?.());
-    await page.waitForTimeout(50);
-    assert.equal(await card().locator('.ask-signing').count(),0,'late signing result stays detached');
-    assert.equal(await card().locator('.retry-admission:enabled').count(),1,'late result cannot replace failure');
-    await page.evaluate(async()=>{
-      const view=await import('/today/home-view.mjs');
-      view.setAskChoiceAdapter((await import('/today/ask-choice-adapter.mjs')).makeAskChoiceAdapter({endpoint:location.origin+'/demo-choice'},{readerOrigin:location.origin}),async()=>false);
-    });
-    await card().locator('.retry-admission').click();
-    await page.getByText('Choose an option to record',{exact:true}).waitFor();
-    assert.equal(await card().locator('.decision-choice:enabled').count(),3,'retry rechecks admission');
-    console.log('PASS admission '+failure+': bounded failure, explicit Retry, late result ignored, retry enables admitted plain choices');
+    await page.clock.runFor(1100);
+    assert.deepEqual(await page.evaluate(()=>window.calls),{reads:2,mounts});
+    assert.equal(await card().locator('.ask-signing').count(),0);
+    assert.equal(await card().locator('.decision-choice:enabled').count(),3);
+    assert.equal(posts,beforeChecks);
+    console.log('PASS admission '+failure+' with one fresh read and no writes');
   }
+  await page.evaluate(async()=>{
+    const view=await import('/today/home-view.mjs');
+    const {makeAskChoiceAdapter}=await import('/today/ask-choice-adapter.mjs');
+    const row={id:'sample-revision',item:'https://example.test/item/sample-revision',revision:3,title:'Choose (Verify / Wait)',status:'open',priority:1,gates:['ask-type'],options:'Verify | Wait'};
+    view.setAskChoiceAdapter(makeAskChoiceAdapter({endpoint:location.origin+'/demo-choice'},{readerOrigin:location.origin}),
+      card=>card.revision===3?new Promise(resolve=>window.finishOld=resolve):undefined);
+    for(const revision of [3,4]){
+      view.renderAsks({rows:[{...row,revision}],incomplete:false},null,Date.now());
+      await Promise.resolve();
+    }
+    window.finishOld(false);
+  });
+  await page.clock.runFor(6000);
+  assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+  assert.equal(await card().locator('.retry-admission:enabled').count(),1);
+  assert.equal(posts,beforeChecks);
+  await page.clock.resume();
   const curated=await page.evaluate(async()=>{
     const view=await import('/today/home-view.mjs');let signed=0;
     view.setAskChoiceAdapter({subscribe(){throw Error('plain path used');}},async()=>true);

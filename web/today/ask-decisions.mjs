@@ -36,7 +36,10 @@ export async function mountAskDecision(root, row, adapter) {
   };
   // Do not display signing controls until the exact card/request binding reads.
   const first = await checkedRead(); let initial = true;
-  return mount(root, {...deps, read: async () => {
+  return mount(root, {...deps, onReadRefusal(error) {
+    deps.onReadRefusal?.(error);
+    throw error;
+  }, read: async () => {
     if (initial) {initial = false; return first;}
     return checkedRead();
   }});

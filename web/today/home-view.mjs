@@ -20,10 +20,10 @@ export function unavailable(node,reason,at=Date.now()){
 }
 let plainChoiceAdapter,plainChoiceCheck;
 export function setAskChoiceAdapter(adapter,check){plainChoiceAdapter=adapter;plainChoiceCheck=check;}
-let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads;
+let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads,requestBatch;
 const decisionCards=new Map();
 export function setAskDecisionAdapter(adapter){if(adapter!==askDecisionAdapter)decisionCards.clear();askDecisionAdapter=adapter;}
-export function setAskChoicesReader(read){askChoicesReader=read;cardReads=read?choiceReads(read):undefined;}
+export function setAskChoicesReader(read,requests){requestBatch=requests;askChoicesReader=read;cardReads=read?choiceReads(read):undefined;}
 // Today supplies one revision-checked batch for OPTIONS/REC. Missing evidence
 // keeps the existing UNKNOWN choices state and Retry control on the card.
 const decisionReason=()=>askDecisionAdapter?'Checking signing admission…':NOT_ADMITTED.signer;
@@ -84,41 +84,46 @@ function decisionCard(card,row){
     }
   };
   // A late options read must preserve the admission failure and its Retry control.
-  const redraw=()=>{if(!section.dataset.mounted&&!admissionFailed)draw(section.dataset.reason);};
+  const redraw=()=>{if(!section.dataset.mounted&&(!admissionFailed||choices.decision))draw(section.dataset.reason);};
   const done=found=>{choices=found;if(section.isConnected)redraw();};
-  function load(){if(cardReads){choices=cardReads.retry(row,done);redraw();}}
+  function load(){if(cardReads){askChoicesReader.refresh?.();choices=cardReads.retry(row,done);redraw();}}
   if(choices.state==='none'&&cardReads)choices=cardReads.request(row,done);
   draw(decisionReason());
   card.append(section);
   if(choices.decision)return;
   let attempt=0;
-  const bounded=async read=>{
-    let timer;
-    try{return await Promise.race([
-      Promise.resolve().then(read),
-      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Signing admission timed out')),10000);}),
-    ]);}finally{clearTimeout(timer);}
-  };
   const fail=reason=>{
     admissionFailed=true;draw(reason);
-    const retry=el('button','Retry','retry-admission');retry.type='button';
-    retry.addEventListener('click',admit);section.append(retry);
+    const retry=el('button','Check again','retry-admission');retry.type='button';
+    retry.addEventListener('click',()=>{
+      if(!retry.isConnected||retry.disabled)return;
+      retry.disabled=true;
+      admit();
+    },{once:true});
+    section.append(retry);
   };
   async function admit(){
     const current=++attempt;
     admissionFailed=false;draw(decisionReason());
-    let actions;
+    let actions,timer;
+    // Both stages race the same deadline, even when a reader ignores abort.
+    const deadline=new Promise((_,reject)=>{
+      timer=setTimeout(()=>reject(Error('Signing admission timed out')),6000);
+    });
+    const bounded=read=>Promise.race([deadline,Promise.resolve().then(read)]);
     try{
+      if(current>1)requestBatch?.refresh();
       if(plainChoiceAdapter&&plainChoiceCheck){
         const curated=await bounded(()=>plainChoiceCheck(row));
         if(current!==attempt||!section.isConnected||choices.decision)return;
-        if(!curated){
+        if(typeof curated!=='boolean')throw Error('Request coverage UNKNOWN');
+        if(curated===false){
           if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
           if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
           plain=true;draw('Choose an option to record');return;
         }
       }
-      if(!askDecisionAdapter){draw(NOT_ADMITTED.signer);return;}
+      if(!askDecisionAdapter){fail(NOT_ADMITTED.signer);return;}
       if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
       actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
       await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter));
@@ -129,8 +134,8 @@ function decisionCard(card,row){
       if(current!==attempt||!section.isConnected||choices.decision)return;
       if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
-      else fail('Decision unavailable · signing admission could not be verified. Retry. ('+(error?.constructor?.name||typeof error)+')');
-    }
+      else fail('Signing admission UNKNOWN · could not verify this decision.');
+    }finally{clearTimeout(timer);}
   }
   if(plainChoiceAdapter&&plainChoiceCheck||askDecisionAdapter)admit();
 }
@@ -179,6 +184,7 @@ export function tabs(){
 const age=(at,now=Date.now())=>{const ms=now-Date.parse(at);if(!Number.isFinite(ms))return 'age unknown';const d=Math.floor(ms/86400000);return d>=1?d+(d===1?' day':' days'):Math.max(0,Math.floor(ms/3600000))+' h';};
 export function renderAsks(view,reason,at){
   const root=$('asks'),top=$('ask-top'),opened=new Set(root.dataset.openIds?JSON.parse(root.dataset.openIds):[]);
+  for(const [key,{card}] of decisionCards)if(!card.isConnected)decisionCards.delete(key);
   mark(root).replaceChildren();mark(top).replaceChildren();
   $('ask-count').hidden=!view;$('ask-count').textContent=view?String(view.rows.length):'';
   $('h-asks').textContent='Needs you';

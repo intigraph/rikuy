@@ -180,7 +180,7 @@ async function main(){
       const definitions={asks:expect(ask,'daily_brief_asks_v6'),titles:expect(titles,'daily_brief_ask_titles_v2'),item:expect(item,'daily_brief_ask_item_v3'),items:expect(items,'daily_brief_ask_items_v2')};
       const batch=batchChoicesReader({request,endpoint,definition:expect(items,'daily_brief_ask_items_v2')});
       todayRequests=batchRequestReader({request,endpoint,definition:expect(requests,'daily_brief_deck_requests_v1')});
-      setAskChoicesReader(batch);
+      setAskChoicesReader(batch,todayRequests);
       return new PriorityClient({definition:definitions.asks,decode:body=>decodeAsks(body,definitions,now()),deadlineMs:15000,status:status('asks'),render:update('asks'),read:asksReader({request,endpoint,control:expect(control,'daily_brief_source_control_v3'),definitions,batch,onCycle:()=>todayRequests.refresh()}),...seeds});}),
     boot('later',['./later/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_later_v1'),decode:decodeLater,status:status('later'),render:update('later'),read:plain,...seeds})),
     boot('priorities',['./priorities/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_priorities_v3'),status:status('priorities'),render:update('priorities'),read:plain,...seeds})),
