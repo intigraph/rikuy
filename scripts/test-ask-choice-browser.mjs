@@ -134,7 +134,7 @@ try{
       });
       view.renderAsks({rows:[{id:'sample-admission',item:'https://example.test/item/sample-admission',revision:3,title:'Choose (Verify / Wait)',kind:'ask',gates:['ask-type'],priority:1,status:'open',options:'Verify | Wait',unblocks:'https://example.test/item/work',default:'Wait',expires:'2099-01-01T00:00:00Z'}],incomplete:false},null,Date.now());
     },failure);
-    await page.getByText('Decision unavailable · signing admission could not be verified. Retry.',{exact:true}).waitFor({timeout:12000});
+    await page.getByText('Decision unavailable · signing admission could not be verified. Retry. (Error)',{exact:true}).waitFor({timeout:12000});
     assert.equal(await card().locator('.decision-choice:enabled').count(),0,failure+' fails closed');
     assert.equal(await card().locator('.retry-admission:enabled').count(),1,failure+' permits retry');
     assert.deepEqual(await page.evaluate(()=>window.admissionCalls),{check:1,mount:failure==='check-hang'?0:1});

@@ -129,7 +129,7 @@ function decisionCard(card,row){
       if(current!==attempt||!section.isConnected||choices.decision)return;
       if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
-      else fail('Decision unavailable · signing admission could not be verified. Retry.');
+      else fail('Decision unavailable · signing admission could not be verified. Retry. ('+(error?.constructor?.name||typeof error)+')');
     }
   }
   if(plainChoiceAdapter&&plainChoiceCheck||askDecisionAdapter)admit();
