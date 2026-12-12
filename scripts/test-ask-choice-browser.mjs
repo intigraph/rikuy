@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
-import {chromium} from 'playwright';
+import {chromium,devices} from 'playwright';
 const root=resolve('dist'),baseline=await readFile('tests/fixtures/today-asks-off.html','utf8');
 const server=createServer(async(req,res)=>{
   try{
@@ -16,8 +16,8 @@ const server=createServer(async(req,res)=>{
 });
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
-const browser=await chromium.launch({executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
-const context=await browser.newContext({viewport:{width:412,height:915}}),page=await context.newPage(),remote=[],errors=[];
+const browser=await chromium.launch({headless:process.env.RIKUY_HEADED!=='1',executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
+const context=await browser.newContext({...devices['Pixel 7']}),page=await context.newPage(),remote=[],errors=[];
 let mode='recorded',posts=0,release;
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/*',async route=>{
@@ -65,7 +65,30 @@ try{
   assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Wait',exact:true}).isDisabled(),true);
   release();await page.getByText('Recorded: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
   assert.equal(await card().getAttribute('data-decided'),'true');
+  const refresh=(revision,inline=false)=>page.evaluate(async ({revision,inline})=>{
+    const view=await import('/today/home-view.mjs');
+    const {choiceEvidence}=await import('/today/asks/model.mjs');
+    const titles=await (await fetch('/today/asks/titles.json')).json();
+    const actor=titles.template.match(/ASK (\w+)/)[1];
+    const decision=revision===5?'DECISION malformed':`DECISION (${actor}, via example.test Today, 2026-12-10T20:00:00Z): option 0: Verify`;
+    const evidence=choiceEvidence({decided:1,decision,options:'Verify | Wait'});
+    view.setAskChoicesReader(async()=>evidence);
+    view.renderAsks({rows:[{id:'sample-choice',item:'https://example.test/item/sample-choice',revision,...(inline?evidence:{}),title:'Choose the next step',status:'open',priority:1,gates:['ask-type']}],incomplete:false},null,Date.now());
+  },{revision,inline});
+  const locked=async status=>{
+    await page.getByText(status,{exact:true}).waitFor();
+    assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+    assert.equal(await page.getByRole('button',{name:'Comment',exact:true}).isDisabled(),true);
+    assert.equal(posts,1);
+  };
+  await refresh(4,true);
+  await locked('Recorded: Verify · 2026-12-10T20:00:00Z');
   if(shots)await page.screenshot({path:shots+'/recorded-phone.png',fullPage:true});
+  await open();
+  await refresh(4);
+  await locked('Decided: Verify · 2026-12-10T20:00:00Z');
+  await refresh(5);
+  await locked('Decided · details unavailable');
   for(const refusal of ['closed','unavailable','stale']){
     mode=refusal;await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
     await page.getByText('Source says <b>'+refusal+'</b> — try again.',{exact:true}).waitFor();

@@ -5,7 +5,11 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
   if(!['http:','https:'].includes(url.protocol)||url.origin!==origin||url.username||url.password||url.hash)throw Error('Choice endpoint must share the reader origin');
   const states=new Map();
   const state=row=>{
-    const key=row.item+'@'+row.revision;
+    // A write advances the revision. Keep its pending state and verified
+    // receipt across that refresh, but scope refusals to the submitted revision.
+    const key=row.item;
+    const current=states.get(key);
+    if(current?.phase==='refused'&&current.revision!==row.revision)states.delete(key);
     if(!states.has(key))states.set(key,{phase:'idle',listeners:new Set()});
     return states.get(key);
   };
@@ -17,7 +21,7 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
       const s=state(row);
       if(s.phase==='recording'||s.phase==='recorded'||s.code==='stale')return;
       if(typeof row.item!=='string'||!Number.isSafeInteger(row.revision)||row.revision<1||!Number.isSafeInteger(option.index)||option.index<0||typeof option.text!=='string')throw Error('Invalid choice');
-      s.phase='recording';s.option={...option};notify(s);
+      s.phase='recording';s.revision=row.revision;s.option={...option};notify(s);
       const controller=new AbortController();let timer;
       try{
         const deadline=new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(Error('Choice recording timed out'));},timeoutMs);});

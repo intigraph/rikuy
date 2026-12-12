@@ -4,6 +4,23 @@ import {queryRows,validatePanel,Unknown,item as sourceItem} from '../knowledge/m
 // a seed past an arbitrary twentieth was a seed Stiwi never saw.
 const TITLE='ASK Stiwi',MAX_UNLABELLED=25;
 const text=v=>typeof v==='string'?v.trim():'';
+// The item query selects the newest writer comment before we parse it.
+// A bad or clipped comment must never reveal an older choice or unlock a card.
+export function choiceEvidence(row){
+  const choices={options:text(row.options),rec:text(row.rec)};
+  if(!row.decided)return choices;
+  choices.decision='Decided · details unavailable';
+  const body=row.decision;
+  if(typeof body!=='string'||body.length>512)return choices;
+  const match=/^DECISION \(([^,()]+), via [\w.-]+ Today, (\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z)\): option (\d+): (.+)$/.exec(body);
+  if(!match)return choices;
+  const [,actor,at,index,option]=match;
+  const time=Date.parse(at);
+  if(actor!==TITLE.slice(4)||!option.trim()||!Number.isSafeInteger(Number(index))||
+     !Number.isFinite(time)||new Date(time).toISOString().slice(0,19)!==at.slice(0,19))return choices;
+  choices.decision=`Decided: ${option.trim()} · ${at}`;
+  return choices;
+}
 function cards(facts){
   const seeds=new Map();
   for(const r of facts){
@@ -36,6 +53,12 @@ export function asks(body,definition,now=Date.now()){
     extra.push(...validatePanel('asks',rows,now));
   }
   const rows=cards([...labelled,...extra]);
+  const details=new Map(batchRows?.map(r=>[r.item,r]));
+  for(const row of rows){
+    const detail=details.get(row.item)??row;
+    if(detail.decided&&Number(detail.revision)===row.revision)Object.assign(row,choiceEvidence(detail));
+    else delete row.decision;
+  }
   for(const seed of body.unlabelled.slice(0,MAX_UNLABELLED))if(!have.has(seed)&&!rows.some(r=>r.item===seed))throw new Unknown('Titled ask missing from Needs-you');
   return {rows,incomplete:body.unlabelled.length>MAX_UNLABELLED,facts:labelled.length+extra.length};
 }
@@ -44,7 +67,7 @@ export function asks(body,definition,now=Date.now()){
 export function askChoices(body,definition,seed){
   const rows=queryRows(body,expand(definition,seed));
   if(rows.length!==1||rows[0].item!==seed)throw new Unknown('Ask choices point read changed');
-  return {options:text(rows[0].options),rec:text(rows[0].rec)};
+  return choiceEvidence(rows[0]);
 }
 // Title for one seed through the same bounded point read (daily_brief_ask_item_v2,
 // LIMIT 2 by IRI). A missing or blank schema:name is an error, never a stand-in.
@@ -128,7 +151,7 @@ export function batchChoicesReader({request,endpoint,definition,timeoutMs=6000})
   const read=async(seed,revision)=>{
     const row=(await load()).get(seed);
     if(!row||Number(row.revision)!==Number(revision))throw new Unknown('Ask batch item missing or changed');
-    return {options:text(row.options),rec:text(row.rec)};
+    return choiceEvidence(row);
   };
   read.rows=load;
   read.refresh=()=>{pending=undefined;};

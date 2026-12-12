@@ -16,7 +16,12 @@ test('records bound receipt, credentials, client time and coalesces double taps'
     await new Promise(r=>release=r);return new Response(JSON.stringify({recorded:receipt}));
   }});
   const first=adapter.record(row,option);await adapter.record({...row},option);assert.equal(calls,1);assert.equal(adapter.state(row).phase,'recording');
-  release();await first;assert.equal(adapter.state(row).phase,'recorded');await adapter.record(row,option);assert.equal(calls,1);
+  const refreshed={...row,revision:4};
+  assert.equal(adapter.state(refreshed).phase,'recording');
+  release();await first;
+  assert.equal(adapter.state(refreshed).recorded.at,receipt.at);
+  await adapter.record(refreshed,option);
+  assert.equal(adapter.state(row).phase,'recorded');await adapter.record(row,option);assert.equal(calls,1);
 });
 for(const code of ['stale','closed','not-ask','unknown-option','unavailable'])test('verbatim refusal: '+code,async()=>{
   let reloads=0;
