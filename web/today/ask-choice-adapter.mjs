@@ -15,11 +15,11 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
   };
   const notify=s=>{for(const listener of s.listeners)listener(s);};
   return {
-    state,
+    state, reload,
     subscribe(row,listener){const s=state(row);s.listeners.add(listener);listener(s);return ()=>s.listeners.delete(listener);},
     async record(row,option){
       const s=state(row);
-      if(s.phase==='recording'||s.phase==='recorded'||s.code==='stale')return;
+      if(s.phase==='recording'||s.phase==='recorded'||s.code==='stale'||s.code==='unknown')return;
       if(typeof row.item!=='string'||!Number.isSafeInteger(row.revision)||row.revision<1||!Number.isSafeInteger(option.index)||option.index<0||typeof option.text!=='string')throw Error('Invalid choice');
       s.phase='recording';s.revision=row.revision;s.option={...option};notify(s);
       const controller=new AbortController();let timer;
@@ -41,7 +41,7 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
           throw Error('Choice response did not verify');
         })(),deadline]);
         Object.assign(s,result);
-      }catch(error){Object.assign(s,{phase:'refused',code:'unavailable',reason:error.message||'Choice recording unavailable'});}
+      }catch(error){Object.assign(s,{phase:'refused',code:'unknown',reason:error.message||'Choice recording unavailable'});}
       finally{clearTimeout(timer);notify(s);}
       if(s.code==='stale')await reload(row);
     }
@@ -54,6 +54,7 @@ export function hasCuratedRequest(batch,row){
   if(!Array.isArray(batch?.rows))throw Error('Curated request coverage UNKNOWN');
   let found=false;
   for(const entry of batch.rows){
+    if(typeof entry?.requestId!=='string'||!entry.requestId.trim())throw Error('Curated request coverage UNKNOWN');
     const kind=requestBatchKind(entry,row.item);
     if(kind==='ignore')continue;
     try{
@@ -61,6 +62,7 @@ export function hasCuratedRequest(batch,row){
       const request=JSON.parse(entry.manifest);
       if(typeof request.seed!=='string'||!request.seed)throw Error('Curated request coverage UNKNOWN');
       if(request.seed===row.item)found=true;
+      else if(kind==='ask')throw Error('Curated request coverage UNKNOWN');
     }catch{if(kind==='ask')throw Error('Curated request coverage UNKNOWN');}
   }
   return found;

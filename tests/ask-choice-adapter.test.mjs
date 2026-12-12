@@ -30,8 +30,10 @@ for(const code of ['stale','closed','not-ask','unknown-option','unavailable'])te
   await adapter.record(row,option);assert.equal(adapter.state(row).reason,reason);assert.equal(adapter.state(row).phase,'refused');assert.equal(reloads,code==='stale'?1:0);
 });
 test('timeout terminates even a fetcher that ignores abort',async()=>{
-  const adapter=setup({timeoutMs:5,fetcher:()=>new Promise(()=>{})});
+  let writes=0;
+  const adapter=setup({timeoutMs:5,fetcher:()=>{writes++;return new Promise(()=>{});}});
   await adapter.record(row,option);assert.match(adapter.state(row).reason,/timed out/);
+  await adapter.record(row,option);assert.equal(writes,1);
 });
 test('unbound and malformed receipts never mark decided',async()=>{
   for(const recorded of [{...receipt,itemRevision:4},{...receipt,option:{index:1,text:'Green'}},{...receipt,by:null}]){
@@ -41,7 +43,7 @@ test('unbound and malformed receipts never mark decided',async()=>{
 test('curated presence prevents plain path; unreadable coverage is UNKNOWN',()=>{
   assert.equal(hasCuratedRequest({rows:[]},row),false);
   assert.equal(hasCuratedRequest({rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:JSON.stringify({seed:row.item})}]},row),true);
-  for(const batch of [null,{rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:'{}'}]},{rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:'invalid'}]}])assert.throws(()=>hasCuratedRequest(batch,row));
+  for(const batch of [null,{rows:[{}]},{rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:'{}'}]},{rows:[{requestId:'urn:aegis:deck:ask:sample',manifest:'invalid'}]}])assert.throws(()=>hasCuratedRequest(batch,row));
 });
 
 test('request coverage isolates malformed rows by Ask identity',()=>{
