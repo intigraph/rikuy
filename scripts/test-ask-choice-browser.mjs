@@ -100,6 +100,21 @@ try{
   mode='timeout';await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
   await page.getByText('Choice recording timed out',{exact:true}).waitFor({timeout:12000});await page.getByRole('button',{name:'Retry',exact:true}).waitFor();
   // With a curated request present, the plain adapter must never be invoked.
+  for(const [status,askMetadata,expected] of [
+    ['blocked',undefined,'Choose an option to record'],
+    ['deferred',undefined,'Choose an option to record'],
+    ['closed',undefined,'Decision unavailable · item is not open for choices'],
+    ['open','incomplete','Decision unavailable · Ask metadata incomplete'],
+  ]){
+    await open();
+    await page.evaluate(async({status,askMetadata})=>{
+      const view=await import('/today/home-view.mjs');
+      view.setAskChoicesReader(undefined);
+      view.renderAsks({rows:[{id:'sample-status',item:'https://example.test/item/sample-status',revision:3,title:'Choose (Verify / Wait)',status,askMetadata,priority:1,gates:['ask-type'],options:'Verify | Wait'}],incomplete:false},null,Date.now());
+    },{status,askMetadata});
+    await page.getByText(expected,{exact:true}).waitFor();
+    assert.equal(await card().locator('.decision-choice:enabled').count(),expected==='Choose an option to record'?4:0);
+  }
   const curated=await page.evaluate(async()=>{
     const view=await import('/today/home-view.mjs');let signed=0;
     view.setAskChoiceAdapter({subscribe(){throw Error('plain path used');}},async()=>true);

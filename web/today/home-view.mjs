@@ -105,7 +105,8 @@ function decisionCard(card,row){
       if(!section.isConnected)return;
       if(choices.decision)return;
       if(curated){signed();return;}
-      if(row.askMetadata==='incomplete'||!['open','in_progress'].includes(row.status))return;
+      if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
+      if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
       plain=true;draw('Choose an option to record');
     }).catch(()=>draw('Decision unavailable · curated request coverage UNKNOWN'));
   }else signed();
