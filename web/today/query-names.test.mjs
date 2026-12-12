@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import {queryRows} from './knowledge/model.mjs';
 
 // Every Today panel boots with boot('<panel>',[<json paths>],([<names>])=>...)
 // and pins each loaded manifest with expect(<name>,'<stored query name>').
@@ -39,12 +40,33 @@ test('every expect() name in home.mjs matches the manifest file it pins', () => 
   assert.deepEqual(mismatches, []);
 });
 
-// The per-seed OPTIONS/REC point read moved to item_v2 (status OPTIONAL+BOUND).
-// item_v1 stays registered for rollback, so a stale pin would still boot against
+// The per-seed OPTIONS/REC point read moved to item_v3 (recorded decision evidence).
+// Older versions stay registered for rollback, so a stale pin would still boot against
 // the slow template; this pins the bump on both sides.
-test('the Asks item read is pinned to daily_brief_ask_item_v2 and the file agrees', () => {
+test('the Asks item read is pinned to daily_brief_ask_item_v3 and the file agrees', () => {
   const item = pins().filter(p => p.path === './asks/item.json');
   // Needs-you reads OPTIONS/REC and held work reads titles through the same pin.
-  assert.deepEqual(item.map(p => [p.panel, p.name]), [['asks', 'daily_brief_ask_item_v2'], ['held', 'daily_brief_ask_item_v2']]);
-  assert.equal(JSON.parse(readFileSync(new URL('./asks/item.json', dir), 'utf8')).name, 'daily_brief_ask_item_v2');
+  assert.deepEqual(item.map(p => [p.panel, p.name]), [['asks', 'daily_brief_ask_item_v3'], ['held', 'daily_brief_ask_item_v3']]);
+  assert.equal(JSON.parse(readFileSync(new URL('./asks/item.json', dir), 'utf8')).name, 'daily_brief_ask_item_v3');
+});
+
+// Versioned names and exact response templates form the reader identity contract.
+test('decided-state query identities reject old registry names and changed templates', () => {
+  for(const [file,name,old] of [
+    ['./asks/item.json','daily_brief_ask_item_v3','daily_brief_ask_item_v2'],
+    ['./asks/items.json','daily_brief_ask_items_v2','daily_brief_ask_items_v1'],
+  ]){
+    const definition=JSON.parse(readFileSync(new URL(file,dir),'utf8'));
+    assert.equal(definition.name,name);
+    assert.match(definition.template,/\?decided \?decision/);
+    const params=file.endsWith('/item.json')?{seed:'https://seeds.local/item/sample'}:{};
+    const sparql=definition.template.replaceAll('{seed}',params.seed||'');
+    const body={query:name,sparql,rows:[],count:0,truncated:false};
+    // Point reads expand their IRI before applying the shared identity check.
+    const expanded={...definition,template:sparql,params:[]};
+    assert.deepEqual(queryRows(body,expanded),[]);
+    assert.throws(()=>queryRows({...body,query:old},expanded),/Stored query identity changed/);
+    assert.throws(()=>queryRows({...body,sparql:sparql+' '},expanded),/Stored query identity changed/);
+    assert.ok(pins().some(pin=>pin.name===name&&pin.path===file));
+  }
 });

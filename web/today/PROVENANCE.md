@@ -2,7 +2,7 @@ Today source imported from Aegis `b377ca42896210221c1bf72da4305b5e45dc98c4`, `we
 
 Query definitions are source; live admissions, reader configuration, deferral installation coverage and operator snapshots are deployment-owned. Disabled templates replace those values; no active admission is copied. The default build starts no live readers. Existing Rikuy knowledge/offline/enrollment/deck surfaces remain separate.
 
-Today Ask cards read `asks/items.json` (`daily_brief_ask_items_v1`) once per
+Today Ask cards read `asks/items.json` (`daily_brief_ask_items_v2`) once per
 reader cycle, including active titled Asks. The query derives membership in the
 store and returns bounded OPTIONS/REC excerpts. Missing or changed batch rows
 retain UNKNOWN card choices; unavailable registration never starts point reads.
@@ -16,3 +16,11 @@ adapters must forward the Today context argument to `makeAskDecisionAdapter`.
 Both query definitions require separate registry and read-cost admission through
 the normal infrastructure role before activation. Source delivery does not
 register queries, enroll signers or change default reader admission.
+
+The decided-state templates use new registry identities: `daily_brief_ask_item_v3`
+and `daily_brief_ask_items_v2`. Deploy both exact shipped definitions through
+the registry and read-cost approval path before activating this reader version.
+The reader checks the exact expanded template and query name; older identities
+must retain their original templates for rollback. Missing registration or an
+identity mismatch remains unavailable/UNKNOWN. Source delivery does not update
+the registry or activate readers.

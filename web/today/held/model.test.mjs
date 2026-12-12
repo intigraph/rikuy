@@ -102,7 +102,7 @@ test('held titles come from the item point read, cached by item@modified',async(
  const read=heldTitleReader({request:async(url,{body})=>{calls.push([url,body]);return titleReply(body.params.seed,{title:'Real title '+calls.length});},endpoint:'https://example.test',definition:itemDef});
  const row={item:workDef.itemPrefix+'aegis-f1',modified:'2026-10-24T14:59:00Z'};
  assert.equal(await read(row),'Real title 1');assert.equal(await read(row),'Real title 1');
- assert.equal(calls.length,1);assert.equal(calls[0][0],'https://example.test/ask');assert.deepEqual(calls[0][1],{name:'daily_brief_ask_item_v2',params:{seed:row.item}});
+ assert.equal(calls.length,1);assert.equal(calls[0][0],'https://example.test/ask');assert.deepEqual(calls[0][1],{name:'daily_brief_ask_item_v3',params:{seed:row.item}});
  assert.equal(await read({...row,modified:'2026-10-25T00:00:00Z'}),'Real title 2');
 });
 test('a missing title, foreign reply or failed read is an error with its reason, retried only after its hold',async()=>{

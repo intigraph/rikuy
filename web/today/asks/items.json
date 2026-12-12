@@ -1,5 +1,5 @@
 {
-  "name": "daily_brief_ask_items_v1",
+  "name": "daily_brief_ask_items_v2",
   "description": "Current Ask details and bounded OPTIONS/REC in one read. Source definition; registration and cost admission are separate.",
   "params": [],
   "graph": "https://seeds.local/project/aegis",

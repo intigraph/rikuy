@@ -50,7 +50,7 @@ function watchClamps(){
 }
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
-  let plain=false,disposePlain;
+  let plain=false,disposePlain,admissionFailed=false;
   let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision}:{state:'none'};
   const draw=reason=>{
     disposePlain?.();
@@ -83,32 +83,56 @@ function decisionCard(card,row){
       }else disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
     }
   };
-  const redraw=()=>{if(!section.dataset.mounted)draw(section.dataset.reason);};
+  // A late options read must preserve the admission failure and its Retry control.
+  const redraw=()=>{if(!section.dataset.mounted&&!admissionFailed)draw(section.dataset.reason);};
   const done=found=>{choices=found;if(section.isConnected)redraw();};
   function load(){if(cardReads){choices=cardReads.retry(row,done);redraw();}}
   if(choices.state==='none'&&cardReads)choices=cardReads.request(row,done);
   draw(decisionReason());
   card.append(section);
   if(choices.decision)return;
-  const signed=()=>{
-  if(askDecisionAdapter){
-    if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
-    const actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
-    mountAskDecision(actions,row,askDecisionAdapter).then(()=>{section.dataset.mounted='true';section.hidden=true;actions.hidden=false;})
-      .catch(error=>{actions.remove();if(typeof error?.reason==='string')draw(error.reason);
-        else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);draw(status.textContent||error.message);}
-        else draw('Decision unavailable · admitted request or settlement evidence is missing. ('+(error?.constructor?.name||typeof error)+')');});
-  }
+  let attempt=0;
+  const bounded=async read=>{
+    let timer;
+    try{return await Promise.race([
+      Promise.resolve().then(read),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error('Signing admission timed out')),10000);}),
+    ]);}finally{clearTimeout(timer);}
   };
-  if(plainChoiceAdapter&&plainChoiceCheck){
-    plainChoiceCheck(row).then(curated=>{
-      if(!section.isConnected)return;
-      if(choices.decision)return;
-      if(curated){signed();return;}
-      if(row.askMetadata==='incomplete'||!['open','in_progress'].includes(row.status))return;
-      plain=true;draw('Choose an option to record');
-    }).catch(()=>draw('Decision unavailable · curated request coverage UNKNOWN'));
-  }else signed();
+  const fail=reason=>{
+    admissionFailed=true;draw(reason);
+    const retry=el('button','Retry','retry-admission');retry.type='button';
+    retry.addEventListener('click',admit);section.append(retry);
+  };
+  async function admit(){
+    const current=++attempt;
+    admissionFailed=false;draw(decisionReason());
+    let actions;
+    try{
+      if(plainChoiceAdapter&&plainChoiceCheck){
+        const curated=await bounded(()=>plainChoiceCheck(row));
+        if(current!==attempt||!section.isConnected||choices.decision)return;
+        if(!curated){
+          if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
+          if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
+          plain=true;draw('Choose an option to record');return;
+        }
+      }
+      if(!askDecisionAdapter){draw(NOT_ADMITTED.signer);return;}
+      if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
+      actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
+      await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter));
+      if(current!==attempt||!section.isConnected||choices.decision){actions.remove();return;}
+      section.dataset.mounted='true';section.hidden=true;actions.hidden=false;
+    }catch(error){
+      actions?.remove();
+      if(current!==attempt||!section.isConnected||choices.decision)return;
+      if(typeof error?.reason==='string')fail(error.reason);
+      else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
+      else fail('Decision unavailable · signing admission could not be verified. Retry. ('+(error?.constructor?.name||typeof error)+')');
+    }
+  }
+  if(plainChoiceAdapter&&plainChoiceCheck||askDecisionAdapter)admit();
 }
 export function setRecordReader(read){recordReader=read;}
 export async function openRecord(id,title){
