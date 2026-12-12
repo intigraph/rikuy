@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.4](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.3...rikuy-v0.10.4) (2026-12-12)
+
+
+### Bug Fixes
+
+* **today:** bound decision checks to six seconds and retry reads safely ([#101](https://github.com/intigraph/rikuy/issues/101)) ([5ed233e](https://github.com/intigraph/rikuy/commit/5ed233ef0d2a7e4b9c70d86226ae5ef2224c16c6))
+
+
+### Performance Improvements
+
+* **today:** bind the Ask item decision read to the seed IRI ([#99](https://github.com/intigraph/rikuy/issues/99)) ([28e8339](https://github.com/intigraph/rikuy/commit/28e8339432eba4d59127e7f7fa1cbf5a24f93545))
+
 ## [0.10.3](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.2...rikuy-v0.10.3) (2026-12-12)
 
 
