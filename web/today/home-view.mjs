@@ -134,7 +134,7 @@ function decisionCard(card,row){
       if(current!==attempt||!section.isConnected||choices.decision)return;
       if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
-      else fail('Signing admission UNKNOWN · could not verify this decision.');
+      else fail('Signing admission UNKNOWN · could not verify this decision ('+(error?.constructor?.name||typeof error)+')');
     }finally{clearTimeout(timer);}
   }
   if(plainChoiceAdapter&&plainChoiceCheck||askDecisionAdapter)admit();
