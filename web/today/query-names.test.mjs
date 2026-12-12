@@ -40,20 +40,21 @@ test('every expect() name in home.mjs matches the manifest file it pins', () => 
   assert.deepEqual(mismatches, []);
 });
 
-// The per-seed OPTIONS/REC point read moved to item_v3 (recorded decision evidence).
+// The per-seed OPTIONS/REC point read moved to item_v3 (recorded decision evidence),
+// then to item_v4, which binds the decision-comment pattern to the seed IRI.
 // Older versions stay registered for rollback, so a stale pin would still boot against
 // the slow template; this pins the bump on both sides.
-test('the Asks item read is pinned to daily_brief_ask_item_v3 and the file agrees', () => {
+test('the Asks item read is pinned to daily_brief_ask_item_v4 and the file agrees', () => {
   const item = pins().filter(p => p.path === './asks/item.json');
   // Needs-you reads OPTIONS/REC and held work reads titles through the same pin.
-  assert.deepEqual(item.map(p => [p.panel, p.name]), [['asks', 'daily_brief_ask_item_v3'], ['held', 'daily_brief_ask_item_v3']]);
-  assert.equal(JSON.parse(readFileSync(new URL('./asks/item.json', dir), 'utf8')).name, 'daily_brief_ask_item_v3');
+  assert.deepEqual(item.map(p => [p.panel, p.name]), [['asks', 'daily_brief_ask_item_v4'], ['held', 'daily_brief_ask_item_v4']]);
+  assert.equal(JSON.parse(readFileSync(new URL('./asks/item.json', dir), 'utf8')).name, 'daily_brief_ask_item_v4');
 });
 
 // Versioned names and exact response templates form the reader identity contract.
 test('decided-state query identities reject old registry names and changed templates', () => {
   for(const [file,name,old] of [
-    ['./asks/item.json','daily_brief_ask_item_v3','daily_brief_ask_item_v2'],
+    ['./asks/item.json','daily_brief_ask_item_v4','daily_brief_ask_item_v3'],
     ['./asks/items.json','daily_brief_ask_items_v2','daily_brief_ask_items_v1'],
   ]){
     const definition=JSON.parse(readFileSync(new URL(file,dir),'utf8'));
@@ -69,4 +70,14 @@ test('decided-state query identities reject old registry names and changed templ
     assert.throws(()=>queryRows({...body,sparql:sparql+' '},expanded),/Stored query identity changed/);
     assert.ok(pins().some(pin=>pin.name===name&&pin.path===file));
   }
+});
+
+// item_v3 joined `?comment schema:parentItem ?item` inside an OPTIONAL in the
+// decision subquery; quipu evaluated that side unbound (every comment in the
+// project graph) before joining, so one seed took 4-30 s and hit the 30 s cap.
+// item_v4 names the seed IRI in that pattern; no comment pattern may stay unbound.
+test('the item point read binds every comment pattern to the seed IRI', () => {
+  const {template} = JSON.parse(readFileSync(new URL('./asks/item.json', dir), 'utf8'));
+  assert.match(template, /\?comment schema:parentItem <\{seed\}> ;/);
+  assert.doesNotMatch(template, /schema:parentItem \?item/);
 });
