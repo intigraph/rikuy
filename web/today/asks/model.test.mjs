@@ -182,3 +182,21 @@ test('a missing batch keeps labelled cards and never falls back to point reads',
   assert.equal(asks(result,definitions,now).rows.length,1);
   assert.deepEqual(calls,[control.name,definitions.asks.name,definitions.titles.name,definitions.items.name]);
 });
+
+test('point and batch cards require the decision label and fail closed on unreadable details',()=>{
+  const at='2026-12-10T20:00:00Z';
+  const actor=definitions.titles.template.match(/ASK (\w+)/)[1];
+  const decision=`DECISION (${actor}, via example.test Today, ${at}): option 1: Blue: <b>sky</b>`;
+  const one={...row(),options:'Blue | Green',decision};
+  const read=r=>askChoices(itemBody(r.item,[r]),definitions.item,r.item);
+  assert.deepEqual(read(one),{options:one.options,rec:''});
+  const expected=`Decided: Blue: <b>sky</b> · ${at}`;
+  assert.equal(read({...one,decided:1}).decision,expected);
+  for(const bad of [undefined,42,'DECISION broken',decision.replace('12-10','02-31'),decision.replace('option 1','option x'),decision+'x'.repeat(512)]){
+    assert.equal(read({...one,decided:1,decision:bad}).decision,'Decided · details unavailable');
+  }
+  const batchBody=body(definitions.items,[{...one,decided:2}]);
+  const view=asks({...composite([row()]),batchBody},definitions,now);
+  assert.equal(view.rows[0].decision,expected);
+  assert.equal(view.rows[0].options,one.options);
+});

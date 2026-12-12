@@ -15,7 +15,7 @@ export function choiceReads(read, {limit = 2} = {}) {
   const enqueue = (row, done) => {
     const k = key(row);
     queue.push(() => read(row.item, row.revision).then(
-      found => {failed.delete(k); done({state: 'read', options: found?.options || '', rec: found?.rec || ''});},
+      found => {failed.delete(k); done({state: 'read', options: found?.options || '', rec: found?.rec || '', ...(found?.decision && {decision: found.decision})});},
       () => {failed.add(k); done({state: 'failed'});}));
     pump();
     return {state: 'loading'};

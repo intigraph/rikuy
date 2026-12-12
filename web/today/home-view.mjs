@@ -51,7 +51,7 @@ function watchClamps(){
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
   let plain=false,disposePlain;
-  let choices=row.options||row.rec?{state:'read',options:row.options||'',rec:row.rec||''}:{state:'none'};
+  let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision}:{state:'none'};
   const draw=reason=>{
     disposePlain?.();
     const parsed=askChoices({title:questionLabel(row.title),default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
@@ -72,7 +72,16 @@ function decisionCard(card,row){
       const failed=el('p','Recorded options could not be read; showing '+(parsed.source==='title'?'the title choices':'Yes / No')+'. ','note');failed.append(retry);section.append(failed);
     }
     section.dataset.reason=reason;
-    if(plain)disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
+    if(choices.decision){
+      card.dataset.decided='true';card.classList.add('unclamped');
+      note.textContent=note.title=choices.decision;
+      if(plainChoiceAdapter)disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter,choices.decision);
+    }else if(plain){
+      const pending=choices.state==='loading'||choices.state==='failed';
+      if(pending&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){
+        note.textContent=note.title='Decision status UNKNOWN';
+      }else disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
+    }
   };
   const redraw=()=>{if(!section.dataset.mounted)draw(section.dataset.reason);};
   const done=found=>{choices=found;if(section.isConnected)redraw();};
@@ -80,6 +89,7 @@ function decisionCard(card,row){
   if(choices.state==='none'&&cardReads)choices=cardReads.request(row,done);
   draw(decisionReason());
   card.append(section);
+  if(choices.decision)return;
   const signed=()=>{
   if(askDecisionAdapter){
     if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
@@ -93,6 +103,7 @@ function decisionCard(card,row){
   if(plainChoiceAdapter&&plainChoiceCheck){
     plainChoiceCheck(row).then(curated=>{
       if(!section.isConnected)return;
+      if(choices.decision)return;
       if(curated){signed();return;}
       if(row.askMetadata==='incomplete'||!['open','in_progress'].includes(row.status))return;
       plain=true;draw('Choose an option to record');

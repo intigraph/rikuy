@@ -1,12 +1,13 @@
 // Plain choice confirmation; all evidence and refusal text stays textContent.
-export function mountPlainChoice(section,card,row,parsed,adapter){
+export function mountPlainChoice(section,card,row,parsed,adapter,decision){
   card.dataset.plainChoice='true';
   const doc=section.ownerDocument;
   const node=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
   const buttons=[...section.querySelectorAll('.decision-choice')],note=section.querySelector('.decision-status');
   let sheet;
   const unsubscribe=adapter.subscribe(row,s=>{
-    if(!section.isConnected)return;
+    if(!decision&&!section.isConnected)return;
+    if(decision&&s.phase!=='recorded')return;
     card.dataset.decided=String(s.phase==='recorded');
     for(const button of buttons)button.disabled=button.dataset.action==='comment'||s.phase==='recording'||s.phase==='recorded'||s.code==='stale';
     section.querySelector('.retry-choice')?.remove();
@@ -32,6 +33,6 @@ export function mountPlainChoice(section,card,row,parsed,adapter){
     submit.addEventListener('click',()=>{submit.disabled=true;close();adapter.record(row,option);});
     sheet.append(label,submit,cancel);doc.body.append(sheet);sheet.showModal();
   }
-  buttons.forEach((button,index)=>{if(button.dataset.action!=='comment')button.addEventListener('click',()=>confirm({index,text:parsed.choices[index].label}));});
+  if(!decision)buttons.forEach((button,index)=>{if(button.dataset.action!=='comment')button.addEventListener('click',()=>confirm({index,text:parsed.choices[index].label}));});
   return ()=>{unsubscribe();sheet?.remove();observer.disconnect();};
 }
