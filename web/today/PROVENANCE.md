@@ -17,7 +17,7 @@ Both query definitions require separate registry and read-cost admission through
 the normal infrastructure role before activation. Source delivery does not
 register queries, enroll signers or change default reader admission.
 
-The decided-state templates use new registry identities: `daily_brief_ask_item_v3`
+The decided-state templates use new registry identities: `daily_brief_ask_item_v4`
 and `daily_brief_ask_items_v2`. Deploy both exact shipped definitions through
 the registry and read-cost approval path before activating this reader version.
 The reader checks the exact expanded template and query name; older identities
