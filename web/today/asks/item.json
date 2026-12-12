@@ -1,5 +1,5 @@
 {
- "name": "daily_brief_ask_item_v2",
+ "name": "daily_brief_ask_item_v3",
  "description": "Brief Needs-you (aegis-zmk): one titled ASK seed that carries no human-gate label, with bounded OPTIONS/REC excerpts. Point read by IRI.",
  "params": [
   {

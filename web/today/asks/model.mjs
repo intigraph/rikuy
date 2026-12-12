@@ -69,7 +69,7 @@ export function askChoices(body,definition,seed){
   if(rows.length!==1||rows[0].item!==seed)throw new Unknown('Ask choices point read changed');
   return choiceEvidence(rows[0]);
 }
-// Title for one seed through the same bounded point read (daily_brief_ask_item_v2,
+// Title for one seed through the same bounded point read (daily_brief_ask_item_v3,
 // LIMIT 2 by IRI). A missing or blank schema:name is an error, never a stand-in.
 export function itemTitle(body,definition,seed){
   const rows=queryRows(body,expand(definition,seed));
