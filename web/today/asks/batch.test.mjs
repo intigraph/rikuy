@@ -31,3 +31,12 @@ test('deck request batch shares one bounded read',async()=>{
 test('batch membership derives the current Ask set without list parameters',()=>{
  assert.deepEqual(def.params,[]);assert.ok(def.rowCap>=401);assert.match(def.template,/issueType/);assert.match(def.template,/stiwi-later/);assert.match(def.template,/ASK Stiwi/);assert.doesNotMatch(def.template,/\{seed\}/);
 });
+
+test('decision lookup filters writers before joining parent items and reading comment bodies',()=>{
+ const lookup=def.template.slice(def.template.indexOf('OPTIONAL { SELECT ?item'));
+ const writers='{ ?comment schema:author ?writer . FILTER(STRENDS(STR(?writer), "/brief-choice-writer")) }';
+ assert.ok(lookup.includes(writers+' ?comment schema:parentItem ?item .'));
+ assert.ok(lookup.indexOf('schema:text ?body')>lookup.indexOf(writers));
+ assert.match(lookup,/STRAFTER\(MAX\(\?candidate\)/);
+ assert.ok(lookup.includes('FILTER(!BOUND(?body) || STRSTARTS(STR(?body), "DECISION"))'));
+});
