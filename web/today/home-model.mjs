@@ -1,3 +1,4 @@
+import {compareRank} from './knowledge/model.mjs';
 // Main Brief page from live stored queries (aegis-blh, Stiwi 2026-10-21 "a
 // functional brief.svc"). Pure shaping only: every value comes from a validated
 // panel read; an unread panel is null and renders as UNKNOWN, never as zero.
@@ -63,7 +64,7 @@ export function logEntries(deploys) {
 // Highlight explicit questions only; ALL other human-gated rows remain visible.
 export function decisionView(view){
   const created=row=>Number.isFinite(Date.parse(row.created))?Date.parse(row.created):Infinity;
-  const ranked=[...(view?.rows||[])].sort((a,b)=>a.priority-b.priority||created(a)-created(b)||a.id.localeCompare(b.id));
+  const ranked=[...(view?.rows||[])].sort((a,b)=>a.priority-b.priority||created(a)-created(b)||compareRank(a,b)||a.id.localeCompare(b.id));
   const featured=ranked.filter(row=>row.kind==='ask'||/^ASK Stiwi\b/i.test(row.title)).slice(0,3);
   const ids=new Set(featured.map(row=>row.id));
   return {featured,remaining:ranked.filter(row=>!ids.has(row.id)),total:ranked.length};

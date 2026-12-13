@@ -42,6 +42,28 @@ async function loadToday({breakDependency=false}={}){
     await page.waitForURL('**/today/');
     // Only home.mjs can render this reason. The independent watchdog cannot.
     await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'),{},{timeout:5000});
+    await page.setViewportSize({width:390,height:844});
+    const count=await page.evaluate(async()=>{
+      const {renderAsks}=await import('./home-view.mjs');
+      const {asks}=await import('./asks/model.mjs');
+      const def=await fetch('./asks/query.json').then(r=>r.json());
+      const gates=['desk','needs-stiwi','decision-needed','blocked:human'];
+      const rows=Array.from({length:44},(_,i)=>{
+        const id='aegis-q'+i,rank=i===0?'-2':i===1?'-10':i===2?'invalid':String(i);
+        return gates.slice(0,i<12?1:i<22?2:i<34?3:4).map(gate=>({
+          item:'https://seeds.local/item/'+id,id,title:'Question '+i,rank,gate,
+          priority:1,status:'open',revision:1,modified:'2026-01-01T00:00:00Z'
+        }));
+      }).flat();
+      const body={query:def.name,sparql:def.template,count:rows.length,rows,truncated:false};
+      const view=asks({asks:body,items:[],unlabelled:[]},{asks:def});
+      renderAsks(view,null,Date.now());
+      return view.facts;
+    });
+    assert.equal(count,108);
+    assert.equal(await page.locator('#asks .ask').count(),44);
+    assert.deepEqual(await page.locator('#asks [data-field=rank]:visible').allTextContents(),
+      ['Rank -10','Rank -2','Rank unknown']);
     await page.getByRole('tab',{name:'Next',exact:true}).click();
     assert.equal(await page.locator('#v-next').isVisible(),true,'module-installed tab handler must change the panel');
     assert.equal(await page.locator('#v-today').isVisible(),false);

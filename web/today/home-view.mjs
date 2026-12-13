@@ -196,7 +196,7 @@ export function renderAsks(view,reason,at){
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
-  order.textContent=`Order: priority first (P0 highest), then oldest first. The top ${decisions.featured.length||3} are explicit asks; every other question and human gate follows in the same order.`;
+  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. The top ${decisions.featured.length||3} are explicit asks; every other question and human gate follows in the same order.`;
   const cardFor=(row,index)=>{
     const key=JSON.stringify(row),cached=decisionCards.get(row.item||row.id);
     if(cached?.key===key){
@@ -208,6 +208,11 @@ export function renderAsks(view,reason,at){
     // Priority, age and owner sit on the card itself, with Open record on the same line.
     const meta=el('div',undefined,'meta ask-meta');
     for(const[label,value]of [['priority','P'+row.priority],['age','age '+(row.created?age(row.created):'unknown')],['owner',row.owner?.split('/').at(-1)||'unassigned'],['status',row.status],['id',row.id]]){const part=el('span',value);part.dataset.field=label;part.title=value;meta.append(part);}
+    if(row.rankLabel){
+      const rank=el('span',row.rankLabel);
+      rank.dataset.field='rank';
+      meta.append(rank);
+    }
     meta.append(clampToggle(card),recordButton(row.id,row.title));
     card.append(meta);
     if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · the linked work, default or reply-by date did not verify, so this card has no decision.','unavailable ask-metadata-incomplete'));
@@ -269,6 +274,7 @@ export function renderPriorities(rows,reason,at){
   if(!rows||!rows.length){const tr=el('tr'),td=el('td',rows?'No active P0 items in the verified query.':'Unavailable: '+reason+' · checked '+stamp(at),'empty');td.colSpan=4;tr.append(td);root.append(tr);return;}
   for(const [i,row] of rows.entries()){
     const tr=el('tr'),title=el('td');title.append(el('span','P'+row.priority,'pill p0'),el('div',row.title,'title'),el('div',row.id+' · revision '+row.revision+' · '+row.modified,'next'),recordButton(row.id,row.title));
+    if(row.rankLabel)title.append(el('div',row.rankLabel,'next'));
     tr.append(el('td',String(i+1),'rank'),title,el('td',row.owner?.split('/').at(-1)||'unassigned','who'),el('td',row.status.replaceAll('_',' ')));root.append(tr);
   }
 }
@@ -291,6 +297,7 @@ export function renderOverview(state,reasons,checked){
     for(const row of shown){
       const item=el('li');
       item.append(el('div',row.title.replace(/^EPIC(?:\s*\([^)]*\))?\s*:\s*/i,''),'title'),el('div',[row.id,row.owner?.split('/').at(-1)||'unassigned',row.status.replaceAll('_',' ')].join(' · '),'meta'),recordButton(row.id,row.title));
+      if(row.rankLabel)item.append(el('div',row.rankLabel,'meta'));
       list.append(item);
     }
     work.append(list);
