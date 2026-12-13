@@ -46,10 +46,33 @@ test('public config never calls transport; incomplete admission never calls tran
   try{
     await readMetrics({enabled:true,origin:'https://example.test',sources:{asks:{...sources.asks,admission:null}},request});assert.equal(reads,0);
     await assert.rejects(readMetrics({enabled:true,origin:'https://other.test',request}));
+    let readsBoard=0;
     const v=await readMetrics({enabled:true,origin:'https://example.test',sources,now:new Date(sources.board.params.end),request:async(url,options)=>{
-      if(options.body.name===QUERIES.board)assert.deepEqual(options.body.params,weeklyWindow(new Date(sources.board.params.end)));
+      if(options.body.name==='board_items'){
+        assert.equal(url,'https://example.test/projections');
+        assert.equal(options.body.since.at,sources.board.params.start);
+        return results.board[readsBoard++];
+      }
       reads++;assert.equal(url,'https://example.test/ask');assert.equal(options.cap,131072);assert.ok(options.signal);return results[Object.keys(QUERIES).find(k=>QUERIES[k]===options.body.name)];
     }});
-    assert.equal(reads,7);assert.equal(v.asks.value,2);assert.equal(v.lead.value,2);
+    assert.equal(reads,6);assert.equal(readsBoard,4);assert.equal(v.weeks.length,9);assert.equal(v.asks.value,2);assert.equal(v.lead.value,2);
   }finally{globalThis.location=previous;}
+});
+
+test('weekly projections reject mixed snapshots, incomplete coverage and possible duplicates',()=>{
+  for(const mutate of [
+    p=>p.pop(),p=>p[1].tx++,p=>p[2].certificate.tx++,p=>p[0].certificate.members_without_key++,
+    p=>p[0].certificate.unique.identifier.duplicated++,p=>p[1].total++,p=>p[0].multi_valued_rows++,
+    p=>p[1].truncated=true,p=>p[0].groups.push(p[0].groups[0]),p=>p[1].groups[0].value='2020-01-01',
+    p=>p[1].groups[0].plain=false,p=>p[2].certificate.rows=p[2].certificate.members=1,p=>p[2]=structuredClone(p[0])
+  ]){
+    const board=structuredClone(results.board);
+    mutate(board);
+    assert.equal(metricsView({...results,board},sources).weeks,null);
+  }
+  const board=structuredClone(results.board);
+  board[0].total-=board[0].groups.shift().n;
+  const view=metricsView({...results,board},sources);
+  assert.equal(view.weeks[0].created,0);
+  assert.equal(view.weeks[0].closed,210);
 });

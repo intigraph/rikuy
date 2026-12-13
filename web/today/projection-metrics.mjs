@@ -1,5 +1,6 @@
 // board_items read contract admitted by aegis-2fa. No producer or second store.
 const graphs=['https://seeds.local/project/aegis','https://seeds.local/project/aegis#seeds-ephemeral'];
+export const boardGraphs=Object.freeze([...graphs]);
 export function metricRequests({start,end,name='board_items'}){
   const instant=value=>{
     if(typeof value!=='string'||!/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/.test(value)||!Number.isFinite(Date.parse(value)))throw Error('RFC3339 window required.');
