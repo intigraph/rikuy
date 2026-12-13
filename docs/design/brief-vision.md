@@ -46,11 +46,33 @@ A plain choice requires verified absence of a curated request and an eligible
 item. A failed signing check cannot authorize a downgrade. Recovery still
 needs verification on the live phone path.
 
+## Today vs the vision
+
+Today puts **Needs you** first. When the count is unavailable, the card
+says so, but it gives me no way to retry or find the last verified
+decision. Board shows where daily totals belong. To see what changed,
+I still need a trend I can follow to the items behind it.
+
+| Today · 00:32:56 UTC | Board drill-down · 00:33:07 UTC |
+| --- | --- |
+| ![Today reports zero of four sources available and an unknown decision count.](brief-vision/today.png) | ![Board shows a 31-day table with no verified snapshot.](brief-vision/board.png) |
+
+Captured on 2026-12-13 in Chrome at 390 × 844 CSS pixels. Both live routes
+(`/today/` and `/today/#board`) returned HTTP 200. The served `/source.json`
+revision was `2a94478bd73f07c3ad5890add5ebc700cb5ead8a` before and after
+each capture.
+
+**Capture limit.** I opened both URLs directly and allowed only GET requests.
+The browser blocked 12 POST attempts per page before transmission and
+disabled WebSockets. This explains the missing data in these views. The
+captures cannot establish service health or show how a decision recovers.
+I used no fixtures and pressed no buttons.
+
 ## Ranked gaps and phone acceptance checks
 
-Use the same service route as the phone for every check. Live screenshots
-are still missing. Compare the stalled card with recovery and a receipt,
-then capture the evidence and relationship journeys for review.
+Use the same service route as the phone for every check. Compare the
+stalled card with recovery and a receipt, then capture the evidence and
+relationship journeys for review.
 
 1. **Finish a decision.** Within six seconds, offer signing, an authorized
    plain choice or a reason with usable recovery. Test slow and refused
