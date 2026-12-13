@@ -48,25 +48,36 @@ needs verification on the live phone path.
 
 ## Today vs the vision
 
-Today puts **Needs you** first. When the count is unavailable, the card
-says so, but it gives me no way to retry or find the last verified
-decision. Board shows where daily totals belong. To see what changed,
-I still need a trend I can follow to the items behind it.
+Today put **Needs you** first, but I still couldn't tell what needed a
+decision. Two of four sources were available. **Needs you** reported
+“Invalid rank” and **Priority work** reported an interrupted connection.
+Neither panel offered a visible retry. I could see deployment and recent
+closure summaries farther down the screen.
 
-| Today · 00:32:56 UTC | Board drill-down · 00:33:07 UTC |
+Board showed one of four sources available. Its 31-day table had headings
+but no verified snapshot because the statistics read exceeded five seconds.
+I couldn't compare days or follow a change to the work behind it.
+
+| Today · 00:39:19 UTC | Board drill-down · 00:39:32 UTC |
 | --- | --- |
-| ![Today reports zero of four sources available and an unknown decision count.](brief-vision/today.png) | ![Board shows a 31-day table with no verified snapshot.](brief-vision/board.png) |
+| ![Today shows two of four sources available, an invalid rank and an interrupted priority read.](brief-vision/today.png) | ![Board reports a five-second statistics timeout above an empty 31-day table.](brief-vision/board.png) |
 
 Captured on 2026-12-13 in Chrome at 390 × 844 CSS pixels. Both live routes
 (`/today/` and `/today/#board`) returned HTTP 200. The served `/source.json`
 revision was `2a94478bd73f07c3ad5890add5ebc700cb5ead8a` before and after
 each capture.
 
-**Capture limit.** I opened both URLs directly and allowed only GET requests.
-The browser blocked 12 POST attempts per page before transmission and
-disabled WebSockets. This explains the missing data in these views. The
-captures cannot establish service health or show how a decision recovers.
-I used no fixtures and pressed no buttons.
+**Capture limit.** I opened the URLs directly, allowed same-origin GETs
+and read-only POSTs to `/ask` and `/projections`, and pressed no buttons.
+The only blocked requests were WebSocket connections to `/feed/ws` (four
+attempts per view). No POST was blocked. The browser recorded read
+timeouts on both pages and two HTTP 429 responses on Board. The gaps
+were visible with reads enabled. These captures cannot establish their
+cause or verify decision recovery.
+
+For privacy, solid blocks cover service names, deployment counts and
+recent work details in Today. Both images have their metadata stripped.
+All failure messages remain visible.
 
 ## Ranked gaps and phone acceptance checks
 
