@@ -46,6 +46,36 @@ function overseerAsk(r){
   if(r.kind!=='ask'||typeof r.unblocks!=='string'||!/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(r.unblocks)||r.unblocks===r.item||typeof r.default!=='string'||!r.default.trim()||r.default.length>4096||typeof r.expires!=='string')return plain('incomplete');
   try{timestamp(r.expires);}catch{return plain('incomplete');}
 }
+// Seeds ranks are signed decimals. Keep the full nine-place ordering key
+// out of floating point, and keep card data JSON-serializable.
+function rankKey(text){
+  const [whole,fraction='']=String(text).split('.');
+  return BigInt(whole+fraction.padEnd(9,'0'));
+}
+function readRank(row){
+  const raw=row.rank;
+  delete row.rankLabel;
+  if(raw==null){row.rank=null;return;}
+  // The wire format is decimal text. Do not coerce false, blanks or
+  // untrusted objects into a zero, or display a malformed value verbatim.
+  const text=typeof raw==='string'?raw.trim():
+    Number.isFinite(raw)&&Math.abs(raw)<=Number.MAX_SAFE_INTEGER?String(raw):'';
+  if(/^-?[0-9]{1,19}(?:[.][0-9]{1,9})?$/.test(text)){
+    const key=rankKey(text),limit=9_000_000_000_000_000_000n*1_000_000_000n;
+    if(key>=-limit&&key<=limit){
+      row.rank=text;
+      if(key<0n)row.rankLabel='Rank '+text;
+      return;
+    }
+  }
+  row.rank=null;
+  row.rankLabel='Rank unknown';
+}
+export function compareRank(a,b){
+  if(a.rank==null||b.rank==null)return Number(a.rank==null)-Number(b.rank==null);
+  const left=rankKey(a.rank),right=rankKey(b.rank);
+  return left<right?-1:left>right?1:0;
+}
 export function validatePanel(panel,rows,now,params={}){
   if(panel==='coverage'){
     if(rows.length!==1||!String(rows[0].item).startsWith('https://seeds.local/item/')||!Number.isSafeInteger(number(rows[0].revision)))throw new Unknown('Positive graph data control missing');
@@ -62,7 +92,7 @@ export function validatePanel(panel,rows,now,params={}){
     const ids=new Set();
     for(const r of result){
       r.priority=number(r.priority);if(!Number.isInteger(r.priority)||r.priority<0||r.priority>4||!['open','in_progress','hooked','blocked','deferred'].includes(r.status))throw new Unknown('Invalid active item');
-      r.rank=r.rank==null?null:number(r.rank);if(r.rank!=null&&r.rank<0)throw new Unknown('Invalid rank');
+      readRank(r);
       if(r.due!=null)timestamp(r.due.length===10?r.due+'T00:00:00Z':r.due);
       // One row per gate is legitimate; no duplicate row may silently replace
       // a different version of the same item.
@@ -70,7 +100,7 @@ export function validatePanel(panel,rows,now,params={}){
       if(panel==='asks'&&(r.kind==='ask'||r.gate==='ask-type'))overseerAsk(r);
       if(panel==='asks'&&!['blocked:human','needs-stiwi','decision-stiwi','desk','decision-needed','ask-title','ask-type'].includes(r.gate))throw new Unknown('Foreign human gate');
     }
-    result.sort((a,b)=>a.priority-b.priority||(a.rank??Infinity)-(b.rank??Infinity)||a.id.localeCompare(b.id));
+    result.sort((a,b)=>a.priority-b.priority||compareRank(a,b)||a.id.localeCompare(b.id));
   }
   if(panel==='closes')for(const r of result){timestamp(r.closed);if(Date.parse(r.closed)<Date.parse(params.start)||Date.parse(r.closed)>=Date.parse(params.end))throw new Unknown('Close outside query window');}
   if(panel==='dependencies'||panel==='epics')for(const r of result){

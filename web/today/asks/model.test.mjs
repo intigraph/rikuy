@@ -200,3 +200,27 @@ test('point and batch cards require the decision label and fail closed on unread
   assert.equal(view.rows[0].decision,expected);
   assert.equal(view.rows[0].options,one.options);
 });
+
+test('108 gate facts with two signed ranks retain all 44 questions',()=>{
+  const gates=['desk','needs-stiwi','decision-needed','blocked:human'];
+  const facts=Array.from({length:44},(_,i)=>{
+    const rank=i===0?'-2':i===1?'-10':String(i);
+    return gates.slice(0,i<12?1:i<22?2:i<34?3:4).map(gate=>row('aegis-q'+i,{gate,rank}));
+  }).flat();
+  const view=asks(composite(facts),definitions,now);
+  assert.equal(view.facts,108);
+  assert.equal(view.rows.length,44);
+  assert.equal(view.rows.reduce((n,r)=>n+r.gates.length,0),108);
+  assert.deepEqual(view.rows.slice(0,2).map(r=>r.rankLabel),['Rank -10','Rank -2']);
+  assert.deepEqual(asks(composite(facts.reverse()),definitions,now).rows.map(r=>r.id),view.rows.map(r=>r.id));
+});
+
+test('exact decimal rank ties, missing values and malformed ranks stay deterministic',()=>{
+  const ranks=['9000000000000000000','8999999999999999999.999999999','-0.000000001',null,
+    '9e3','9000000000000000000.000000001','1.0000000001',false,{},'',NaN,0];
+  const view=asks(composite(ranks.map((rank,i)=>row('aegis-b'+i,{rank}))),definitions,now);
+  assert.deepEqual(view.rows.slice(0,4).map(r=>r.id),['aegis-b2','aegis-b11','aegis-b1','aegis-b0']);
+  assert.equal(view.rows.length,ranks.length);
+  assert.equal(view.rows.filter(r=>r.rankLabel==='Rank unknown').length,7);
+  assert.equal(view.rows.find(r=>r.id==='aegis-b3').rankLabel,undefined);
+});

@@ -1,4 +1,4 @@
-import {queryRows,validatePanel,Unknown,item as sourceItem} from '../knowledge/model.mjs';
+import {compareRank,queryRows,validatePanel,Unknown,item as sourceItem} from '../knowledge/model.mjs';
 // Needs-you (aegis-zmk, Stiwi bsf8 rule 2): EVERY open ASK seed, query-derived.
 // An ASK is an explicit ask, a seed with a human-gate label, or an ASK title. No page cut:
 // a seed past an arbitrary twentieth was a seed Stiwi never saw.
@@ -29,7 +29,7 @@ function cards(facts){
     for(const key of ['kind','unblocks','default','expires','askMetadata'])if(entry[key]!==r[key])throw new Unknown('Conflicting Ask metadata');
     entry.gates.push(r.gate);entry.options||=text(r.options);entry.rec||=text(r.rec);
   }
-  return [...seeds.values()].sort((a,b)=>a.priority-b.priority||(a.rank??Infinity)-(b.rank??Infinity)||a.id.localeCompare(b.id));
+  return [...seeds.values()].sort((a,b)=>a.priority-b.priority||compareRank(a,b)||a.id.localeCompare(b.id));
 }
 export function titleItems(body,definition){
   return queryRows(body,definition).map(r=>{
