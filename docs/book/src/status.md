@@ -43,7 +43,7 @@ and held work read several, and the Board reads a projection.
 |---|---|---|
 | Needs you | Every open Ask and human-gated item, with options, recommendation, default, deadline and what it unblocks | `daily_brief_asks_v6`, with `daily_brief_source_control_v3`, `daily_brief_ask_titles_v2` and `daily_brief_ask_item_v4` (options and recommendation are read per Ask when its card opens) |
 | Later | Items answered "later" that stay visible | `daily_brief_later_v1` |
-| Next | Open top-priority work, up to 20 | `daily_brief_priorities_v3` |
+| Next | Open top-priority work, up to 20 | `daily_brief_priorities_v4` |
 | Pace and deploy log | Deploys in the last 24 hours: succeeded, rolled back and failed | `daily_brief_deploys_v1` |
 | Board | 31 days of items created and closed per day, and open counts by status | the `board_items` projection |
 | Recently closed work | Up to 20 items closed in the last 24 hours | `daily_brief_changes_v1` |

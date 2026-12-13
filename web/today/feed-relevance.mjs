@@ -10,7 +10,7 @@ const known=new Set([
   'http://www.w3.org/2002/12/cal/ical#due',
 ]);
 const families={
-  daily_brief_priorities_v3:{membership:[D+'priority',D+'status',S+'keywords',S+'identifier',S+'name'],fields:[S+'identifier',S+'name',D+'priority',D+'rank',D+'status',S+'agent',S+'version',S+'dateModified']},
+  daily_brief_priorities_v4:{membership:[D+'priority',D+'status',S+'keywords',S+'identifier',S+'name'],fields:[S+'identifier',S+'name',D+'priority',D+'rank',D+'status',S+'agent',S+'version',S+'dateModified']},
   daily_brief_later_v1:{membership:[S+'keywords',D+'status',D+'priority'],fields:[S+'identifier',S+'name',D+'priority',D+'status',S+'version',S+'dateModified',S+'dateCreated']},
   daily_brief_asks_v6:{membership:[D+'issueType',D+'unblocks',D+'askDefault',D+'expiresAt',S+'keywords',D+'status',D+'priority',R],fields:[D+'issueType',D+'unblocks',D+'askDefault',D+'expiresAt',S+'identifier',S+'name',D+'priority',D+'rank',D+'status',S+'agent',S+'version',S+'dateModified',S+'dateCreated','http://www.w3.org/2002/12/cal/ical#due',R,S+'keywords']},
   daily_brief_asks_v5:{membership:[D+'issueType',D+'unblocks',D+'askDefault',D+'expiresAt',S+'keywords',D+'status',D+'priority',R],fields:[D+'issueType',D+'unblocks',D+'askDefault',D+'expiresAt',S+'identifier',S+'name',D+'priority',D+'rank',D+'status',S+'agent',S+'version',S+'dateModified',S+'dateCreated',S+'description',D+'notes','http://www.w3.org/2002/12/cal/ical#due',R,S+'keywords']},
@@ -28,7 +28,7 @@ export function feedRelevant(name,view,page){
     if(r.op==='retract'&&Object.hasOwn(r,'old_value'))retracted.add(key(r.entity,r.attribute));
   }
   const replaced=(entity,attribute)=>asserted.has(key(entity,attribute))&&retracted.has(key(entity,attribute));
-  const required=name==='daily_brief_priorities_v3'?[S+'identifier',S+'name',S+'version',S+'dateModified']:[];
+  const required=name==='daily_brief_priorities_v4'?[S+'identifier',S+'name',S+'version',S+'dateModified']:[];
   for(const r of page.records){
     if(!r||typeof r!=='object'||!['assert','retract'].includes(r.op)||typeof r.entity!=='string'||!known.has(r.attribute)||!Object.hasOwn(r,r.op==='assert'?'value':'old_value'))return true;
     if(!/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*(?:\/comment\/[^/]+)?$/.test(r.entity))return true;
