@@ -55,7 +55,7 @@ test('the Asks item read is pinned to daily_brief_ask_item_v4 and the file agree
 test('decided-state query identities reject old registry names and changed templates', () => {
   for(const [file,name,old] of [
     ['./asks/item.json','daily_brief_ask_item_v4','daily_brief_ask_item_v3'],
-    ['./asks/items.json','daily_brief_ask_items_v2','daily_brief_ask_items_v1'],
+    ['./asks/items.json','daily_brief_ask_items_v3','daily_brief_ask_items_v2'],
   ]){
     const definition=JSON.parse(readFileSync(new URL(file,dir),'utf8'));
     assert.equal(definition.name,name);

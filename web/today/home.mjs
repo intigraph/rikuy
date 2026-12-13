@@ -177,8 +177,8 @@ async function main(){
     boot('changes',['./changes/query.json','./changes/admission.json'],async([definition,admission])=>new PriorityClient({definition,decode:decodeChanges,getParams:()=>changesParams(now()),deadlineMs:6000,refreshMs:15000,status:status('changes'),render:update('changes'),read:await changesReader({request,endpoint,definition,admission})})),
     boot('watches',['./watches/admission.json'],([admission])=>{const definition=watchDefinition(WATCHES[0]);return new PriorityClient({definition,decode:(body,def,time,params)=>validateWatch(body,def,params,time),getParams:()=>watchParams(now()),deadlineMs:6000,refreshMs:60000,status:status('watches'),render:update('watches'),read:semwebReader({request,endpoint,definition,admission})});}),
     boot('asks',['./asks/query.json','./asks/titles.json','./asks/item.json','./asks/control.json','./asks/items.json','./asks/requests.json'],([ask,titles,item,control,items,requests])=>{
-      const definitions={asks:expect(ask,'daily_brief_asks_v6'),titles:expect(titles,'daily_brief_ask_titles_v2'),item:expect(item,'daily_brief_ask_item_v4'),items:expect(items,'daily_brief_ask_items_v2')};
-      const batch=batchChoicesReader({request,endpoint,definition:expect(items,'daily_brief_ask_items_v2')});
+      const definitions={asks:expect(ask,'daily_brief_asks_v6'),titles:expect(titles,'daily_brief_ask_titles_v2'),item:expect(item,'daily_brief_ask_item_v4'),items:expect(items,'daily_brief_ask_items_v3')};
+      const batch=batchChoicesReader({request,endpoint,definition:expect(items,'daily_brief_ask_items_v3')});
       todayRequests=batchRequestReader({request,endpoint,definition:expect(requests,'daily_brief_deck_requests_v1')});
       setAskChoicesReader(batch,todayRequests);
       return new PriorityClient({definition:definitions.asks,decode:body=>decodeAsks(body,definitions,now()),deadlineMs:15000,status:status('asks'),render:update('asks'),read:asksReader({request,endpoint,control:expect(control,'daily_brief_source_control_v3'),definitions,batch,onCycle:()=>todayRequests.refresh()}),...seeds});}),
