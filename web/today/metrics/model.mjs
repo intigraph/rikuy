@@ -1,8 +1,9 @@
 import {validateLayout,fallback,QUERY} from '../layout/model.mjs';
+import {weeklyProjection} from './weekly.mjs';
 import {storedRows} from '../stored-query.mjs';
 export const PANELS=Object.freeze(['delivery','throughput','asks']);
-export const QUERIES=Object.freeze({deployments:'camayoc_dora_deployments',steps:'camayoc_dora_change_steps',delivered:'camayoc_dora_change_deployed',restore:'camayoc_dora_time_to_restore',board:'seeds_board_weekly_v1',asks:'daily_brief_asks_v6',layout:QUERY});
-export const ROW_LIMITS=Object.freeze({deployments:3,steps:100,delivered:100,restore:100,board:11,asks:400,layout:32});
+export const QUERIES=Object.freeze({deployments:'camayoc_dora_deployments',steps:'camayoc_dora_change_steps',delivered:'camayoc_dora_change_deployed',restore:'camayoc_dora_time_to_restore',board:'seeds_board_weekly_v2',asks:'daily_brief_asks_v6',layout:QUERY});
+export const ROW_LIMITS=Object.freeze({deployments:3,steps:100,delivered:100,restore:100,board:10,asks:400,layout:32});
 const unknown=reason=>({value:null,reason});
 const known=(value,unit)=>({value,unit});
 const count=v=>{if(!/^(0|[1-9][0-9]*)$/.test(String(v))||!Number.isSafeInteger(Number(v)))throw Error('Invalid count');return Number(v);};
@@ -55,7 +56,7 @@ export function weeklyWindow(now=new Date()){
 export function weeklyRows(rows,params){
   const start=instant(params.start),end=instant(params.end);
   if(end<=start||end-start>63*DAY||rows.length>10)throw Error('Invalid weekly window');
-  const first=start-((new Date(start).getUTCDay()+6)%7)*DAY;
+  const first=Math.floor(start/DAY)*DAY-((new Date(start).getUTCDay()+6)%7)*DAY;
   const expected=Math.ceil((end-first)/WEEK);
   if(rows.length!==expected)throw Error('Missing weekly evidence');
   return rows.map((row,i)=>{
@@ -72,6 +73,10 @@ export function askCount(rows){
 // before a decoder sees any rows. Every panel fails independently.
 export function decodeSource(key,body,source){
   if(source?.definition?.name!==QUERIES[key]||source.coverageVerified!==true||!Number.isSafeInteger(source.definition.rowCap)||source.definition.rowCap<2||source.definition.rowCap>ROW_LIMITS[key]+1)throw Error('Source coverage or definition not admitted');
+  if(key==='board'){
+    if(source.definition.rowCap!==11||source.definition.projection!=='board_items')throw Error('Unexpected board contract');
+    return weeklyProjection(body,source.params);
+  }
   return storedRows(body,source.definition,source.params);
 }
 export function metricsView(results={},sources={}){

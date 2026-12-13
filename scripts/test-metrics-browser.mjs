@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import {resolve,sep,extname} from 'node:path';
 import {chromium} from 'playwright';
 import {sources,results} from '../tests/metrics-fixture.mjs';
+import {weeklyRequests} from '../web/today/metrics/weekly.mjs';
 import {QUERIES} from '../web/today/metrics/model.mjs';
 const root=resolve(import.meta.dirname,'../dist');
 const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript','.css':'text/css','.json':'application/json'};
@@ -20,12 +21,19 @@ try{
       const url=new URL(route.request().url());
       if(url.origin!==origin){failures.push('nonlocal request');return route.abort();}
       if(mode!=='off'&&url.pathname==='/today/metrics/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true; export const sources=${JSON.stringify(sources)};`});
+      if(url.pathname==='/projections'){
+        const {graph,group_by}=route.request().postDataJSON();
+        const index=weeklyRequests(sources.board.params).findIndex(p=>p.graph===graph&&p.group_by.column===group_by.column);
+        const body=structuredClone(results.board[index]);
+        reads.push('board_items');
+        if(mode==='missing-week-column')delete body.groups;
+        if(mode==='weekly-overflow')body.groups=Array(65).fill(body.groups[0]);
+        return route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
+      }
       if(url.pathname==='/ask'){
         const {name}=route.request().postDataJSON();reads.push(name);const key=Object.keys(QUERIES).find(k=>QUERIES[k]===name);const body=structuredClone(results[key]);
         if(mode==='missing-merge'&&['steps','delivered'].includes(key)){body.rows=[];body.count=0;}
         if(mode==='invalid-layout'&&key==='layout')body.rows=[{layout:'{"version":1,"panels":["unknown"]}'}];
-        if(key==='board'&&mode==='missing-week-column')body.rows=body.rows.map(({closed,...row})=>row);
-        if(key==='board'&&mode==='weekly-overflow'){body.rows=Array(12).fill(body.rows[0]);body.count=12;}
         return route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
       }
       return route.continue();
@@ -39,7 +47,7 @@ try{
     if(mode==='off'){
       assert.deepEqual(reads,[]);assert.equal(await page.locator('[data-metric=lead] .v').textContent(),'UNKNOWN');assert.equal(await page.locator('.metrics-chart').count(),0);
     }else{
-      assert.equal(reads.length,7);assert.equal(await page.locator('[data-metric=lead] .v').textContent(),mode==='missing-merge'?'UNKNOWN':'2');
+      assert.equal(reads.length,10);assert.equal(await page.locator('[data-metric=lead] .v').textContent(),mode==='missing-merge'?'UNKNOWN':'2');
       assert.equal(await page.locator('[data-metric=failure] .v').textContent(),'12.50');assert.equal(await page.locator('[data-metric=restore] .v').textContent(),'30');assert.equal(await page.locator('[data-metric=asks] .v').textContent(),'2');
       if(['missing-week-column','weekly-overflow'].includes(mode)){assert.equal(await page.locator('.metrics-chart').count(),0);assert.match(await page.locator('[data-panel=throughput]').textContent(),/UNKNOWN/);}else{
       assert.equal(await page.locator('.metrics-bars').count(),9);
