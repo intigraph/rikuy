@@ -319,7 +319,7 @@ export function renderOverview(state,reasons,checked){
     deploys.append(list);
   }
   for(const box of root.children){
-    const source=el('p','Source: '+(box===work?'daily_brief_priorities_v3':'daily_brief_deploys_v1'),'provenance');
+    const source=el('p','Source: '+(box===work?'daily_brief_priorities_v4':'daily_brief_deploys_v1'),'provenance');
     cite(source,box===work?'./priorities/query.json':'./pace/query.json');box.append(source);
   }
 }

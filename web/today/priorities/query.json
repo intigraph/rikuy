@@ -1,7 +1,7 @@
 {
-  "name": "daily_brief_priorities_v3",
+  "name": "daily_brief_priorities_v4",
   "description": "Fixed Seeds graph P0 selection, open/in-progress, up to20 displayed records plus one fully validated overflow sentinel. More than20 is a bounded-selection notice; empty/malformed/truncated remains UNKNOWN.",
-  "template": "PREFIX s: <https://schema.org/>\nPREFIX seed: <https://seeds.local/ontology/>\nSELECT ?item ?id ?title ?priority ?rank ?status ?owner ?revision ?modified WHERE {\n GRAPH <https://seeds.local/project/aegis> {\n  ?item seed:priority 0 ; s:identifier ?id ; s:name ?title ;\n    seed:priority ?priority ; seed:status ?status ;\n    s:version ?revision ; s:dateModified ?modified .\n  OPTIONAL { ?item seed:rank ?rank }\n  OPTIONAL { ?item s:agent ?owner }\n  FILTER(?status = \"open\" || ?status = \"in_progress\")\n  FILTER NOT EXISTS { ?item s:keywords \"inbox\" }\n }\n} ORDER BY ?id LIMIT 21\n",
+  "template": "PREFIX s: <https://schema.org/>\nPREFIX seed: <https://seeds.local/ontology/>\nSELECT ?item ?id ?title ?priority ?rank ?status ?owner ?revision ?modified WHERE {\n GRAPH <https://seeds.local/project/aegis> {\n  {\n   VALUES ?status { \"open\" \"in_progress\" }\n   ?item seed:priority 0 ; seed:status ?status .\n   FILTER NOT EXISTS { ?item s:keywords \"inbox\" }\n  }\n  ?item s:identifier ?id ; s:name ?title ; seed:priority ?priority ;\n    s:version ?revision ; s:dateModified ?modified .\n  OPTIONAL { ?item seed:rank ?rank }\n  OPTIONAL { ?item s:agent ?owner }\n }\n} ORDER BY ?id LIMIT 21\n",
   "params": [],
   "graph": "https://seeds.local/project/aegis",
   "rowCap": 21,

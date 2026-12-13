@@ -81,3 +81,14 @@ test('the item point read binds every comment pattern to the seed IRI', () => {
   assert.match(template, /\?comment schema:parentItem <\{seed\}> ;/);
   assert.doesNotMatch(template, /schema:parentItem \?item/);
 });
+
+test('priorities constrain active non-inbox P0 membership before expanding the display fields',()=>{
+  const def=JSON.parse(readFileSync(new URL('./priorities/query.json',dir),'utf8'));
+  assert.equal(def.name,'daily_brief_priorities_v4');
+  assert.equal(def.rowCap,21);
+  const query=def.template.replace(/\s+/g,' ').trim();
+  assert.ok(query.includes('{ VALUES ?status { "open" "in_progress" } ?item seed:priority 0 ; seed:status ?status . FILTER NOT EXISTS { ?item s:keywords "inbox" } } ?item s:identifier'));
+  assert.ok(query.endsWith('ORDER BY ?id LIMIT 21'));
+  const old={query:'daily_brief_priorities_v3',sparql:def.template,rows:[],count:0,truncated:false};
+  assert.throws(()=>queryRows(old,def),/Stored query identity changed/);
+});
