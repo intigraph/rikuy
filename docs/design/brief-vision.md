@@ -1,69 +1,69 @@
 # A brief that helps me decide
 
-Proposed vision — awaiting operator approval. This is a product proposal, not an
-implementation approval or evidence that the live service meets it.
+**Draft for review.** Should decisions come first, followed by trends? Which
+question or priority below would you change before we build the wider brief?
 
-I open the brief on my phone to understand what changed, decide what needs me,
-and see whether my decision actually moved work forward. Within ten seconds I
-should be able to answer:
+I open Today on my phone between tasks. In ten seconds I want to know what
+needs me, what can wait and whether my last decision helped.
 
-1. What needs my decision now, and what will each choice unblock?
-2. What is getting worse or better since my last visit?
-3. Which services or work are at risk, and who is handling them?
+1. What needs a decision now, and what will each option unblock?
+2. What has improved or worsened since my last visit?
+3. Which work or services are at risk, and who is handling them?
 4. What happened after my last decision?
-5. Can I trust this answer, and where is its evidence?
+5. How fresh is each answer, and where can I check it?
 
-The first screen should contain a short, ranked decision queue and a small set of
-meaningful trends. Each decision explains the question, options, recommendation,
-consequences and urgency in ordinary language. A plain choice asks for confirmation
-and shows a recorded receipt. A signed decision explains why a signature is needed,
-checks admission within a visible deadline, and opens signing only when verified.
-If signing is unavailable, offer a plain choice only when that action is explicitly
-permitted; otherwise show the reason and a usable recovery action. Never leave an
-unanswered card indefinitely checking admission with every control disabled. Never
-present a plain record as a signature or a recorded choice as completed execution.
+## The first screen
 
-Graphs answer questions: are urgent blockers accumulating, is decision age falling,
-and are service failures recurring? Show a named time window, units, freshness and
-coverage alongside every trend. Missing samples produce gaps and UNKNOWN, never a
-zero or an invented line. Tapping a point or number opens the exact contributing
-records, their timestamps and source evidence, with a route back to the same view.
+**Decide.** Put the most urgent question first. Show the deadline, the
+recommended choice, its cost and who is waiting. For example, “Reserve this
+address? The service can restart once it has a stable address. Waiting delays
+the restart.” Let me compare options before I confirm a plain choice or review
+and sign a request. Explain why a signature is required. Give me a receipt
+I can reopen to check whether the restart actually happened.
 
-Relationships should be navigable sentences and a small local graph: this decision
-unblocks this item; this item concerns this service; this service runs on this host;
-this crew member owns this work. Selecting an edge explains its source. Selecting a
-node opens its record and immediate neighbours without losing the starting point.
-Bounded or missing relationships are labelled; an empty neighbourhood is not proof
-that nothing depends on the node. A graph supports navigation, while a readable list
-provides the same route on a narrow screen and with assistive technology.
+**Spot a change.** Below the top decision, graph urgent blockers and the age
+of the oldest unanswered decision over seven days. Label counts, hours, last
+update and coverage. Leave gaps marked UNKNOWN for missing samples. If the
+blocker count doubles, let me tap the point to see which items joined the
+queue and whether the same service keeps failing.
 
-## What the current evidence shows
+**Follow the evidence.** From a blocker, follow the affected service to its
+host or the item to its owner. Show a small graph and an equivalent list
+with links like “runs on” and “owned by”. Each link opens its supporting
+record. Flag incomplete coverage and let me return to the selected day and
+card without starting over.
 
-The repository's [phone comparison](../demos/today-phone/README.md) demonstrates
-compact cards and readable expanded reasons at 412 px using synthetic data. It
-explicitly documents disabled choices in that capture. These are local demo images,
-**not screenshots of the live service**. The current Today renderer starts with
-“Checking signing admission…” and waits for curated-coverage and signing promises;
-there is no deadline at that presentation boundary. A failed coverage read displays
-UNKNOWN but offers no retry there. The plain-choice path already requires verified
-absence of a curated request, so making every curated card plain would bypass an
-existing boundary. These source observations do not establish the live root cause.
+## Where Today falls short
 
-The missing review evidence is a phone-sized capture through the actual service,
-including the failed decision, a number-to-evidence journey and a relationship
-journey. Do not substitute the demo screenshots for that acceptance evidence.
+The reported phone experience stopped at “Checking signing admission…”
+with all four options disabled. The [412 px demo](../demos/today-phone/README.md)
+fits three sets of choices on screen, but its synthetic choices are disabled.
+That capture shows how much fits. It cannot show whether a decision works.
 
-## Ranked gaps and proposed acceptance
+The [current card](../../web/today/home-view.mjs) gives coverage and signing
+checks a shared six-second deadline and offers **Check again** on timeout.
+A plain choice requires verified absence of a curated request and an eligible
+item. A failed signing check cannot authorize a downgrade. Recovery still
+needs verification on the live phone path.
 
-| Rank | Gap | Done when, through the same service path as the phone |
-| --- | --- | --- |
-| 1 | Decisions cannot strand the operator | An unanswered signed card reaches usable signing or an explicitly permitted plain choice within a declared deadline. Unavailable or UNKNOWN admission has an enabled retry/recovery control. Slow, refused and lost-response cases cannot duplicate a decision. A phone capture includes the receipt and subsequent work state. |
-| 2 | Numbers lack a complete evidence journey | Tap each first-screen count and one graph point; see the contributing source records, revision, freshness and coverage, then return without losing context. Partial evidence remains visibly partial. |
-| 3 | Change over time is hard to judge | Decision age and urgent-blocker trends show a stated window and units; select a point to inspect its inputs. Missing and stale samples are distinguishable from zero on a phone. |
-| 4 | Relationships do not form a useful journey | Navigate decision → item → service → host and item → owner, then back, with evidence for each edge and an accessible list equivalent. Missing edges remain UNKNOWN. |
-| 5 | A recorded choice does not explain its outcome | Reopen a decided card and distinguish recorded, signed, execution pending, succeeded and failed using verified evidence; follow the resulting work and its owner. |
+## Ranked gaps and phone acceptance checks
 
-Approval should settle the five questions, the first-screen balance and this gap
-order before the broader build. Each approved gap needs its own tracked child and
-service-path acceptance evidence. This proposal does not claim those children,
-operator approval, live screenshots, deployment or successful live decisions exist.
+Use the same service route as the phone for every check. Live screenshots
+are still missing. Compare the stalled card with recovery and a receipt,
+then capture the evidence and relationship journeys for review.
+
+1. **Finish a decision.** Within six seconds, offer signing, an authorized
+   plain choice or a reason with usable recovery. Test slow and refused
+   reads. After a lost response, check the recorded state before resubmitting.
+   Verify one decision, its receipt and the resulting work state.
+2. **Explain every number.** Tap each first-screen count and a graph point.
+   Inspect contributing records, revision, timestamps and coverage. Return
+   to the same selection. Partial evidence stays visibly partial.
+3. **Show change over time.** Read both seven-day graphs and inspect a
+   point. Distinguish zero, stale data and missing samples.
+4. **Trace responsibility.** Follow decision → item → service → host and
+   item → owner, then back, using both graph and list. Verify each link's
+   source. Missing relationships remain UNKNOWN.
+5. **Show the outcome.** Reopen a receipt. Distinguish a plain record from
+   a signature and pending work from success, failure or UNKNOWN. Open
+   the resulting work and its owner.

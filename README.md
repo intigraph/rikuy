@@ -13,6 +13,7 @@ own and reads only the Quipu graph you point it at. Rikuy means "to see" in Quec
 today. Live reads and signed decisions are written and tested, but they ship
 switched off. Each deployment turns them on after its own checks.
 [Implementation status](docs/book/src/status.md) lists every part.
+[Review the proposed phone brief](docs/design/brief-vision.md).
 
 ## What it does today
 
