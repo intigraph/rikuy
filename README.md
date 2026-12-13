@@ -13,7 +13,6 @@ own and reads only the Quipu graph you point it at. Rikuy means "to see" in Quec
 today. Live reads and signed decisions are written and tested, but they ship
 switched off. Each deployment turns them on after its own checks.
 [Implementation status](docs/book/src/status.md) lists every part.
-[Review the proposed phone brief](docs/design/brief-vision.md).
 
 ## What it does today
 
@@ -117,6 +116,7 @@ queries a deployment has admitted. [Using it with agents](docs/book/src/agents.m
 
 - [The Rikuy book](docs/book/src/introduction.md): start here to go deeper.
 - [Implementation status](docs/book/src/status.md): what is live, what is off and what is missing.
+- [Review the proposed phone brief](docs/design/brief-vision.md).
 - [How it works](docs/book/src/how-it-works.md): the routes, the data flow and why everything starts off.
 - [Docs map](docs/book/src/docs-map.md): every document in this repository.
 - [Stack roadmap](https://github.com/intigraph/.github/blob/main/ROADMAP.md): what is planned across the stack.
