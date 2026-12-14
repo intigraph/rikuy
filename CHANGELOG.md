@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.10.5](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.4...rikuy-v0.10.5) (2026-12-14)
+
+
+### Bug Fixes
+
+* **metrics:** bound weekly counts with certified board aggregates ([#106](https://github.com/intigraph/rikuy/issues/106)) ([710a723](https://github.com/intigraph/rikuy/commit/710a7237fb51ef012ed14d40c4abbdcfd43d3e06))
+* **today:** preserve signed decimal ranks and flag unreadable ranks on cards ([#102](https://github.com/intigraph/rikuy/issues/102)) ([0f045d6](https://github.com/intigraph/rikuy/commit/0f045d61227e51b642c43138e929dbb539fef595))
+
+
+### Performance Improvements
+
+* **today:** filter decision writers before joining batch comments to their items ([#104](https://github.com/intigraph/rikuy/issues/104)) ([803442b](https://github.com/intigraph/rikuy/commit/803442b64046a021575066d4b2a8d46315ff5524))
+* **today:** select active priorities before expanding display fields ([#105](https://github.com/intigraph/rikuy/issues/105)) ([2d1000d](https://github.com/intigraph/rikuy/commit/2d1000d1128a09175cc403062819377810599703))
+
 ## [0.10.4](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.3...rikuy-v0.10.4) (2026-12-12)
 
 
