@@ -116,6 +116,7 @@ queries a deployment has admitted. [Using it with agents](docs/book/src/agents.m
 
 - [The Rikuy book](docs/book/src/introduction.md): start here to go deeper.
 - [Implementation status](docs/book/src/status.md): what is live, what is off and what is missing.
+- [Phone brief vision and product review](docs/design/brief-vision.md).
 - [How it works](docs/book/src/how-it-works.md): the routes, the data flow and why everything starts off.
 - [Docs map](docs/book/src/docs-map.md): every document in this repository.
 - [Stack roadmap](https://github.com/intigraph/.github/blob/main/ROADMAP.md): what is planned across the stack.
