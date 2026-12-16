@@ -6,7 +6,7 @@
 ### Bug Fixes
 
 * **metrics:** bound weekly counts with certified board aggregates ([#106](https://github.com/intigraph/rikuy/issues/106)) ([710a723](https://github.com/intigraph/rikuy/commit/710a7237fb51ef012ed14d40c4abbdcfd43d3e06))
-* **today:** preserve signed decimal ranks and flag unreadable ranks on cards ([#102](https://github.com/intigraph/rikuy/issues/102)) ([0f045d6](https://github.com/intigraph/rikuy/commit/0f045d61227e51b642c43138e929dbb539fef595))
+* **today:** keep questions with negative decimal ranks in numeric order and show “Rank unknown” for unreadable ranks ([#102](https://github.com/intigraph/rikuy/issues/102)) ([0f045d6](https://github.com/intigraph/rikuy/commit/0f045d61227e51b642c43138e929dbb539fef595))
 
 
 ### Performance Improvements
