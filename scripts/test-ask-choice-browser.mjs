@@ -97,12 +97,25 @@ try{
       mode='recorded';await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();await page.getByText(/Recorded: Verify/).waitFor();
     }else assert.equal(await page.getByRole('button',{name:'Verify',exact:true}).isDisabled(),true,'stale revision cannot resubmit');
   }
+  await page.setViewportSize({width:390,height:844});
   const beforeLoss=posts;
-  mode='timeout';await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
+  mode='timeout';await open();await page.getByRole('button',{name:'Verify',exact:true}).click();
+  await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
   await page.getByText(/Recording UNKNOWN · Choice recording timed out/).waitFor({timeout:12000});
   await page.getByRole('button',{name:'Check again'}).click();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await page.locator('dialog').count(),0);
+  await page.evaluate(async()=>{
+    const view=await import('/today/home-view.mjs');
+    view.renderAsks({rows:[{id:'sample-choice',item:'https://example.test/item/sample-choice',revision:4,title:'Choose',status:'open',priority:1,gates:['ask-type'],options:'Verify | Wait'}],incomplete:false},null,Date.now());
+  });
+  assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+  assert.equal(await card().locator('.retry-choice:enabled').count(),1);
+  await refresh(5);
+  await page.getByText('Decided · details unavailable',{exact:true}).waitFor();
+  await refresh(6);
+  await page.getByText('Decided: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(posts,beforeLoss+1);
   // With a curated request present, the plain adapter must never be invoked.
   for(const [status,askMetadata,expected] of [
@@ -161,6 +174,28 @@ try{
     if(stall)await page.evaluate(()=>window.oldOptions());
     assert.deepEqual(await page.evaluate(()=>window.optionsCalls),{reads:2,coverage:2,refresh:1});
     assert.equal(await card().getByRole('button',{name:'Verify',exact:true}).isEnabled({timeout:1000}),true);
+    assert.equal(posts,beforeChecks);
+  }
+  for(const signed of [true,false]){
+    await page.evaluate(async signed=>{
+      const view=await import('/today/home-view.mjs');
+      const {makeAskChoiceAdapter}=await import('/today/ask-choice-adapter.mjs');
+      const id=signed?'signed-retry':'inline-retry';
+      const row={id,item:'https://example.test/item/'+id,revision:3,title:'Choose',kind:'ask',unblocks:'https://example.test/item/work',expires:'2099-01-01T00:00:00Z',default:'Wait',gates:['ask-type'],priority:1,status:'open',options:'Verify | Wait'};
+      window.checks=0;
+      view.setAskChoicesReader(async()=>signed?{options:row.options}:{decision:'Decided: Wait'});
+      view.setAskChoiceAdapter(makeAskChoiceAdapter({endpoint:location.origin+'/demo-choice'},{readerOrigin:location.origin}),
+        async()=>++window.checks===1?undefined:signed);
+      view.setAskDecisionAdapter(async()=>({handoff:{url:'https://sign.example.test/deck/?'+new URLSearchParams({
+        request:'https://example.test/request/1',revision:'1',seed:row.item,itemRevision:'3',expiresAt:'2000000000'
+      })}}));
+      view.renderAsks({rows:[row],incomplete:false},null,Date.now());
+    },signed);
+    await card().locator('.retry-admission').evaluate(button=>{button.click();button.click();});
+    assert.equal(await page.evaluate(()=>window.checks),2);
+    if(signed)assert.equal(await card().getByRole('link',{name:'Sign on the Deck'}).isVisible(),true);
+    else assert.equal(await card().locator('.decision-status').innerText(),'Decided: Wait');
+    assert.equal(await card().locator('.decision-choice:enabled').count(),0);
     assert.equal(posts,beforeChecks);
   }
   for(const failure of ['check-hang','check-reject','unknown','combined','mount-hang','mount-reject']){
