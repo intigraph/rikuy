@@ -50,7 +50,9 @@ function watchClamps(){
 }
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
-  let plain=false,disposePlain,admissionFailed=false;
+  const checkPlain=plainChoiceAdapter&&plainChoiceCheck;
+  const readOptions=cardReads&&!row.options&&!row.rec&&!row.decision;
+  let plain=false,disposePlain,admissionFailed=false,optionsReady,readNumber=0;
   let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision}:{state:'none'};
   const draw=reason=>{
     disposePlain?.();
@@ -66,9 +68,9 @@ function decisionCard(card,row){
     }
     section.replaceChildren(why,group,note);
     if(section.isConnected)requestAnimationFrame(()=>checkClamp(card));
-    if(choices.state==='loading')section.append(el('p','Reading recorded options…','note'));
-    if(choices.state==='failed'){
-      const retry=el('button','Retry','retry-choices');retry.type='button';retry.addEventListener('click',load);
+    if(choices.state==='loading'&&!admissionFailed)section.append(el('p','Reading recorded options…','note'));
+    if(choices.state==='failed'&&!checkPlain){
+      const retry=el('button','Retry','retry-choices');retry.type='button';retry.addEventListener('click',()=>load());
       const failed=el('p','Recorded options could not be read; showing '+(parsed.source==='title'?'the title choices':'Yes / No')+'. ','note');failed.append(retry);section.append(failed);
     }
     section.dataset.reason=reason;
@@ -85,9 +87,22 @@ function decisionCard(card,row){
   };
   // A late options read must preserve the admission failure and its Retry control.
   const redraw=()=>{if(!section.dataset.mounted&&(!admissionFailed||choices.decision))draw(section.dataset.reason);};
-  const done=found=>{choices=found;if(section.isConnected)redraw();};
-  function load(){if(cardReads){askChoicesReader.refresh?.();choices=cardReads.retry(row,done);redraw();}}
-  if(choices.state==='none'&&cardReads)choices=cardReads.request(row,done);
+  function load(retry=true){
+    const number=++readNumber;
+    if(retry)askChoicesReader.refresh?.();
+    optionsReady=new Promise(resolve=>{
+      const done=found=>{
+        resolve();
+        if(number!==readNumber)return;
+        choices=found;
+        if(section.isConnected)redraw();
+      };
+      choices=retry?cardReads.retry(row,done):cardReads.request(row,done);
+      if(choices.state!=='loading')resolve();
+    });
+    if(retry)redraw();
+  }
+  if(readOptions)load(false);
   draw(decisionReason());
   card.append(section);
   if(choices.decision)return;
@@ -105,21 +120,31 @@ function decisionCard(card,row){
   async function admit(){
     const current=++attempt;
     admissionFailed=false;draw(decisionReason());
-    let actions,timer;
-    // Both stages race the same deadline, even when a reader ignores abort.
+    let actions,timer,waitingForOptions=false;
+    // Coverage, options and signing race the same deadline, even when a reader ignores abort.
     const deadline=new Promise((_,reject)=>{
       timer=setTimeout(()=>reject(Error('Signing admission timed out')),6000);
     });
     const bounded=read=>Promise.race([deadline,Promise.resolve().then(read)]);
     try{
-      if(current>1)requestBatch?.refresh();
-      if(plainChoiceAdapter&&plainChoiceCheck){
+      if(current>1){
+        requestBatch?.refresh();
+        if(readOptions)load();
+      }
+      if(checkPlain){
         const curated=await bounded(()=>plainChoiceCheck(row));
         if(current!==attempt||!section.isConnected||choices.decision)return;
         if(typeof curated!=='boolean')throw Error('Request coverage UNKNOWN');
         if(curated===false){
           if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
           if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
+          if(readOptions&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){
+            waitingForOptions=true;
+            await bounded(()=>optionsReady);
+            if(current!==attempt||!section.isConnected||choices.decision)return;
+            waitingForOptions=false;
+            if(choices.state!=='read'){fail('Decision status UNKNOWN · recorded options unavailable');return;}
+          }
           plain=true;draw('Choose an option to record');return;
         }
       }
@@ -132,12 +157,13 @@ function decisionCard(card,row){
     }catch(error){
       actions?.remove();
       if(current!==attempt||!section.isConnected||choices.decision)return;
-      if(typeof error?.reason==='string')fail(error.reason);
+      if(waitingForOptions)fail('Decision status UNKNOWN · recorded options timed out');
+      else if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
       else fail('Signing admission UNKNOWN · could not verify this decision ('+(error?.constructor?.name||typeof error)+')');
     }finally{clearTimeout(timer);}
   }
-  if(plainChoiceAdapter&&plainChoiceCheck||askDecisionAdapter)admit();
+  if(checkPlain||askDecisionAdapter)admit();
 }
 export function setRecordReader(read){recordReader=read;}
 export async function openRecord(id,title){
@@ -215,7 +241,7 @@ export function renderAsks(view,reason,at){
     }
     meta.append(clampToggle(card),recordButton(row.id,row.title));
     card.append(meta);
-    if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · the linked work, default or reply-by date did not verify, so this card has no decision.','unavailable ask-metadata-incomplete'));
+    if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · Open record to check the linked work, default and reply-by date. Refresh after correction.','unavailable ask-metadata-incomplete'));
     const details=el('details',undefined,'ask-details');details.open=opened.has(row.id);
     details.append(el('summary','Recorded options and linked work'));
     const choices=el('div',undefined,'ask-choices');details.append(choices);
