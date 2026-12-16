@@ -53,9 +53,15 @@ a phone remain UNKNOWN.
    budgets six seconds for request coverage and signing together. The
    [browser test](../../scripts/test-ask-choice-browser.mjs) checks that a
    timeout leaves **Check again** enabled and that a fresh read can restore
-   choices. But the plain path can still show “Decision status UNKNOWN”
-   while options load after the admission timer clears. A reader can also
-   reach an incomplete ask with no explanation of how to resolve it.
+   choices. In the original review, the timer could expire without a
+   recovery action while plain options loaded.
+
+   **December 16 follow-up.** At 390 × 844, the synthetic phone test now
+   checks that a stalled options read offers **Check again** at six seconds.
+   A refused read offers the same action immediately. Retrying checks both
+   coverage and options, ignores a late answer and writes nothing. An
+   incomplete card points to **Open record** and names the fields to check.
+   A live receipt and the subsequent work state remain unverified.
 2. **Explain every number — partial.** In
    [renderAsks](../../web/today/home-view.mjs), the remaining count jumps
    to the list and individual cards open records. The count itself lacks a

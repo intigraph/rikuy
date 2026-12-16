@@ -118,6 +118,10 @@ try{
       view.renderAsks({rows:[{id:'sample-status',item:'https://example.test/item/sample-status',revision:3,title:'Choose (Verify / Wait)',status,askMetadata,priority:1,gates:['ask-type'],options:'Verify | Wait'}],incomplete:false},null,Date.now());
     },{status,askMetadata});
     await page.getByText(expected,{exact:true}).waitFor();
+    if(askMetadata==='incomplete'){
+      assert.match(await card().locator('.ask-metadata-incomplete').innerText(),/Open record.*Refresh after correction/);
+      assert.equal(await card().getByRole('button',{name:/^Open record/}).isEnabled(),true);
+    }
     assert.equal(await card().locator('.decision-choice:enabled').count(),expected==='Choose an option to record'?3:0);
   }
   await open();
@@ -151,6 +155,7 @@ try{
       await page.clock.runFor(1);
     }
     assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+    assert.match(await card().locator('.decision-status').innerText(),stall?/UNKNOWN .*options timed out/:/UNKNOWN .*options unavailable/);
     assert.equal(await retry.isEnabled({timeout:1000}),true);
     await retry.evaluate(button=>{button.click();button.click();});
     if(stall)await page.evaluate(()=>window.oldOptions());

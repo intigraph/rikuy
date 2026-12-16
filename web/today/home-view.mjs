@@ -142,6 +142,7 @@ function decisionCard(card,row){
             waitingForOptions=true;
             await bounded(()=>optionsReady);
             if(current!==attempt||!section.isConnected||choices.decision)return;
+            waitingForOptions=false;
             if(choices.state!=='read'){fail('Decision status UNKNOWN · recorded options unavailable');return;}
           }
           plain=true;draw('Choose an option to record');return;
@@ -240,7 +241,7 @@ export function renderAsks(view,reason,at){
     }
     meta.append(clampToggle(card),recordButton(row.id,row.title));
     card.append(meta);
-    if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · the linked work, default or reply-by date did not verify, so this card has no decision.','unavailable ask-metadata-incomplete'));
+    if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · Open record to check the linked work, default and reply-by date. Refresh after correction.','unavailable ask-metadata-incomplete'));
     const details=el('details',undefined,'ask-details');details.open=opened.has(row.id);
     details.append(el('summary','Recorded options and linked work'));
     const choices=el('div',undefined,'ask-choices');details.append(choices);
