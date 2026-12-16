@@ -123,7 +123,41 @@ try{
   await open();
   await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
+  await page.setViewportSize({width:390,height:844});
   const beforeChecks=posts;
+  for(const stall of [true,false]){
+    await page.evaluate(async stall=>{
+      const view=await import('/today/home-view.mjs');
+      const id=stall?'slow-options':'refused-options';
+      window.optionsCalls={reads:0,coverage:0,refresh:0};
+      const read=async()=>{
+        if(++window.optionsCalls.reads===1){
+          if(stall)return new Promise(resolve=>window.oldOptions=()=>resolve({options:'Old | Stale'}));
+          throw Error('Synthetic refusal');
+        }
+        return {options:'Verify | Wait'};
+      };
+      read.refresh=()=>window.optionsCalls.refresh++;
+      view.setAskChoicesReader(read);
+      const {makeAskChoiceAdapter}=await import('/today/ask-choice-adapter.mjs');
+      view.setAskChoiceAdapter(makeAskChoiceAdapter({endpoint:location.origin+'/demo-choice'},{readerOrigin:location.origin}),
+        async()=>{window.optionsCalls.coverage++;return false;});
+      view.renderAsks({rows:[{id,item:'https://example.test/item/'+id,revision:3,title:'Choose',status:'open',priority:1,gates:['ask-type']}],incomplete:false},null,Date.now());
+    },stall);
+    const retry=card().getByRole('button',{name:'Check again',exact:true});
+    if(stall){
+      await page.clock.runFor(5999);
+      assert.equal(await retry.count(),0);
+      await page.clock.runFor(1);
+    }
+    assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+    assert.equal(await retry.isEnabled({timeout:1000}),true);
+    await retry.evaluate(button=>{button.click();button.click();});
+    if(stall)await page.evaluate(()=>window.oldOptions());
+    assert.deepEqual(await page.evaluate(()=>window.optionsCalls),{reads:2,coverage:2,refresh:1});
+    assert.equal(await card().getByRole('button',{name:'Verify',exact:true}).isEnabled({timeout:1000}),true);
+    assert.equal(posts,beforeChecks);
+  }
   for(const failure of ['check-hang','check-reject','unknown','combined','mount-hang','mount-reject']){
     await page.evaluate(async failure=>{
       const view=await import('/today/home-view.mjs');
