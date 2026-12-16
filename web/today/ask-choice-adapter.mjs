@@ -6,10 +6,11 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
   const states=new Map();
   const state=row=>{
     // A write advances the revision. Keep its pending state and verified
-    // receipt across that refresh, but scope refusals to the submitted revision.
+    // receipt across that refresh. A lost reply can also mean the write
+    // succeeded. Only a definite refusal expires on a revision change.
     const key=row.item;
     const current=states.get(key);
-    if(current?.phase==='refused'&&current.revision!==row.revision)states.delete(key);
+    if(current?.phase==='refused'&&current.code!=='unknown'&&current.revision!==row.revision)states.delete(key);
     if(!states.has(key))states.set(key,{phase:'idle',listeners:new Set()});
     return states.get(key);
   };

@@ -122,14 +122,17 @@ function decisionCard(card,row){
     admissionFailed=false;draw(decisionReason());
     let actions,timer,waitingForOptions=false;
     // Coverage, options and signing race the same deadline, even when a reader ignores abort.
+    const timeout=Error('Signing admission timed out');
     const deadline=new Promise((_,reject)=>{
-      timer=setTimeout(()=>reject(Error('Signing admission timed out')),6000);
+      timer=setTimeout(()=>reject(timeout),6000);
     });
     const bounded=read=>Promise.race([deadline,Promise.resolve().then(read)]);
     try{
       if(current>1){
         requestBatch?.refresh();
-        if(readOptions)load();
+        // Inline options describe the first render. Recheck the revision
+        // and any recorded decision before offering plain choices on retry.
+        if(cardReads)load();
       }
       if(checkPlain){
         const curated=await bounded(()=>plainChoiceCheck(row));
@@ -138,7 +141,7 @@ function decisionCard(card,row){
         if(curated===false){
           if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
           if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
-          if(readOptions&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){
+          if(optionsReady&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){
             waitingForOptions=true;
             await bounded(()=>optionsReady);
             if(current!==attempt||!section.isConnected||choices.decision)return;
@@ -158,6 +161,7 @@ function decisionCard(card,row){
       actions?.remove();
       if(current!==attempt||!section.isConnected||choices.decision)return;
       if(waitingForOptions)fail('Decision status UNKNOWN · recorded options timed out');
+      else if(error===timeout)fail('Signing admission UNKNOWN · check timed out');
       else if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
       else fail('Signing admission UNKNOWN · could not verify this decision ('+(error?.constructor?.name||typeof error)+')');

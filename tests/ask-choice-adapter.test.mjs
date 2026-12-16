@@ -33,7 +33,11 @@ test('timeout terminates even a fetcher that ignores abort',async()=>{
   let writes=0;
   const adapter=setup({timeoutMs:5,fetcher:()=>{writes++;return new Promise(()=>{});}});
   await adapter.record(row,option);assert.match(adapter.state(row).reason,/timed out/);
-  await adapter.record(row,option);assert.equal(writes,1);
+  await adapter.record(row,option);
+  const refreshed={...row,revision:4};
+  assert.equal(adapter.state(refreshed).code,'unknown');
+  await adapter.record(refreshed,option);
+  assert.equal(writes,1);
 });
 test('unbound and malformed receipts never mark decided',async()=>{
   for(const recorded of [{...receipt,itemRevision:4},{...receipt,option:{index:1,text:'Green'}},{...receipt,by:null}]){
