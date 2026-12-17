@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.11.0...rikuy-v0.11.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **today:** recover interrupted watch and held reads and defer hidden metrics ([#124](https://github.com/intigraph/rikuy/issues/124)) ([cce6f5b](https://github.com/intigraph/rikuy/commit/cce6f5b33df4118a88f6dcd7fa868d2b083e10f5))
+
 ## [0.11.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.5...rikuy-v0.11.0) (2026-12-17)
 
 
