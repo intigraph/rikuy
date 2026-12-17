@@ -427,19 +427,45 @@ async function explicitAskRecord(){
     await page.evaluate(async()=>{
       const view=await import('./home-view.mjs');
       const ask={id:'aegis-synthetic',title:'Choose a color',kind:'ask',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],options:'Blue | Green',rec:'Blue',unblocks:'https://seeds.local/item/aegis-linked',default:'Keep <script>current</script>',expires:'2026-12-01T12:00:00Z'};
-      view.setRecordReader(async iri=>({iri,title:iri.endsWith('aegis-linked')?'Work awaiting the decision':'Choose a color',status:'open',kind:'ask',default:ask.default,expires:ask.expires,description:'A readable synthetic record.',comments:[{text:'Synthetic source evidence',author:'demo'}],links:iri.endsWith('aegis-linked')?[]:[{iri:ask.unblocks,label:'Linked work'}],asOf:{at:'2026-11-22T00:00:00Z'},raw:{fixture:true}}));
+      const {makeRecordReader}=await import('./record-reader.mjs');
+      view.setRecordReader(makeRecordReader({query:async query=>{
+        const rows=query.includes('?comment')?[{text:'Synthetic source evidence',author:'demo'}]:
+          query.includes('<'+ask.unblocks+'>')?[
+            {predicate:'rdfs:label',value:'Work awaiting the decision'},
+            {predicate:'https://schema.org/description',value:'Prepare the palette.'},
+            {predicate:'seeds:status',value:'waiting'}
+          ]:[
+            {predicate:'schema:name',value:'Color decision'},
+            {predicate:'schema:description',value:'A readable synthetic record.'},
+            {predicate:'schema:agent',value:'https://example.org/team/design',resource:true},
+            {predicate:'schema:dateCreated',value:ask.created},
+            {predicate:'schema:dateModified',value:'2026-11-02T12:00:00Z'},
+            {predicate:'seeds:status',value:ask.status},
+            {predicate:'seeds:issueType',value:ask.kind},
+            {predicate:'seeds:askDefault',value:ask.default},
+            {predicate:'seeds:expiresAt',value:ask.expires},
+            {predicate:'seeds:unblocks',value:ask.unblocks,resource:'true',label:'Linked work'}
+          ];
+        return {rows,count:rows.length,truncated:false};
+      }}));
       view.renderAsks({rows:[ask],incomplete:false},null,Date.now());
     });
     assert.equal(await page.locator('#ask-top .ask').count(),1,'explicit Ask is featured without a legacy title');
     assert.match(await page.locator('#ask-top .ask-metadata').textContent(),/Keep <script>current<\/script>/);
     assert.equal(await page.locator('#ask-top script').count(),0);
     await page.getByRole('button',{name:'Open record: Choose a color',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Choose a color');
+    await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Color decision');
     assert.match(await page.locator('.record-description').textContent(),/readable synthetic/);
-    assert.match(await page.locator('.record-meta').textContent(),/Reply by/);
+    assert.deepEqual(await page.locator('.record-meta dd').allTextContents(),[
+      'open','design','2026-11-01T00:00:00Z','2026-11-02T12:00:00Z','Keep <script>current</script>','2026-12-01T12:00:00Z'
+    ]);
+    assert.equal(await page.locator('#readable-record script').count(),0);
     assert.equal(await page.locator('#readable-record details').getAttribute('open'),null,'technical JSON is collapsed');
     await page.getByRole('button',{name:'Open Linked work',exact:true}).press('Enter');
     await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Work awaiting the decision');
+    assert.equal(await page.locator('.record-description').textContent(),'Prepare the palette.');
+    assert.equal(await page.locator('.record-meta dd').first().textContent(),'waiting');
+    assert.equal(await page.locator('#readable-record details').getAttribute('open'),null);
     assert.deepEqual(remote,[]);
   }finally{await context.close();}
 }
