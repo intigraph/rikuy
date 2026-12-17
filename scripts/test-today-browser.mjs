@@ -109,10 +109,9 @@ async function concurrentStartup({feed}){
           }
           // Release the shared control once asks, deferred and held have all joined.
           if(body.name==='daily_brief_source_control_v3'){
-            await page.waitForFunction(async name=>{
-              const {pageReads}=await import('/today/page-reads.mjs');
-              return pageReads().stats().coalesced.filter(event=>event.query===name).length===2;
-            },body.name,{timeout:3500});
+            await page.evaluate(async()=>{window.startupReads=(await import('/today/page-reads.mjs')).pageReads();});
+            await page.waitForFunction(name=>window.startupReads.stats().coalesced.filter(event=>event.query===name).length===2,
+              body.name,{timeout:3500});
           }
           await new Promise(r=>setTimeout(r,100));
           await route.fulfill({json:url.pathname==='/projections'?projection(body):answer(body)});
