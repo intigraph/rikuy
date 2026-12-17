@@ -7,6 +7,8 @@ const TITLE='ASK Stiwi',MAX_UNLABELLED=25;
 const text=v=>typeof v==='string'?v.trim():'';
 // The item query selects the newest writer comment before we parse it.
 // A bad or clipped comment must never reveal an older choice or unlock a card.
+const writerChoices=new WeakSet();
+export const isWriterChoice=value=>writerChoices.has(value);
 export function choiceEvidence(row){
   const choices={options:text(row.options),rec:text(row.rec)};
   if(!row.decided)return choices;
@@ -19,6 +21,8 @@ export function choiceEvidence(row){
   const time=Date.parse(at);
   if(actor!==TITLE.slice(4)||!option.trim()||!Number.isSafeInteger(Number(index))||
      !Number.isFinite(time)||new Date(time).toISOString().slice(0,19)!==at.slice(0,19))return choices;
+  choices.writerChoice=Object.freeze({item:row.item,revision:Number(row.revision),choice:option.trim(),at});
+  writerChoices.add(choices.writerChoice);
   choices.decision=`Decided: ${option.trim()} · ${at}`;
   return choices;
 }

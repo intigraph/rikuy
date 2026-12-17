@@ -1,4 +1,6 @@
 import {requestBatchKind} from './request-batch.mjs';
+const receipts=new WeakSet();
+export const isChoiceReceipt=value=>receipts.has(value);
 // Optional deployment transport. No configuration means no choice writer.
 export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
   const url=new URL(endpoint),origin=new URL(readerOrigin).origin;
@@ -36,6 +38,8 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
           if(response.status===200){
             const r=body.recorded;
             if(r?.item!==row.item||r.itemRevision!==row.revision||r.option?.index!==option.index||r.option?.text!==option.text||!/^\d{4}-\d\d-\d\dT/.test(r.at)||!Number.isFinite(Date.parse(r.at))||typeof r.by!=='string'||!/^https?:|^urn:/.test(r.by)||typeof r.record!=='string'||!r.record)throw Error('Choice receipt did not verify');
+            Object.freeze(r.option);
+            receipts.add(Object.freeze(r));
             return {phase:'recorded',recorded:r};
           }
           if(response.status>=400&&['stale','closed','not-ask','unknown-option','unavailable'].includes(body.refused)&&typeof body.reason==='string')return {phase:'refused',code:body.refused,reason:body.reason};
