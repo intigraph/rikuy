@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.12.0...rikuy-v0.12.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **today:** replace a rejected push subscription once on opt-in (aegis-edu.2) ([#128](https://github.com/intigraph/rikuy/issues/128)) ([fc5d849](https://github.com/intigraph/rikuy/commit/fc5d849b32d862d47a68109428a478a86c93a643))
+
 ## [0.12.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.11.1...rikuy-v0.12.0) (2026-12-17)
 
 
