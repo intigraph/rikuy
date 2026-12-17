@@ -1,0 +1,90 @@
+{
+ "name": "daily_brief_held_titles_v1",
+ "description": "Held-work titles for up to 16 seeds in one read, by IRI. A seed with no row is missing, never empty; unused slots repeat the last seed. Source definition; registration and cost admission are separate.",
+ "params": [
+  {
+   "name": "seed1",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed2",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed3",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed4",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed5",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed6",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed7",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed8",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed9",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed10",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed11",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed12",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed13",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed14",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed15",
+   "type": "iri",
+   "required": true
+  },
+  {
+   "name": "seed16",
+   "type": "iri",
+   "required": true
+  }
+ ],
+ "graph": "https://seeds.local/project/aegis",
+ "rowCap": 33,
+ "scope": "at most 16 seeds",
+ "template": "PREFIX schema: <https://schema.org/> PREFIX seeds: <https://seeds.local/ontology/> SELECT DISTINCT ?item ?title WHERE { GRAPH <https://seeds.local/project/aegis> { VALUES ?item { <{seed1}> <{seed2}> <{seed3}> <{seed4}> <{seed5}> <{seed6}> <{seed7}> <{seed8}> <{seed9}> <{seed10}> <{seed11}> <{seed12}> <{seed13}> <{seed14}> <{seed15}> <{seed16}> } ?item seeds:priority ?priority ; seeds:status ?status . OPTIONAL { ?item schema:name ?title } } } LIMIT 33"
+}

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {renderStored} from '../stored-query.mjs';
-import {decodeHead,ownerBatches,decodeWork,heldReader,heldSummary,ephemeralAgent,HELD_COLLAPSE_OWNERS,heldTitleReader,HELD_TITLE_READS} from './model.mjs';
+import {decodeHead,ownerBatches,decodeWork,heldReader,heldSummary,ephemeralAgent,HELD_COLLAPSE_OWNERS,heldTitleReader,HELD_TITLE_READS,heldTitleBatchReader,titleParams,HELD_TITLE_BATCH} from './model.mjs';
 const headDef=JSON.parse(fs.readFileSync(new URL('./head.json',import.meta.url))),workDef=JSON.parse(fs.readFileSync(new URL('./work.json',import.meta.url))),now=Date.parse('2026-10-24T15:00:00Z');
 const reply=(def,rows,params={})=>({query:def.name,sparql:renderStored(def,params),rows,count:rows.length,truncated:false});
 const entry=(agent='worker',revision=1,state='stopped')=>({agent,revision,state,contract:'shantytown-owned-work/v1',generation:'generation-1',observed_at:now/1000-60,fact:headDef.onto+'owned-work-'+revision.toString(16).padStart(64,'0')});
@@ -134,4 +134,67 @@ test('held title reads stop at the per-page cap; cached titles stay free',async(
  await assert.rejects(read(row(3)),e=>e.notLoaded===true&&/cap/.test(e.message));
  assert.equal(await read(row(1)),'T1','a cached title is not a new read');
  assert.equal(calls,2);assert.equal(HELD_TITLE_READS,40);
+});
+
+const titlesDef=JSON.parse(fs.readFileSync(new URL('./titles.json',import.meta.url)));
+const batchReply=(seeds,rows)=>reply(titlesDef,rows,titleParams(titlesDef,seeds));
+const seedOf=i=>workDef.itemPrefix+'aegis-b'+i;
+// A fake Quipu that answers both the point read and the batched read from the same records.
+function fakeQuipu(records){
+ const calls=[];
+ const request=async(url,{body})=>{
+  calls.push(body);
+  if(body.name===itemDef.name){const seed=body.params.seed;return seed in records?titleReply(seed,{title:records[seed]}):{...titleReply(seed),rows:[],count:0};}
+  const seeds=[...new Set(Object.values(body.params))];
+  return batchReply(seeds,seeds.filter(seed=>seed in records).map(seed=>({item:seed,title:records[seed]})));
+ };
+ return {request,calls};
+}
+test('the batched title query binds exactly sixteen IRI seeds',()=>{
+ assert.equal(titlesDef.name,'daily_brief_held_titles_v1');
+ assert.equal(titlesDef.params.length,HELD_TITLE_BATCH);
+ assert.ok(titlesDef.params.every((p,i)=>p.name==='seed'+(i+1)&&p.type==='iri'&&p.template===undefined));
+ for(const p of titlesDef.params)assert.equal(titlesDef.template.split('<{'+p.name+'}>').length,2);
+ assert.match(titlesDef.template,/SELECT DISTINCT/);
+});
+test('N held rows on one render become one batched read with the same titles as point reads',async()=>{
+ const records=Object.fromEntries(Array.from({length:12},(_,i)=>[seedOf(i),'Title '+i]));
+ const rows=Object.keys(records).map(item=>({item,modified:'x'}));
+ const point=fakeQuipu(records),batched=fakeQuipu(records);
+ const one=heldTitleReader({request:point.request,endpoint:'https://example.test',definition:itemDef});
+ const many=heldTitleBatchReader({request:batched.request,endpoint:'https://example.test',definition:titlesDef});
+ const expected=await Promise.all(rows.map(one)),got=await Promise.all(rows.map(many));
+ assert.deepEqual(got,expected);
+ assert.equal(point.calls.length,12);
+ assert.equal(batched.calls.length,1);
+ assert.equal(batched.calls[0].name,'daily_brief_held_titles_v1');
+ assert.deepEqual(await many(rows[0]),'Title 0');assert.equal(batched.calls.length,1,'cached titles are not read again');
+});
+test('more than sixteen seeds split into batches of sixteen',async()=>{
+ const records=Object.fromEntries(Array.from({length:20},(_,i)=>[seedOf(i),'T'+i]));
+ const {request,calls}=fakeQuipu(records);
+ const read=heldTitleBatchReader({request,endpoint:'https://example.test',definition:titlesDef});
+ await Promise.all(Object.keys(records).map(item=>read({item,modified:'x'})));
+ assert.deepEqual(calls.map(c=>new Set(Object.values(c.params)).size),[16,4]);
+});
+test('a missing id is missing and a bad row fails only its own seed',async()=>{
+ const {request,calls}=fakeQuipu({[seedOf(1)]:'Kept',[seedOf(2)]:'  '});
+ const read=heldTitleBatchReader({request,endpoint:'https://example.test',definition:titlesDef});
+ const results=await Promise.allSettled([1,2,3].map(i=>read({item:seedOf(i),modified:'x'})));
+ assert.equal(results[0].value,'Kept');
+ assert.match(results[1].reason.message,/no title/);
+ assert.match(results[2].reason.message,/missing from the batched title read/);
+ assert.equal(calls.length,1);
+ await assert.rejects(read({item:workDef.itemPrefix+'aegis-Bad_id',modified:'x'}),/Invalid seed/);
+});
+test('a failed batch keeps its reason per seed, holds, and stays inside the page cap',async()=>{
+ let calls=0,clock=0;
+ const read=heldTitleBatchReader({maxReads:3,failureTtlMs:1000,now:()=>clock,request:async()=>{calls++;throw Error('Reader returned HTTP 503');},endpoint:'https://example.test',definition:titlesDef});
+ const rows=[1,2].map(i=>({item:seedOf(i),modified:'x'}));
+ for(const result of await Promise.allSettled(rows.map(read)))assert.match(result.reason.message,/HTTP 503/);
+ await assert.rejects(read(rows[0]),/HTTP 503/);assert.equal(calls,1);
+ clock+=1000;await assert.rejects(read(rows[0]),/HTTP 503/);assert.equal(calls,2);
+ await assert.rejects(read({item:seedOf(9),modified:'x'}),e=>e.notLoaded===true);
+ const foreign=heldTitleBatchReader({request:async(url,{body})=>batchReply([seedOf(1)],[{item:seedOf(7),title:'Other'}]),endpoint:'https://example.test',definition:titlesDef});
+ await assert.rejects(foreign(rows[0]),/Foreign row/);
 });

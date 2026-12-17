@@ -3,6 +3,9 @@ export const enabled=false;
 export const readerOrigin=location.origin;
 export const liveFeed=false;
 
+// Held-work titles in one batched read; on only after daily_brief_held_titles_v1 is registered.
+export const heldTitleBatch=false;
+
 // Signing and native settlement require a separately admitted deployment factory.
 export const askDecisionsEnabled=false;
 
