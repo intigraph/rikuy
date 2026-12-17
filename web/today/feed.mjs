@@ -84,7 +84,7 @@ async function fetchRead(fetcher,url,slot,init) {
 export const READ_TIMEOUT_MS=8000;
 // The deadline runs from the moment the read is sent, not while it waits for a
 // limiter slot: queueing behind sibling reads never spends a read's budget.
-export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, priority=0, deadlineMs=READ_TIMEOUT_MS, onAbort}={}) {
+export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, priority=0, deadlineMs=READ_TIMEOUT_MS, onAbort, onBytes, onSend}={}) {
   const controller=new AbortController(), budget=Math.min(READ_TIMEOUT_MS,deadlineMs);let timer=null;
   const abort=()=>controller.abort(signal.reason); signal?.addEventListener('abort',abort,{once:true});
   if(signal?.aborted)abort();
@@ -92,7 +92,7 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, 
   const slot={limited:Boolean(limiter),sent:false,
     take:async()=>{if(limiter)release=await limiter.acquire(priority,controller.signal);},
     give:()=>{release?.();release=null;},
-    arm:()=>{if(timer===null)timer=setTimeout(()=>controller.abort(abortReason('deadline')),budget);}
+    arm:()=>{if(timer===null){onSend?.();timer=setTimeout(()=>controller.abort(abortReason('deadline')),budget);}}
   };
   try {
     const response=await fetchRead(fetcher,url,slot,{method:body===undefined?'GET':'POST', credentials:'omit',
@@ -110,6 +110,7 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, 
       for(;;) {const {done,value}=await reader.read();if(done)break;bytes+=value.length;
         if(bytes>cap) throw new ProtocolError('Brief response exceeds its budget');chunks.push(value);}
     } finally {await reader.cancel().catch(()=>{});}
+    onBytes?.(bytes);
     const all=new Uint8Array(bytes);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length;}
     try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all));}
     catch {throw new ProtocolError('Brief response is malformed');}
@@ -118,7 +119,12 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, 
     const interrupted=new TransportError('Brief connection interrupted');
     if(controller.signal.aborted){interrupted.abortCause=abortCause(controller.signal.reason);onAbort?.(interrupted.abortCause,slot.sent);}
     throw interrupted;
-  } finally {slot.give();clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  } finally {
+    clearTimeout(timer);signal?.removeEventListener('abort',abort);
+    // Let the browser process cancellation before admitting a replacement.
+    if(release&&slot.sent&&controller.signal.aborted)setTimeout(slot.give,0);
+    else slot.give();
+  }
 }
 
 export class BriefClient {
