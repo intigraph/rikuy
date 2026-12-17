@@ -1,3 +1,5 @@
+import {trendPanel} from './trends/view.mjs';
+const renderTrends=trendPanel();
 import {countControls} from './counts.mjs';
 import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
 import {DeckRefusal,showReason} from '../deck/reason.mjs';
@@ -219,6 +221,7 @@ export function tabs(){
 const age=(at,now=Date.now())=>{const ms=now-Date.parse(at);if(!Number.isFinite(ms))return 'age unknown';const d=Math.floor(ms/86400000);return d>=1?d+(d===1?' day':' days'):Math.max(0,Math.floor(ms/3600000))+' h';};
 export function renderAsks(view,reason,at,stale){
   outcome?.refresh(view,at,stale);
+  renderTrends($("trends"),view,at,stale,recordReader);
   const root=$('asks'),top=$('ask-top'),opened=new Set(root.dataset.openIds?JSON.parse(root.dataset.openIds):[]);
   for(const [key,{card}] of decisionCards)if(!card.isConnected)decisionCards.delete(key);
   mark(root).replaceChildren();mark(top).replaceChildren();
