@@ -72,6 +72,55 @@ async function slowDeploys(stalled){
     assert.deepEqual(remote,[]);
   }finally{await context.close();}
 }
+// Real concurrent startup at 390x844: home, board stats, semweb, held titles,
+// deploys, metrics and layout all mount together. Every Quipu read answers
+// after a synthetic delay; the page must never hold more than four in flight,
+// abort none, and a live feed going up during startup must add no reads.
+async function concurrentStartup({feed}){
+  const {sources}=await import('../tests/metrics-fixture.mjs'),{REGISTRATION_SHA}=await import('../web/today/watches/model.mjs');
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage(),remote=[],reads=[],failed=[],errors=[];let inFlight=0,peak=0;
+  page.on('pageerror',e=>errors.push(e.message));
+  page.on('requestfailed',r=>failed.push(`${new URL(r.url()).pathname} ${r.failure()?.errorText}`));
+  const started=Date.now();
+  try{
+    await page.route('**/*',async route=>{
+      const request=route.request(),url=new URL(request.url());
+      if(url.origin!==origin){remote.push(url.href);return route.abort();}
+      if(url.pathname==='/today/reader-config.mjs')return route.fulfill({contentType:'text/javascript',
+        body:`export const enabled=true,readerOrigin=location.origin,liveFeed=${feed},heldTitleBatch=true;`});
+      if(url.pathname==='/today/metrics/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true;export const sources=${JSON.stringify(sources)};`});
+      if(url.pathname==='/today/layout/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true;export const sources=${JSON.stringify({today:{definition:{name:'rikuy_layout_v1',rowCap:33},coverageVerified:true,admission:sources.asks.admission}})};`});
+      if(url.pathname==='/today/watches/admission.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:'synthetic'})});
+      if(url.pathname==='/changes')return route.fulfill({contentType:'application/json',body:JSON.stringify({records:[],watermark_tx:10,source:{log_epoch:'synthetic'}})});
+      if(request.method()==='POST'&&/^\/(ask|projections|query)$/.test(url.pathname)){
+        const body=request.postDataJSON();reads.push({query:body.name??body.action,params:JSON.stringify(body.params??body),at:Date.now()-started});
+        inFlight++;peak=Math.max(peak,inFlight);
+        await new Promise(r=>setTimeout(r,700));
+        inFlight--;
+        return route.fulfill({status:503,contentType:'application/json',body:'{}'}).catch(()=>{});
+      }
+      return route.continue();
+    });
+    // A synthetic feed socket that subscribes and goes live during startup.
+    await page.addInitScript(()=>{
+      window.WebSocket=class{constructor(){this.readyState=0;setTimeout(()=>{this.readyState=1;this.onopen?.();},50);}send(){}close(){}};
+    });
+    await page.goto(origin+'/today/');
+    await page.waitForTimeout(12000);
+    const stats=await page.evaluate(async()=>(await import('/today/page-reads.mjs')).pageReads().stats());
+    const measured=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,panels:[...document.querySelectorAll('[data-layout-panel]')].map(n=>n.dataset.layoutPanel)}));
+    const keys=reads.map(r=>r.query+' '+r.params),duplicates=keys.filter((k,i)=>keys.indexOf(k)!==i);
+    assert.ok(peak<=4,`peak in flight ${peak}`);
+    assert.ok(stats.peak<=4);
+    assert.deepEqual(failed,[],'no read is aborted');
+    assert.deepEqual(stats.aborts,[]);
+    assert.deepEqual(remote,[]);
+    assert.deepEqual(errors,[]);
+    assert.equal(measured.overflow,false,'no horizontal overflow at 390x844');
+    return {reads:reads.length,duplicates:duplicates.length,coalesced:stats.coalesced.length,peak,panels:measured.panels,queries:reads.map(r=>r.query)};
+  }finally{await context.close();}
+}
 async function loadToday({breakDependency=false}={}){
   const context=await browser.newContext(),page=await context.newPage();
   const failures=[],live=[];
@@ -424,6 +473,11 @@ try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
   await slowDeploys(false);
   await slowDeploys(true);
+  const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});
+  assert.equal(live.reads,quiet.reads,'a live feed going up during startup adds no reads in the first 12 s');
+  assert.equal(live.duplicates,0);
+  assert.deepEqual(live.panels,quiet.panels,'layout unchanged');
+  console.log(`PASS concurrent startup at 390x844: ${quiet.reads} startup reads, ${live.reads-quiet.reads} refresh reads in 12 s, ${live.coalesced} coalesced, peak ${Math.max(quiet.peak,live.peak)} in flight, 0 aborts`);
   await loadToday();
   await batchedCards();
   await signingHandoff();
