@@ -20,17 +20,22 @@ const keyOf=(url,{body,cap,deadlineMs})=>body===undefined?null:JSON.stringify([S
 export function createPageReads({limit=PAGE_READ_LIMIT,read=readJSON,clock=()=>globalThis.performance?.now()??Date.now()}={}){
   const limiter=readLimiter({limit}),inflight=new Map(),started=clock();
   const log={issued:[],coalesced:[],aborts:[]};
-  const at=()=>Math.round(clock()-started);
+  const totals={issued:0,coalesced:0,aborts:0};
+  function record(kind,event){
+    totals[kind]++;
+    if(log[kind].length===128)log[kind].shift();
+    log[kind].push({...event,at:Math.round(clock()-started)});
+  }
   function request(url,options={}){
     const {signal,...rest}=options,key=keyOf(url,options),query=queryName(url,options.body);
     let entry=key&&inflight.get(key);
-    if(entry){entry.shared=true;log.coalesced.push({query,at:at()});}
+    if(entry){entry.shared=true;record('coalesced',{query});}
     else{
       const controller=new AbortController();
       entry={controller,waiters:0,shared:false};
-      log.issued.push({query,at:at()});
+      record('issued',{query});
       entry.promise=read(url,{priority:1,...rest,limiter,signal:controller.signal,
-        onAbort:(cause,sent)=>log.aborts.push({query,cause,sent,at:at()})});
+        onAbort:(cause,sent)=>record('aborts',{query,cause,sent})});
       entry.promise.catch(()=>{}).finally(()=>{if(key&&inflight.get(key)===entry)inflight.delete(key);});
       if(key)inflight.set(key,entry);
     }
@@ -54,7 +59,7 @@ export function createPageReads({limit=PAGE_READ_LIMIT,read=readJSON,clock=()=>g
   request[LIMITED]=true;
   // Navigation ends every read this page still has open.
   const abortAll=(cause='navigation')=>{for(const entry of [...inflight.values()])entry.controller.abort(abortReason(cause));inflight.clear();};
-  const stats=()=>({limit,peak:limiter.peak,active:limiter.active,queued:limiter.queued,
+  const stats=()=>({limit,totals:{...totals},peak:limiter.peak,active:limiter.active,queued:limiter.queued,
     issued:log.issued.map(r=>({...r})),coalesced:log.coalesced.map(r=>({...r})),aborts:log.aborts.map(r=>({...r}))});
   return {request,limiter,abortAll,stats};
 }

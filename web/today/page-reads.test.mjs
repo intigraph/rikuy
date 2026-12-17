@@ -121,3 +121,17 @@ test('semweb is aborted only by its own deadline, measured from when it is sent'
   assert.deepEqual(aborts.filter(a=>a.query===definition.name).map(a=>[a.cause,a.sent]),[['deadline',true]]);
   assert.deepEqual(aborts.filter(a=>a.query==='sibling_0').map(a=>a.cause),['superseded'],'every abort records its cause');
 });
+
+test('polling keeps bounded detail and lifetime totals for every event type',async()=>{
+  const page=createPageReads({read:async(_url,{onAbort})=>{onAbort('deadline',true);throw Error('timeout');}});
+  for(let i=0;i<300;i++){
+    const options={body:{name:'test'+i}};
+    await Promise.allSettled([page.request('/ask',options),page.request('/ask',options)]);
+  }
+  const stats=page.stats();
+  for(const kind of ['issued','coalesced','aborts']){
+    assert.equal(stats[kind].length,128);
+    assert.equal(stats[kind].at(-1).query,'test299');
+    assert.equal(stats.totals[kind],300);
+  }
+});
