@@ -126,3 +126,6 @@ footer{color:var(--c-dim)}
 .choice-confirm button{min-height:44px;margin:4px;padding:8px 12px;border-radius:8px}
 .ask[data-plain-choice=true].unclamped .ask-decide .decision-status{white-space:pre-wrap;overflow-wrap:anywhere}
 .ask[data-decided=true]{border-color:var(--c-live)}
+#app-settings{font-size:14px;color:var(--c-live);padding:6px 4px}
+#install-brief summary,#notification-settings summary{cursor:pointer;padding:10px 0}
+#install-brief button,#notification-settings button{min-height:44px}
