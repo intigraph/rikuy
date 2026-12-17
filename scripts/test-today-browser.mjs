@@ -76,13 +76,17 @@ async function slowDeploys(stalled){
 // deploys, metrics and layout all mount together. Every Quipu read answers
 // after a synthetic delay; the page must never hold more than four in flight,
 // abort none, and a live feed going up during startup must add no reads.
-async function concurrentStartup({feed}){
+async function concurrentStartup({feed,load=false}){
   const {answer,projection,layout,sources,panels}=await import('../tests/today-startup-fixture.mjs');
   const {REGISTRATION_SHA}=await import('../web/today/watches/model.mjs');
-  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
   const page=await context.newPage(),remote=[],reads=[],failed=[],errors=[];let inFlight=0,peak=0;
   page.on('pageerror',e=>errors.push(e.message));
   page.on('requestfailed',r=>failed.push(`${new URL(r.url()).pathname} ${r.failure()?.errorText}`));
+  let start,last=0,pages=0;
+  page.on('requestfinished',request=>{
+    if(request.method()==='POST')last=Date.now()-start;
+  });
   let caughtUp=false,watermarks=0;
   try{
     await page.route('**/*',async route=>{
@@ -113,8 +117,16 @@ async function concurrentStartup({feed}){
             await page.waitForFunction(name=>window.startupReads.stats().coalesced.filter(event=>event.query===name).length===2,
               body.name,{timeout:3500});
           }
-          await new Promise(r=>setTimeout(r,100));
-          await route.fulfill({json:url.pathname==='/projections'?projection(body):answer(body)});
+          const stats=body.name==='board_items'&&!body.graph;
+          await new Promise(r=>setTimeout(r,load&&stats?340:100));
+          const json=url.pathname==='/projections'?projection(body):answer(body);
+          if(load&&stats&&body.action==='rows'){
+            const row=json.rows[0],id=row.columns.identifier+'-'+(++pages);
+            row.entity=row.entity.replace(row.columns.identifier,id);
+            row.columns.identifier=id;
+            if(pages<12){json.truncated=true;json.next_after={graph:row.graph,entity:row.entity};}
+          }
+          await route.fulfill({json});
         }finally{inFlight--;}
         return;
       }
@@ -127,8 +139,10 @@ async function concurrentStartup({feed}){
         close(){}
       };
     });
-    await page.goto(origin+'/today/');
+    start=Date.now();await page.goto(origin+'/today/');
     await page.waitForTimeout(12000);
+    if(load)assert.equal(pages,12);
+    assert.equal(await page.locator('[data-metric="asks"] .v').textContent(),'0');
     assert.equal(watermarks,Number(feed));
     assert.equal(caughtUp,feed,'feed subscribed and went live before priorities settled');
     assert.match(await page.locator('#connection').textContent(),/4\/4 live sources available/);
@@ -140,12 +154,12 @@ async function concurrentStartup({feed}){
     const expected=['daily_brief_source_control_v3','daily_brief_asks_v6','daily_brief_ask_titles_v2','daily_brief_ask_items_v3',
       'daily_brief_priorities_v4','daily_brief_deploys_v1','daily_brief_watch_semweb_v1','daily_brief_later_v1',
       'daily_brief_recently_deferred_v1','daily_brief_held_head_v1','board','daily_brief_held_titles_v1','rikuy_layout_v1',
-      ...Object.entries(sources).filter(([key])=>key!=='board').map(([,source])=>source.definition.name),
-      ...Array(8).fill('board_items')];
+      ...Object.entries(sources).filter(([key])=>key!=='board'&&key!=='asks').map(([,source])=>source.definition.name),
+      ...Array(load?19:8).fill('board_items')];
     assert.deepEqual(reads.map(r=>r.name).sort(),expected.sort(),'all home and metrics reads, including dependent batches');
     for(const weekly of [true,false]){
       const board=reads.filter(r=>r.name==='board_items'&&Boolean(r.graph)===weekly);
-      assert.equal(new Set(board.map(r=>JSON.stringify(r))).size,4,'four distinct projection requests per board reader');
+      assert.equal(new Set(board.map(r=>JSON.stringify(r))).size,load&&!weekly?15:4,'distinct projection requests per board reader');
     }
     assert.ok(peak<=4,`peak in flight ${peak}`);
     assert.equal(stats.peak,4);
@@ -155,7 +169,9 @@ async function concurrentStartup({feed}){
     assert.deepEqual(remote,[]);
     assert.deepEqual(errors,[]);
     assert.equal(measured.overflow,false,'no horizontal overflow at 390x844');
-    return {reads:reads.length,coalesced:stats.totals.coalesced,peak};
+    assert.ok(reads.length<38);
+    assert.ok(stats.coalesced.some(event=>event.query==='daily_brief_asks_v6'));
+    return {reads:reads.length,coalesced:stats.totals.coalesced,peak,last};
   }finally{await context.close();}
 }
 async function loadToday({breakDependency=false}={}){
@@ -508,24 +524,37 @@ async function batchedCards(){
 }
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
-  await slowDeploys(false);
-  await slowDeploys(true);
-  const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});
-  assert.equal(live.reads,quiet.reads,'a live feed going up during startup adds no reads in the first 12 s');
-  console.log(`PASS concurrent startup at 390x844: ${quiet.reads} startup POSTs, 1 feed watermark GET, ${live.reads-quiet.reads} refresh POSTs in 12 s, ${live.coalesced} coalesced, peak ${Math.max(quiet.peak,live.peak)} in flight, 0 aborts`);
-  await loadToday();
-  await batchedCards();
-  await signingHandoff();
-  await explicitAskRecord();
-await asksPerCardMetadata();
-  await demoDecisionCards();
-  await demoHeldWork();
-  console.log('PASS synthetic held work: only holders render, collapsed past five, below the fold at 1440 and 412');
-  await demoHeldTitles();
-  console.log('PASS explicit Ask metadata, readable record and keyboard graph navigation; zero nonlocal requests');
-  console.log('PASS built Today module graph, disabled-reader startup and tab transition');
-  await assert.rejects(loadToday({breakDependency:true}),/Timeout|built module imports/);
-  console.log('PASS missing model dependency is detected despite fallback HTML');
+  if(process.argv.includes('--board-load')){
+    const times=[];
+    for(let i=0;i<10;i++){
+      const run=await concurrentStartup({feed:true,load:true});
+      console.log('PASS phone open',i+1,run);
+      times.push(run.last);
+    }
+    times.sort((a,b)=>a-b);
+    const median=(times[4]+times[5])/2;
+    console.log('Last read median (ms)',median);
+    assert.ok(median<5100);
+  }else{
+    await slowDeploys(false);
+    await slowDeploys(true);
+    const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});
+    assert.equal(live.reads,quiet.reads,'a live feed going up during startup adds no reads in the first 12 s');
+    console.log(`PASS concurrent startup at 390x844: ${quiet.reads} startup POSTs, 1 feed watermark GET, ${live.reads-quiet.reads} refresh POSTs in 12 s, ${live.coalesced} coalesced, peak ${Math.max(quiet.peak,live.peak)} in flight, 0 aborts`);
+    await loadToday();
+    await batchedCards();
+    await signingHandoff();
+    await explicitAskRecord();
+  await asksPerCardMetadata();
+    await demoDecisionCards();
+    await demoHeldWork();
+    console.log('PASS synthetic held work: only holders render, collapsed past five, below the fold at 1440 and 412');
+    await demoHeldTitles();
+    console.log('PASS explicit Ask metadata, readable record and keyboard graph navigation; zero nonlocal requests');
+    console.log('PASS built Today module graph, disabled-reader startup and tab transition');
+    await assert.rejects(loadToday({breakDependency:true}),/Timeout|built module imports/);
+    console.log('PASS missing model dependency is detected despite fallback HTML');
+  }
 } finally {
   if(browser)await browser.close();
   await new Promise(r=>server.close(r));

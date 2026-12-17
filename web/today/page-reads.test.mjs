@@ -139,6 +139,8 @@ test('semweb is aborted only by its own deadline, measured from when it is sent'
   assert.equal(semweb(),undefined,'semweb waits for a slot');
   t.mock.timers.tick(5000);await settle();
   const {abortReason}=await import('./feed.mjs');sibling.abort(abortReason('superseded'));await settle();await settle();
+  assert.equal(semweb(),undefined,'an aborted fetch holds its slot through cancellation');
+  t.mock.timers.tick(0);await settle();
   assert.ok(semweb(),'semweb is sent once a slot frees');
   refresh.abort(abortReason('superseded'));await settle();
   t.mock.timers.tick(1000);await settle();
@@ -219,4 +221,47 @@ test('feed reuse isolates responses, respects params and expires from settlement
   assert.equal((await read(2)).revision,2);
   time=12000;
   assert.equal((await read(1)).revision,3);
+});
+
+const askList={name:'daily_brief_asks_v6',params:{}};
+test('startup Metrics enforces its own byte cap on the exact home read, including JSON whitespace',async()=>{
+  const page=createPageReads();
+  page.expectAsks();
+  const metrics=page.request.followAsks(origin+'/ask',{body:askList,cap:2,deadlineMs:5000});
+  const home=page.request(origin+'/ask',{body:askList,refresh:false,cap:32,fetcher:async()=>new Response('  {}')});
+  await assert.rejects(metrics,/budget/);
+  assert.deepEqual(await home,{});
+  assert.equal(page.stats().totals.issued,1);
+});
+
+test('startup Metrics timeout detaches without cancelling home',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const page=createPageReads(),quipu=heldQuipu();
+  page.expectAsks();
+  const metrics=page.request.followAsks(origin+'/ask',{body:askList,cap:16,deadlineMs:5000});
+  const home=page.request(origin+'/ask',{body:askList,refresh:false,cap:32,fetcher:quipu.fetcher});
+  await settle();t.mock.timers.tick(5000);
+  await assert.rejects(metrics,e=>e.abortCause==='deadline');
+  assert.equal(quipu.held[0].aborted,undefined);
+  quipu.held[0].finish(200);
+  assert.deepEqual(await home,{});
+});
+
+test('a different Ask scope reads independently and navigation cancels a pending join',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const page=createPageReads(),url=origin+'/ask';
+  const options={body:askList,cap:16,deadlineMs:5000,fetcher:async()=>new Response('{"count":1}')};
+  page.expectAsks();
+  const metrics=page.request.followAsks(url,options);
+  const home=page.request(url,{...options,body:{...askList,params:{scope:'other'}},refresh:false,fetcher:async()=>new Response('{}')});
+  assert.deepEqual(await home,{});
+  t.mock.timers.tick(1500);
+  assert.deepEqual(await metrics,{count:1});
+  assert.equal(page.stats().totals.issued,2);
+  page.expectAsks();
+  const waiting=page.request.followAsks(url,options);
+  page.abortAll();
+  await assert.rejects(waiting,/interrupted/);
+  t.mock.timers.tick(2000);
+  assert.equal(page.stats().totals.issued,2);
 });

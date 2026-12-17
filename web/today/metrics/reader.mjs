@@ -19,7 +19,8 @@ export async function readMetrics({enabled=false,sources={},origin,request,now=n
     const board=key==='board';
     if(board&&(receipt.registrationTag!=='brief-rikuy'||source.definition.projection!=='board_items'||source.definition.rowCap!==11||receipt.runsMs.some(n=>n>=2000)))return;
     try{
-      const read=(path,body)=>request(new URL(path,endpoint).href,{body,cap:131072,deadlineMs:board?2000:5000});
+      const send=key==='asks'?request.followAsks:request;
+      const read=(path,body)=>send(new URL(path,endpoint).href,{body,cap:131072,deadlineMs:board?2000:5000});
       results[key]=board
         ?await Promise.all(weeklyRequests(source.params).map(body=>read('/projections',body)))
         :await read('/ask',{name:QUERIES[key],params:source.params});

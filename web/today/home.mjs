@@ -165,6 +165,7 @@ async function main(){
   render();
   const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin),def=path=>request(new URL(path,import.meta.url),{cap:16384});
   setRecordReader(makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})}));
+  reads.expectAsks();
   // Each panel boots on its own: one missing manifest never cancels its peers.
   const boot=async(key,paths,build)=>{
     try{const definitions=await Promise.all(paths.map(def));const client=await build(definitions,endpoint);if(ended)return;clients.push(client);await client.start();if(document.hidden)client.pause();}
