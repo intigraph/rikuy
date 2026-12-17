@@ -1,3 +1,4 @@
+import {heldFixture} from './held-fixture.mjs';
 import {readFile} from 'node:fs/promises';
 import {sources as metrics,results} from './metrics-fixture.mjs';
 import {layoutRows} from './layout-fixture.mjs';
@@ -16,15 +17,13 @@ const head=defs.find(d=>d.name==='daily_brief_held_head_v1'),watch=watchDefiniti
 const work=await load('../web/today/held/work');
 const graph=work.graph,id=graph.split('/').at(-1)+'-fixture',item=work.itemPrefix+id;
 const modified=new Date(Date.now()-60000).toISOString();
-const agent={agent:'worker',state:'stopped',revision:1,contract:'shantytown-owned-work/v1',generation:'generation-1',
-  observed_at:Math.floor(Date.parse(modified)/1000),fact:head.onto+'owned-work-'+(1).toString().padStart(64,'0')};
+const held=heldFixture(head,Date.now()),agent=held.entry();
 const rowsByName={
   rikuy_layout_v1:layoutRows('today',panels),
   daily_brief_watch_semweb_v1:[{run:head.onto+'run',episode:head.onto+'episode',checked:modified,runDate:modified.slice(0,10)}],
   daily_brief_source_control_v3:[{item:defs.find(d=>d.name==='daily_brief_source_control_v3').template.match(/<([^>]+\/item\/[^>]+)>/)[1],revision:1}],
   daily_brief_priorities_v4:[{kind:'item',item,id,title:'Synthetic priority',priority:0,status:'open',revision:1,modified}],
-  daily_brief_held_head_v1:[{payload:JSON.stringify({contract:'shantytown-owned-work-head/v1',source:head.producer,host:head.host,
-    revision:1,state_revision:1,complete:true,source_agents:1,agents:[agent]})}],
+  daily_brief_held_head_v1:[{payload:JSON.stringify(held.head([agent]))}],
   daily_brief_held_titles_v1:[{item,title:'Synthetic held title'}]
 };
 

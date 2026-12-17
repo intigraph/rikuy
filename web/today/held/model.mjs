@@ -56,7 +56,7 @@ export function decodeWork(body,definition,owners){
 export function heldReader({request,endpoint,head,work,control,now=()=>Date.now()}){
   const watermark={};
   return async(_body,signal)=>{
-    const ask=(definition,params={},cap=262144)=>request(endpoint+'/ask',{body:{name:definition.name,params},signal,cap});
+    const ask=(definition,params={},cap=262144)=>request(endpoint+'/ask',{body:{name:definition.name,params},signal,refresh:definition===control?false:undefined,cap});
     const view=decodeHead(await ask(head,{},131072),head,now(),watermark);
     sourceControl(await ask(control,{},16384),control);
     const rows=[],seen=new Set();let more=false,tx;

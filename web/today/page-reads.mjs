@@ -3,7 +3,7 @@
 // semweb, metrics, layout, spend) takes this request, so the page never has
 // more than four Quipu reads in flight. Identical reads that are already in
 // flight are coalesced: a second caller waits for the same answer.
-import {readJSON,readLimiter,abortReason,abortCause,TransportError} from './feed.mjs';
+import {readJSON,readLimiter,abortReason,abortCause,TransportError,LIVE_COALESCE_MS} from './feed.mjs';
 
 const LIMITED=Symbol.for('rikuy.today.page-read');
 export const PAGE_READ_LIMIT=4;
@@ -18,7 +18,7 @@ const queryName=(url,body)=>typeof body?.name==='string'?body.name:new URL(url,'
 const keyOf=(url,{body,cap,deadlineMs})=>body===undefined?null:JSON.stringify([String(url),body,cap??null,deadlineMs??null]);
 
 export function createPageReads({limit=PAGE_READ_LIMIT,read=readJSON,clock=()=>globalThis.performance?.now()??Date.now()}={}){
-  const limiter=readLimiter({limit}),inflight=new Map(),started=clock();
+  const limiter=readLimiter({limit}),inflight=new Map(),recent=new Map(),started=clock();
   const log={issued:[],coalesced:[],aborts:[]};
   const totals={issued:0,coalesced:0,aborts:0};
   function record(kind,event){
@@ -27,8 +27,18 @@ export function createPageReads({limit=PAGE_READ_LIMIT,read=readJSON,clock=()=>g
     log[kind].push({...event,at:Math.round(clock()-started)});
   }
   function request(url,options={}){
-    const {signal,...rest}=options,key=keyOf(url,options),query=queryName(url,options.body);
+    const {signal,refresh,...rest}=options,key=keyOf(url,options),query=queryName(url,options.body);
+    // Feed readers seed the window on ordinary reads. Only catch-up reads
+    // consume it. A fresh poll or explicit reload replaces the old result.
+    const reusable=key&&refresh!==undefined;
     let entry=key&&inflight.get(key);
+    if(!entry&&reusable&&refresh&&!signal?.aborted){
+      const last=recent.get(key);
+      if(last&&clock()-last.at<LIVE_COALESCE_MS){
+        record('coalesced',{query});
+        return last.promise.then(value=>structuredClone(value));
+      }
+    }
     if(entry){entry.shared=true;record('coalesced',{query});}
     else{
       const controller=new AbortController();
@@ -36,9 +46,19 @@ export function createPageReads({limit=PAGE_READ_LIMIT,read=readJSON,clock=()=>g
       record('issued',{query});
       entry.promise=read(url,{priority:1,...rest,limiter,signal:controller.signal,
         onAbort:(cause,sent)=>record('aborts',{query,cause,sent})});
-      entry.promise.catch(()=>{}).finally(()=>{if(key&&inflight.get(key)===entry)inflight.delete(key);});
+      if(key)recent.delete(key);
+      entry.promise.finally(()=>{
+        if(!key||inflight.get(key)!==entry)return;
+        inflight.delete(key);
+        if(!entry.reusable||controller.signal.aborted)return;
+        const at=clock();
+        for(const [id,last] of recent)if(at-last.at>=LIVE_COALESCE_MS)recent.delete(id);
+        if(recent.size>=32)recent.delete(recent.keys().next().value);
+        recent.set(key,{at,promise:entry.promise});
+      }).catch(()=>{});
       if(key)inflight.set(key,entry);
     }
+    entry.reusable||=reusable;
     entry.waiters++;
     const shared=entry;
     return new Promise((resolve,reject)=>{
@@ -53,12 +73,12 @@ export function createPageReads({limit=PAGE_READ_LIMIT,read=readJSON,clock=()=>g
       };
       if(signal?.aborted)return detach();
       signal?.addEventListener('abort',detach,{once:true});
-      shared.promise.then(value=>{if(leave())resolve(shared.shared?structuredClone(value):value);},error=>{if(leave())reject(error);});
+      shared.promise.then(value=>{if(leave())resolve(shared.shared||shared.reusable?structuredClone(value):value);},error=>{if(leave())reject(error);});
     });
   }
   request[LIMITED]=true;
   // Navigation ends every read this page still has open.
-  const abortAll=(cause='navigation')=>{for(const entry of [...inflight.values()])entry.controller.abort(abortReason(cause));inflight.clear();};
+  const abortAll=(cause='navigation')=>{for(const entry of [...inflight.values()])entry.controller.abort(abortReason(cause));inflight.clear();recent.clear();};
   const stats=()=>({limit,totals:{...totals},peak:limiter.peak,active:limiter.active,queued:limiter.queued,
     issued:log.issued.map(r=>({...r})),coalesced:log.coalesced.map(r=>({...r})),aborts:log.aborts.map(r=>({...r}))});
   return {request,limiter,abortAll,stats};

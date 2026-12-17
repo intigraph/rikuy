@@ -1,5 +1,6 @@
 import { GRAPH, ROW_QUERY, STATS_QUERY, validateRows, validateStats, validatePage, integer } from '../legacy/model.mjs';
 
+export const LIVE_COALESCE_MS=12000;
 export class ProtocolError extends Error {}
 export function validateEndpoint(endpoint, pageOrigin) {
   let url;

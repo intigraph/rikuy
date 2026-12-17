@@ -171,8 +171,8 @@ async function main(){
     catch(error){reasons[key]='Source setup failed: '+error.message;update(key)(null);}
   };
   const paint=(url,options={})=>request(url,{...options,priority:0});
-  const plain=(body,signal)=>request(endpoint+'/ask',{body,signal,cap:262144});
-  const plainPaint=(body,signal)=>paint(endpoint+'/ask',{body,signal,cap:262144});
+  const plain=(body,signal,refresh)=>request(endpoint+'/ask',{body,signal,refresh,cap:262144});
+  const plainPaint=(body,signal,refresh)=>paint(endpoint+'/ask',{body,signal,refresh,cap:262144});
   // A stager that writes only readerOrigin leaves the feed off.
   if(readerConfig.liveFeed===true&&!ended){feed=new FeedSocket({origin:endpoint,watermark:graph=>watermark(endpoint,graph),onState:state=>{feedState=state;render();}});if(!document.hidden)feed.start();}
   // Seeds-graph panels only. Deploys keep their timer: a month window graph does not

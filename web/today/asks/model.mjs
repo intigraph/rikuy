@@ -111,12 +111,12 @@ export function sourceControl(body,definition){
   if(rows.length!==1||rows[0].item!=='https://seeds.local/item/aegis-blh.1'||!Number.isSafeInteger(Number(rows[0].revision))||Number(rows[0].revision)<1)throw new Unknown('Populated Seeds control missing');
 }
 export function asksReader({request,endpoint,control,definitions,batch=batchChoicesReader({request,endpoint,definition:definitions.items}),onCycle=()=>{}}){
-  return async(_body,signal)=>{
+  return async(_body,signal,refresh=false)=>{
     const read=async(path,options,cap)=>{
       if(signal.aborted)throw new Unknown('Read cycle cancelled');
       const ctl=new AbortController(),abort=()=>ctl.abort();signal.addEventListener('abort',abort,{once:true});
       const timer=setTimeout(abort,6000);
-      try{return await request(new URL(path,endpoint).href,{...options,cap,signal:ctl.signal});}
+      try{return await request(new URL(path,endpoint).href,{...options,cap,refresh,signal:ctl.signal});}
       finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
     };
     sourceControl(await read('/ask',{body:{name:control.name,params:{}}},16384),control);
@@ -127,7 +127,7 @@ export function asksReader({request,endpoint,control,definitions,batch=batchChoi
     const unlabelled=titleItems(titlesBody,definitions.titles).filter(seed=>!labelled.has(seed));
     batch.refresh();
     // A failed batch leaves labelled cards visible with UNKNOWN choices.
-    let found;try{found=await batch.rows();}catch{found=null;}
+    let found;try{found=await batch.rows(refresh);}catch{found=null;}
     return {asks:asksBody,items:[],unlabelled,batchBody:found?.response};
   };
 }
@@ -135,10 +135,10 @@ export function asksReader({request,endpoint,control,definitions,batch=batchChoi
 // One batch per reader cycle; rejected/missing evidence never triggers point reads.
 export function batchChoicesReader({request,endpoint,definition,timeoutMs=6000}){
   let pending;
-  const load=()=>{
+  const load=(refresh=false)=>{
     if(!pending){
       const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
-      pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,signal:ctl.signal}))
+      pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,refresh,signal:ctl.signal}))
         .then(body=>{
           const rows=queryRows(body,definition),found=new Map();
           for(const row of rows){

@@ -135,3 +135,56 @@ test('polling keeps bounded detail and lifetime totals for every event type',asy
     assert.equal(stats.totals[kind],300);
   }
 });
+
+test('staggered live reconnects share settled source control across panels, reload reads again',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {asksReader}=await import('./asks/model.mjs');
+  const {deferredReader}=await import('./recently-deferred/model.mjs');
+  const {renderStored}=await import('./stored-query.mjs');
+  const load=async path=>JSON.parse(await readFile(new URL(path+'.json',import.meta.url)));
+  const [control,asks,titles,definition]=await Promise.all(['asks/control','asks/query','asks/titles','recently-deferred/query'].map(load));
+  const coverage={contract:'seeds-deferral-coverage/v1',since:'2025-01-01T00:00:00Z',installationReceipt:'fixture'};
+  let time=0;
+  const now=()=>Date.parse('2026-01-01T00:00:00Z')+time;
+  const advance=async ms=>{time+=ms;t.mock.timers.tick(ms);await settle();};
+  const calls=[];
+  const page=createPageReads({clock:now,read:async(_url,{body:{name,params}})=>{
+    calls.push([name,time]);
+    const def=[control,asks,titles,definition].find(d=>d.name===name);
+    const rows=def===control?[{item:control.template.match(/<([^>]+\/item\/[^>]+)>/)[1],revision:1}]:[];
+    if(time===100&&def===definition||def===control)await new Promise(resolve=>setTimeout(resolve,def===definition?5000:100));
+    return {query:name,sparql:renderStored(def,params),rows,count:rows.length,truncated:false};
+  }});
+  const common={endpoint:origin,request:page.request,control,now};
+  const options={now,feed:{live:()=>true},deadlineMs:null,decode:x=>x,render:()=>{},status:s=>assert.match(s,/^Live/)};
+  const a=new PriorityClient({...options,definition:asks,read:asksReader({...common,definitions:{asks,titles},batch:{refresh(){},rows:async()=>null}})});
+  const d=new PriorityClient({...options,definition,getParams:()=>({since:coverage.since}),read:deferredReader({...common,definition,coverage})});
+  const startup=Promise.all([a.start(),d.start()]);
+  await advance(100);
+  await advance(5000);
+  await startup;
+  await advance(8900);
+  a.kick('live');d.kick('live');
+  await advance(100);
+  await advance(3000);
+  const controls=()=>calls.filter(([name])=>name===control.name).map(([,at])=>at);
+  assert.deepEqual(controls(),[0,14000]);
+  assert.deepEqual(calls.filter(([name])=>name===definition.name).map(([,at])=>at),[100,17100]);
+  d.kick('reload');
+  assert.deepEqual(controls(),[0,14000,17100]);
+  await advance(100);
+  a.pause();d.pause();
+});
+
+test('feed reuse isolates responses, respects params and expires from settlement',async()=>{
+  let time=0,calls=0;
+  const page=createPageReads({clock:()=>time,read:async()=>({revision:++calls})});
+  const read=(id,refresh=true)=>page.request('/ask',{body:{name:'control',params:{id}},refresh});
+  const first=await read(1,false);
+  first.revision=99;
+  time=11999;
+  assert.equal((await read(1)).revision,1);
+  assert.equal((await read(2)).revision,2);
+  time=12000;
+  assert.equal((await read(1)).revision,3);
+});
