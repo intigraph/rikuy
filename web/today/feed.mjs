@@ -59,6 +59,12 @@ export function abortReason(cause){
 }
 export const abortCause=reason=>ABORT_CAUSES.includes(reason?.cause)?reason.cause:'unspecified';
 
+// A shed read retries once. Reads shed together are spread over a second so
+// they do not meet Quipu's admission again at the same moment. The retry goes
+// ahead of reads that have not been sent yet, and neither the Retry-After wait
+// nor that slot wait spends the read's own deadline.
+export const RETRY_JITTER_MS=1000;
+export const RETRY_PRIORITY=-Infinity;
 async function fetchRead(fetcher,url,slot,init) {
   const read=isQuipuRead(url,init);
   if(read&&slot.limited)await slot.take();
@@ -67,8 +73,8 @@ async function fetchRead(fetcher,url,slot,init) {
   if(response.status!==429 || !read)return response;
 
   response.body?.cancel().catch(()=>{});
-  slot.give();
-  const delay=Math.min(5000,retryAfterMs(response))+Math.floor(Math.random()*251);
+  slot.pause();slot.give();
+  const delay=Math.min(5000,retryAfterMs(response))+Math.floor(Math.random()*(RETRY_JITTER_MS+1));
   const {signal}=init;
   signal.throwIfAborted();
   await new Promise((resolve,reject)=>{
@@ -77,7 +83,8 @@ async function fetchRead(fetcher,url,slot,init) {
     signal.addEventListener('abort',abort,{once:true});
   });
   signal.throwIfAborted();
-  if(slot.limited)await slot.take();
+  if(slot.limited)await slot.take(RETRY_PRIORITY);
+  slot.arm();
   return fetcher(url,init);
 }
 
@@ -88,11 +95,17 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, 
   const controller=new AbortController(), budget=Math.min(READ_TIMEOUT_MS,deadlineMs);let timer=null;
   const abort=()=>controller.abort(signal.reason); signal?.addEventListener('abort',abort,{once:true});
   if(signal?.aborted)abort();
-  let release=null;
+  let release=null,spent=0,armedAt=0,announced=false;
   const slot={limited:Boolean(limiter),sent:false,
-    take:async()=>{if(limiter)release=await limiter.acquire(priority,controller.signal);},
+    take:async(rank=priority)=>{if(limiter)release=await limiter.acquire(rank,controller.signal);},
     give:()=>{release?.();release=null;},
-    arm:()=>{if(timer===null){onSend?.();timer=setTimeout(()=>controller.abort(abortReason('deadline')),budget);}}
+    arm:()=>{
+      if(timer!==null)return;
+      if(!announced){announced=true;onSend?.();}
+      armedAt=Date.now();
+      timer=setTimeout(()=>controller.abort(abortReason('deadline')),Math.max(0,budget-spent));
+    },
+    pause:()=>{if(timer===null)return;clearTimeout(timer);timer=null;spent+=Date.now()-armedAt;}
   };
   try {
     const response=await fetchRead(fetcher,url,slot,{method:body===undefined?'GET':'POST', credentials:'omit',
