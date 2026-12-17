@@ -1,4 +1,5 @@
 // board_items read contract admitted by aegis-2fa. No producer or second store.
+import {abortReason} from './feed.mjs';
 const graphs=['https://seeds.local/project/aegis','https://seeds.local/project/aegis#seeds-ephemeral'];
 export const boardGraphs=Object.freeze([...graphs]);
 export function metricRequests({start,end,name='board_items'}){
@@ -103,7 +104,7 @@ export class StatsClient{
   async tick(){
     if(!this.active||this.busy)return;
     this.busy=true;const generation=this.generation,controller=new AbortController();this.controller=controller;
-    const deadline=this.schedule(()=>controller.abort(),5000);let delay=60000;
+    const deadline=this.schedule(()=>controller.abort(abortReason('deadline')),5000);let delay=60000;
     try{const value=await readMetrics(this.request,{signal:controller.signal,now:this.now()});if(controller.signal.aborted)throw Error('Stats exceeded the five-second budget.');if(this.active&&generation===this.generation){this.lastGood=value;this.render(value);this.status('Live · projection checked');}}
     catch(error){delay=error instanceof SnapshotChanged?15000:120000;if(this.active&&generation===this.generation){
       this.render(this.lastGood??null,{stale:Boolean(this.lastGood)});
@@ -112,7 +113,7 @@ export class StatsClient{
     finally{this.cancel(deadline);this.busy=false;if(this.controller===controller)this.controller=null;if(this.active)this.timer=this.schedule(()=>this.tick(),generation===this.generation?delay:0);}
   }
   start(){if(this.active)return;this.active=true;this.generation++;return this.tick();}
-  pause(){this.active=false;this.generation++;this.cancel(this.timer);this.controller?.abort();}
+  pause(){this.active=false;this.generation++;this.cancel(this.timer);this.controller?.abort(abortReason('navigation'));}
 }
 // Every independently read answer must name the same snapshot. A changed tx
 // invalidates the bundle. readMetrics restarts within its bounded attempt count;

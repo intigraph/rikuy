@@ -1,3 +1,4 @@
+import {heldFixture} from '../../../tests/held-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -5,8 +6,7 @@ import {renderStored} from '../stored-query.mjs';
 import {decodeHead,ownerBatches,decodeWork,heldReader,heldSummary,ephemeralAgent,HELD_COLLAPSE_OWNERS,heldTitleReader,HELD_TITLE_READS,heldTitleBatchReader,titleParams,HELD_TITLE_BATCH} from './model.mjs';
 const headDef=JSON.parse(fs.readFileSync(new URL('./head.json',import.meta.url))),workDef=JSON.parse(fs.readFileSync(new URL('./work.json',import.meta.url))),now=Date.parse('2026-10-24T15:00:00Z');
 const reply=(def,rows,params={})=>({query:def.name,sparql:renderStored(def,params),rows,count:rows.length,truncated:false});
-const entry=(agent='worker',revision=1,state='stopped')=>({agent,revision,state,contract:'shantytown-owned-work/v1',generation:'generation-1',observed_at:now/1000-60,fact:headDef.onto+'owned-work-'+revision.toString(16).padStart(64,'0')});
-const head=(agents=[entry()],revision=1)=>({contract:'shantytown-owned-work-head/v1',source:headDef.producer,host:headDef.host,revision,state_revision:Math.max(...agents.map(x=>x.revision)),complete:true,source_agents:agents.length,agents});
+const {entry,head}=heldFixture(headDef,now);
 const body=value=>reply(headDef,[{payload:JSON.stringify(value)}]);
 const item=(id='aegis-fixture',owner=headDef.principalPrefix+'worker')=>({id,item:'https://seeds.local/item/'+id,title:'A real item',priority:0,status:'open',owner,revision:1,modified:'2026-10-24T14:59:00Z'});
 test('fresh stop and ceiling observations expose owner-scoped work batches',()=>{

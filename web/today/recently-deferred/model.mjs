@@ -19,10 +19,10 @@ export function recentlyDeferred(body,definition,now=Date.now(),params){
   return {rows:result.slice(0,20),hasMore:result.length===21,since:params.since,feedItems:result.map(row=>row.item)};
 }
 export function deferredReader({request,endpoint,control,definition,coverage,now=()=>Date.now()}){
-  return async(body,signal)=>{
+  return async(body,signal,refresh=false)=>{
     const expected=coverageParams(coverage,now());
     if(body.name!==definition.name||JSON.stringify(body.params)!==JSON.stringify(expected))throw new Unknown('Coverage parameters changed');
-    sourceControl(await request(endpoint+'/ask',{body:{name:control.name,params:{}},signal,cap:16384}),control);
-    return request(endpoint+'/ask',{body,signal,cap:262144});
+    sourceControl(await request(endpoint+'/ask',{body:{name:control.name,params:{}},signal,refresh,cap:16384}),control);
+    return request(endpoint+'/ask',{body,signal,refresh,cap:262144});
   };
 }

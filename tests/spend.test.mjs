@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import {fixture,definition,params,source} from './spend-fixture.mjs';
 import {validateSpend} from '../web/today/spend/model.mjs';
 import {readSpend} from '../web/today/spend/reader.mjs';
+import {createPageReads} from '../web/today/page-reads.mjs';
+import {readJSON} from '../web/today/feed.mjs';
+const limited=read=>createPageReads({read}).request;
 for(const state of ['measured','partial','absent'])test('synthetic '+state,()=>{
  const v=validateSpend(fixture(state),definition,params);
  assert.equal(v.state,state==='absent'?'Unavailable':state);
@@ -22,19 +25,33 @@ test('USD requires a complete cited projection; explicit measured zero is eviden
 test('reader gates, exact stored query, bounded window, partial and failures',async()=>{
  const old=globalThis.location;globalThis.location={origin:'https://example.test'};
  let calls=0;
- const options={source,...params,request:async(url,o)=>{calls++;assert.equal(url,'https://example.test/ask');assert.equal(o.cap,65536);assert.equal(o.body.name,definition.name);assert.ok(o.signal);return fixture();}};
+ const options={source,...params,request:limited(async(url,o)=>{calls++;assert.equal(url,'https://example.test/ask');assert.equal(o.cap,65536);assert.equal(o.body.name,definition.name);assert.ok(o.signal);assert.equal(o.deadlineMs,5000);return fixture();})};
  try{
   assert.equal((await readSpend(options)).reason,'Reader off');assert.equal(calls,0);
   assert.equal((await readSpend({...options,enabled:true,source:null})).reason,'Not admitted');assert.equal(calls,0);
   assert.equal((await readSpend({...options,enabled:true})).state,'measured');assert.equal(calls,1);
   for(const patch of [{origin:'https://other.test'},{end:'2026-01-03T00:00:00Z'},{workitem:'bad iri'}])assert.equal((await readSpend({...options,enabled:true,...patch})).state,'Unavailable');
   assert.equal(calls,1);
-  assert.equal((await readSpend({...options,enabled:true,request:async()=>{throw Error('timeout');}})).state,'Unavailable');
-  assert.equal((await readSpend({...options,enabled:true,request:async()=>({...fixture(),partial:true})})).state,'Unavailable');
+  assert.equal((await readSpend({...options,enabled:true,request:limited(async()=>{throw Error('timeout');})})).state,'Unavailable');
+  assert.equal((await readSpend({...options,enabled:true,request:limited(async()=>({...fixture(),partial:true}))})).state,'Unavailable');
  }finally{globalThis.location=old;}
 });
-test('deadline abort is Unavailable with timeout reason',async()=>{
+test('deadline abort is Unavailable with timeout reason',async t=>{
  const old=globalThis.location;globalThis.location={origin:'https://example.test'};
- try{const v=await readSpend({enabled:true,source,...params,request:async(url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(Error('abort')),{once:true}))});assert.equal(v.reason,'Query timed out');assert.equal(v.tokens,undefined);}
+ t.mock.timers.enable({apis:['setTimeout']});
+ try{
+  const fetcher=(url,{signal})=>new Promise((resolve,reject)=>signal.addEventListener('abort',()=>reject(signal.reason),{once:true}));
+  const pending=readSpend({enabled:true,source,...params,request:limited((url,o)=>readJSON(url,{...o,fetcher}))});
+  for(let i=0;i<10;i++)await Promise.resolve();
+  t.mock.timers.tick(5000);
+  const v=await pending;assert.equal(v.reason,'Query timed out');assert.equal(v.tokens,undefined);
+ }
  finally{globalThis.location=old;}
+});
+test('a spend read without the page limiter is refused',async()=>{
+ const old=globalThis.location;globalThis.location={origin:'https://example.test'};
+ try{
+  await assert.rejects(readSpend({enabled:true,source,...params}),/page read limiter/);
+  await assert.rejects(readSpend({enabled:true,source,...params,request:async()=>fixture()}),/page read limiter/);
+ }finally{globalThis.location=old;}
 });

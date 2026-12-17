@@ -1,7 +1,8 @@
 import {enabled,source} from './config.mjs';
 import {readSpend} from './reader.mjs';
 import {renderSpend} from './view.mjs';
-export function mountSpend(panel,options={enabled,source}){
+import {pageReads} from '../page-reads.mjs';
+export function mountSpend(panel,options={enabled,source,request:pageReads().request}){
   panel.hidden=!options.enabled;
   const form=panel.querySelector('form'),output=panel.querySelector('[data-spend-result]');
   let busy=false;

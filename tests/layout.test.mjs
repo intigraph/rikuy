@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {validateLayout,PANELS,layoutLabel} from '../web/today/layout/model.mjs';
 import {readLayout} from '../web/today/layout/reader.mjs';
+import {createPageReads} from '../web/today/page-reads.mjs';
+const limited=read=>createPageReads({read}).request;
 import {renderStored} from '../web/today/stored-query.mjs';
 import {layoutRows} from './layout-fixture.mjs';
 const definition=JSON.parse(await readFile(new URL('../queries/rikuy-layout-v1.json',import.meta.url)));
@@ -29,12 +31,13 @@ test('incomplete, competing, expired, malformed and overflowing records fail ato
 test('reader defaults off, requires admission, uses bounded stored query and handles failure',async()=>{
   let calls=0;const previous=globalThis.location;globalThis.location={origin:'https://example.test'};
   try{
-    const options={screen:'today',source,request:async(url,opts)=>{calls++;assert.equal(url,'https://example.test/ask');assert.equal(opts.cap,65536);assert.ok(opts.signal);assert.deepEqual(Object.keys(opts.body.params),['screen','at']);return {...body(),query:definition.name,sparql:renderStored(definition,opts.body.params)};}};
+    const options={screen:'today',source,request:limited(async(url,opts)=>{calls++;assert.equal(url,'https://example.test/ask');assert.equal(opts.cap,65536);assert.ok(opts.signal);assert.deepEqual(Object.keys(opts.body.params),['screen','at']);return {...body(),query:definition.name,sparql:renderStored(definition,opts.body.params)};})};
     assert.equal((await readLayout(options)).reason,'reader off');assert.equal(calls,0);
     assert.equal((await readLayout({...options,enabled:true,source:{...source,admission:null}})).reason,'not admitted');assert.equal(calls,0);
     assert.equal((await readLayout({...options,enabled:true})).fallback,false);assert.equal(calls,1);
-    assert.equal((await readLayout({...options,enabled:true,request:async()=>{throw Error('network');}})).reason,'read failed');
-    assert.equal((await readLayout({...options,enabled:true,request:async()=>({...body(),query:'wrong'})})).reason,'shape mismatch');
+    assert.equal((await readLayout({...options,enabled:true,request:limited(async()=>{throw Error('network');})})).reason,'read failed');
+    assert.equal((await readLayout({...options,enabled:true,request:limited(async()=>({...body(),query:'wrong'}))})).reason,'shape mismatch');
     assert.equal((await readLayout({...options,enabled:true,origin:'https://other.test'})).fallback,true);assert.equal(calls,1);
+    await assert.rejects(readLayout({...options,enabled:true,request:undefined}),/page read limiter/);
   }finally{globalThis.location=previous;}
 });

@@ -19,7 +19,7 @@ test('only exact semweb definition and fresh 30 day parameters reach one named a
   const h=harness();await assert.rejects(h.read(body));assert.equal(h.calls.length,0);
  }
  const bad=harness({definition:{...definition,template:'SELECT * {}'}});await assert.rejects(bad.read(requestBody));assert.equal(bad.calls.length,0);
- const h=harness(),signal=new AbortController().signal;assert.equal(await h.read(requestBody,signal),'fixture response');assert.deepEqual(h.calls,[['https://brief.example/ask',{body:requestBody,signal,cap:262144}]]);
+ const h=harness(),signal=new AbortController().signal;assert.equal(await h.read(requestBody,signal),'fixture response');assert.deepEqual(h.calls,[['https://brief.example/ask',{body:requestBody,signal,cap:262144,deadlineMs:6000}]]);
 });
 test('real polling codec refuses missing boolean and empty coverage, with 60s polling and cancellation',async()=>{
  const row={run:'http://aegis.gastown.local/ontology/fixture-run',episode:'http://aegis.gastown.local/ontology/episode_fixture',checked:new Date(now).toISOString(),runDate:'2026-10-25'};
