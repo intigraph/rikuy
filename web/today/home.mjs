@@ -1,7 +1,7 @@
 import {notificationSettings} from './push.mjs';
 // Read-only Today view. Independent bounded readers and admitted projection
 // stats; no producer activation. Missing data never masquerades as empty.
-import {readJSON,readLimiter,validateEndpoint} from './feed.mjs';
+import {readJSON,readLimiter,validateEndpoint,READ_TIMEOUT_MS} from './feed.mjs';
 import {makeAskChoiceAdapter,hasCuratedRequest} from './ask-choice-adapter.mjs';
 import * as readerConfig from './reader-config.mjs';
 import {FeedSocket} from './feed-socket.mjs';
@@ -189,7 +189,7 @@ async function main(){
       return new PriorityClient({definition:definitions.asks,decode:body=>decodeAsks(body,definitions,now()),deadlineMs:15000,status:status('asks'),render:update('asks'),read:asksReader({request:paint,endpoint,control:expect(control,'daily_brief_source_control_v3'),definitions,batch,onCycle:()=>todayRequests.refresh()}),...seeds});}),
     boot('later',['./later/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_later_v1'),decode:decodeLater,status:status('later'),render:update('later'),read:plain,...seeds})),
     boot('priorities',['./priorities/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_priorities_v4'),status:status('priorities'),render:update('priorities'),read:plainPaint,...seeds})),
-    boot('deploys',['./pace/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_deploys_v1'),decode:decodeDeploys,getParams:()=>paceParams(now(),definition),status:status('deploys'),render:update('deploys'),read:plainPaint})),
+    boot('deploys',['./pace/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_deploys_v1'),decode:decodeDeploys,deadlineMs:READ_TIMEOUT_MS,getParams:()=>paceParams(now(),definition),status:status('deploys'),render:update('deploys'),read:plainPaint})),
     boot('stats',[],()=>new StatsClient({request:(body,signal)=>paint(endpoint+'/projections',{body,signal,cap:1048576}),status:status('stats'),render:update('stats')})),
     boot('deferred',['./recently-deferred/query.json','./recently-deferred/coverage.json','./asks/control.json'],([definition,coverage,control])=>new PriorityClient({definition:expect(definition,'daily_brief_recently_deferred_v1'),decode:recentlyDeferred,getParams:()=>coverageParams(coverage,now()),status:status('deferred'),render:update('deferred'),read:deferredReader({request,endpoint,definition,coverage,control:expect(control,'daily_brief_source_control_v3')}),...seeds})),
     boot('held',['./held/head.json','./held/work.json','./asks/control.json','./asks/item.json','./held/titles.json'],([head,work,control,item,titles])=>(setHeldTitleReader(readerConfig.heldTitleBatch===true?heldTitleBatchReader({request,endpoint,definition:expect(titles,'daily_brief_held_titles_v1')}):heldTitleReader({request,endpoint,definition:expect(item,'daily_brief_ask_item_v4')})),new PriorityClient({definition:expect(head,'daily_brief_held_head_v1'),decode:body=>body,deadlineMs:10000,status:status('held'),render:update('held'),read:heldReader({request,endpoint,head,work:expect(work,'daily_brief_held_work_v1'),control:expect(control,'daily_brief_source_control_v3')})}))),

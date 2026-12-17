@@ -22,6 +22,56 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
 let browser;
+async function slowDeploys(stalled){
+  const context=await browser.newContext({viewport:{width:390,height:844}});
+  const page=await context.newPage(),remote=[];
+  try{
+    await page.route('**/*',route=>{
+      const url=new URL(route.request().url());
+      if(url.origin!==origin){remote.push(url.href);return route.abort();}
+      if(url.pathname==='/today/reader-config.mjs')return route.fulfill({
+        contentType:'text/javascript',body:'export const enabled=true,readerOrigin=location.origin;'
+      });
+      if(route.request().method()==='POST')return route.fulfill({status:503});
+      return route.continue();
+    });
+    await page.clock.install({time:new Date('2026-10-21T03:00:00Z')});
+    await page.clock.pauseAt(new Date('2026-10-21T03:01:00Z'));
+    await page.addInitScript(()=>{
+      const fetchLocal=window.fetch;
+      window.fetch=(url,init)=>{
+        if(init?.body && JSON.parse(init.body).name==='daily_brief_deploys_v1'){
+          window.deploySignal=init.signal;
+          window.deployParams=JSON.parse(init.body).params;
+          return new Promise((resolve,reject)=>{
+            window.finishDeploys=resolve;
+            init.signal.addEventListener('abort',()=>reject(init.signal.reason));
+          });
+        }
+        return fetchLocal(url,init);
+      };
+    });
+    await page.goto(origin+'/today/');
+    await page.waitForFunction(()=>!!window.deploySignal,null,{polling:50,timeout:5000});
+    await page.clock.runFor(6080);
+    assert.equal(await page.evaluate(()=>window.deploySignal.aborted),false,'deploys still awaiting headers at 6080 ms');
+    const source=page.locator('#pace-src');
+    if(stalled){
+      await page.clock.runFor(1920);
+      assert.equal(await page.evaluate(()=>window.deploySignal.aborted),true);
+      assert.match(await source.textContent(),/Unavailable: Brief connection interrupted/);
+    }else{
+      await page.evaluate(async()=>{
+        const {renderStored}=await import('/today/stored-query.mjs');
+        const def=await (await fetch('/today/pace/query.json')).json();
+        window.finishDeploys(Response.json({query:def.name,sparql:renderStored(def,window.deployParams),rows:[],count:0,truncated:false}));
+      });
+      await page.clock.runFor(5920);
+      assert.match(await source.textContent(),/Governed deploys/);
+    }
+    assert.deepEqual(remote,[]);
+  }finally{await context.close();}
+}
 async function loadToday({breakDependency=false}={}){
   const context=await browser.newContext(),page=await context.newPage();
   const failures=[],live=[];
@@ -372,6 +422,8 @@ async function batchedCards(){
 }
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
+  await slowDeploys(false);
+  await slowDeploys(true);
   await loadToday();
   await batchedCards();
   await signingHandoff();
