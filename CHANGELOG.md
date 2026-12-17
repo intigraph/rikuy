@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.11.1...rikuy-v0.12.0) (2026-12-17)
+
+
+### Features
+
+* **today:** install the live brief separately and opt in to same-origin push (aegis-edu.2) ([#126](https://github.com/intigraph/rikuy/issues/126)) ([f8f5d1e](https://github.com/intigraph/rikuy/commit/f8f5d1e068d65393c992568066438cd8382d7d2b))
+
 ## [0.11.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.11.0...rikuy-v0.11.1) (2026-12-17)
 
 
