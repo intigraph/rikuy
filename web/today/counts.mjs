@@ -16,7 +16,7 @@ function coverage(view){
   return 'Coverage limited to this validated read.';
 }
 
-function evidenceRow(row,read,source){
+export function evidenceRow(row,read,source){
   const card=el('article');
   if(source==='deploys'){
     card.append(el('h3',(row.service||'Service UNKNOWN')+' · '+row.outcome),

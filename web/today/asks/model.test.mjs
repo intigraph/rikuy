@@ -224,3 +224,10 @@ test('exact decimal rank ties, missing values and malformed ranks stay determini
   assert.equal(view.rows.filter(r=>r.rankLabel==='Rank unknown').length,7);
   assert.equal(view.rows.find(r=>r.id==='aegis-b3').rankLabel,undefined);
 });
+
+test('answer coverage requires a matching batch revision even when no decision is recorded',()=>{
+  const checked=rows=>asks({...composite([row()]),batchBody:body(definitions.items,rows)},definitions,now).rows[0].answerChecked;
+  assert.equal(checked([]),false);
+  assert.equal(checked([{...row(),revision:2}]),false);
+  assert.equal(checked([row()]),true);
+});

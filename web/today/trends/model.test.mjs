@@ -43,6 +43,7 @@ test('seven UTC dates retain observed snapshots only and require an exact fresh 
   assert.equal(days.length,7);
   assert.ok(days.slice(0,5).every(p=>!p.age));
   assert.equal(change(days,'age'),84);
+  assert.equal(change(read(view(row(1)),now,true,now),'age'),null);
   const stale=read(view(row(1)),now,true,now+day);
   assert.equal(stale[5].stale,true);
   assert.equal(stale[6].age,undefined);

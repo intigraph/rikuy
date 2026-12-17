@@ -52,11 +52,11 @@ export function observations(){
       let point;
       try{point=sample(view,at);}catch{/* Invalid evidence leaves a gap. */}
       if(point)history.set(days[6],point);
+      else history.delete(days[6]);
     }
-    return days.map(day=>{
-      const point=history.get(day);
-      return {day,...point,stale:!!point&&point.at===at&&!!stale};
-    });
+    const latest=history.get(days[6]);
+    if(latest&&latest.at===at)latest.stale=!!stale;
+    return days.map(day=>({day,...history.get(day)}));
   };
 }
 

@@ -38,3 +38,12 @@ html:has(.evidence[open]){overflow:hidden}
 .tile span{display:block}
 .needs-you .source-status .inspect{min-height:24px;padding:0 2px}
 .connection .inspect{min-height:24px;padding:0;color:inherit}
+
+#trends{margin:16px 0;border-block:1px solid var(--line);padding:12px 0}
+#trends h3,#trends h4,#trends p{margin:4px 0;overflow-wrap:anywhere}
+#trends section{margin-top:14px}
+.trend-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch}
+.trend-days .inspect{display:flex;flex-direction:column;align-items:center;justify-content:end;gap:4px;min-height:80px;font:inherit;font-size:.75rem;text-align:center;padding:4px 1px;text-decoration:none;border-bottom:1px solid currentColor}
+.trend-days .inspect span{max-width:100%}
+.trend-days .inspect:hover,.trend-days .inspect:focus-visible{background:var(--accent-soft)}
+.trend-bar{width:55%;background:currentColor;border-radius:3px 3px 0 0}

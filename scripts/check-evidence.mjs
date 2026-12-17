@@ -49,6 +49,42 @@ export async function checkEvidence(browser,origin){
     };
     const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
       [...document.querySelectorAll('dialog')].every(d=>d.scrollWidth<=d.clientWidth)));
+    await page.evaluate(async()=>{
+      const {trendPanel}=await import('/today/trends/view.mjs');
+      const {GRAPH}=await import('/today/knowledge/model.mjs');
+      const render=trendPanel(),root=document.getElementById('trends');
+      const read=async iri=>({iri,title:'Trend record',links:[],comments:[]});
+      const now=Date.parse('2026-01-02T12:00:00Z'),id=GRAPH.split('/').at(-1)+'-sample';
+      const row={id,item:new URL('/item/'+id,GRAPH).href,revision:7,created:'2026-01-01T12:00:00Z',
+        modified:'2026-01-01T12:00:00Z',title:'Verify example',status:'open',answerChecked:true,due:'2026-01-02'};
+      render(root,{rows:[],incomplete:true},now-172800000,true,read,now-172800000);
+      render(root,{rows:[],incomplete:false},now-86400000,false,read,now-86400000);
+      render(root,{rows:[row],incomplete:false},now,false,read,now);
+    });
+    const age=page.locator('[data-inspect=trend-age-2026-01-02]');
+    assert.equal(await page.locator('#trends button').count(),14);
+    await age.tap();
+    assert.match(await proof.textContent(),/24 h.*sample · revision 7/s);
+    await proof.locator('article button').tap();
+    await page.getByText('Trend record',{exact:true}).first().waitFor();
+    await fits();
+    await close();
+    await close();
+    assert.ok(await age.evaluate(n=>n===document.activeElement));
+    await page.locator('[data-inspect=trend-risk-2026-01-02]').press('Enter');
+    assert.match(await proof.textContent(),/sample · revision 7.*due 2026-01-02/s);
+    await fits();
+    await close();
+    await tap('trend-risk-2026-01-01');
+    assert.match(await page.locator('dialog').textContent(),/No matching records/);
+    await close();
+    await tap('trend-age-2025-12-31');
+    assert.match(await page.locator('dialog').textContent(),/STALE.*Partial · UNKNOWN/s);
+    await fits();
+    await close();
+    await tap('trend-age-2025-12-30');
+    assert.match(await page.locator('dialog').textContent(),/UNKNOWN · No verified sample/);
+    await close();
     await page.locator('#ask-count').tap();
     assert.equal(await proof.locator('article').count(),5);
     assert.match(await proof.textContent(),/coverage incomplete/);
