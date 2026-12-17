@@ -74,7 +74,11 @@ export function askChoices(body,definition,seed){
 export function itemTitle(body,definition,seed){
   const rows=queryRows(body,expand(definition,seed));
   if(rows.length!==1||rows[0].item!==seed)throw new Unknown('item point read changed');
-  const title=text(rows[0].title);
+  return sourceTitle(rows[0]);
+}
+// The same title rule for a point read and a batched read.
+export function sourceTitle(row){
+  const title=text(row.title);
   if(!title)throw new Unknown('the source record has no title');
   if(title.length>500)throw new Unknown('the source title exceeds its bound');
   return title;

@@ -1,6 +1,6 @@
 import {Unknown} from '../knowledge/model.mjs';
 import {storedRows} from '../stored-query.mjs';
-import {sourceControl,itemTitle} from '../asks/model.mjs';
+import {sourceControl,itemTitle,sourceTitle} from '../asks/model.mjs';
 const safeInt=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
 const agentName=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(x);
 export function decodeHead(body,definition,now=Date.now(),watermark={}){
@@ -101,6 +101,71 @@ export function heldTitleReader({request,endpoint,definition,limit=4,maxReads=HE
     if(reads>=maxReads)return Promise.reject(new TitleNotLoaded());
     reads++;
     const entry={pending:new Promise((resolve,reject)=>{queue.push({seed:row.item,resolve,reject});pump();})};
+    entry.pending.catch(()=>{entry.failedAt=now();});
+    cache.set(key,entry);
+    return entry.pending;
+  };
+}
+
+// Held-work titles in batches: the rows a render asks for in one turn are read
+// together, up to HELD_TITLE_BATCH seeds per stored-query call, instead of one
+// point read per row. Each seed keeps its own result: a seed with no row is
+// missing (never an empty title), and a bad row fails only its own seed. The
+// cache, failure hold and per-page cap match heldTitleReader.
+export const HELD_TITLE_BATCH=16;
+const SEED=/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*$/;
+// Unused slots repeat the last seed; the query is DISTINCT, so they add no rows.
+export const titleParams=(definition,seeds)=>Object.fromEntries(definition.params.map((p,i)=>[p.name,seeds[Math.min(i,seeds.length-1)]]));
+export function batchTitles(body,definition,seeds){
+  const rows=storedRows(body,definition,titleParams(definition,seeds)),found=new Map(seeds.map(seed=>[seed,[]]));
+  for(const row of rows){
+    if(!found.has(row.item))throw new Unknown('Foreign row in the batched title read');
+    found.get(row.item).push(row);
+  }
+  return new Map(seeds.map(seed=>{
+    const mine=found.get(seed);
+    if(!mine.length)return [seed,new Unknown('the item is missing from the batched title read')];
+    if(mine.length>1)return [seed,new Unknown('the source record has more than one title')];
+    try{return [seed,sourceTitle(mine[0])];}catch(error){return [seed,error];}
+  }));
+}
+export function heldTitleBatchReader({request,endpoint,definition,maxReads=HELD_TITLE_READS,timeoutMs=6000,failureTtlMs=300000,now=()=>Date.now()}){
+  if(definition.params.length!==HELD_TITLE_BATCH)throw new Unknown('Batched title read changed');
+  const cache=new Map();let reads=0,waiting=new Map();
+  const send=seeds=>{
+    const params=titleParams(definition,seeds),ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
+    return Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params},cap:65536,signal:ctl.signal}))
+      .then(body=>batchTitles(body,definition,seeds))
+      .catch(error=>{
+        const failure=new Unknown(ctl.signal.aborted?'the title read timed out':error?.message||'the title read failed');
+        return new Map(seeds.map(seed=>[seed,failure]));
+      })
+      .finally(()=>clearTimeout(timer));
+  };
+  const flush=()=>{
+    const batch=waiting;waiting=new Map();
+    const seeds=[...batch.keys()];
+    for(let at=0;at<seeds.length;at+=HELD_TITLE_BATCH){
+      const part=seeds.slice(at,at+HELD_TITLE_BATCH);
+      send(part).then(results=>{
+        for(const seed of part){
+          const result=results.get(seed);
+          for(const {resolve,reject} of batch.get(seed))result instanceof Error?reject(result):resolve(result);
+        }
+      });
+    }
+  };
+  return row=>{
+    const key=row.item+'@'+row.modified,hit=cache.get(key);
+    if(hit&&!(hit.failedAt!==undefined&&now()-hit.failedAt>=failureTtlMs))return hit.pending;
+    if(reads>=maxReads)return Promise.reject(new TitleNotLoaded());
+    reads++;
+    const entry={pending:new Promise((resolve,reject)=>{
+      if(!SEED.test(row.item))return reject(new Unknown('Invalid seed'));
+      if(!waiting.size)queueMicrotask(flush);
+      if(!waiting.has(row.item))waiting.set(row.item,[]);
+      waiting.get(row.item).push({resolve,reject});
+    })};
     entry.pending.catch(()=>{entry.failedAt=now();});
     cache.set(key,entry);
     return entry.pending;

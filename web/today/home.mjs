@@ -1,7 +1,7 @@
 import {notificationSettings} from './push.mjs';
 // Read-only Today view. Independent bounded readers and admitted projection
 // stats; no producer activation. Missing data never masquerades as empty.
-import {readJSON,validateEndpoint} from './feed.mjs';
+import {readJSON,readLimiter,validateEndpoint} from './feed.mjs';
 import {makeAskChoiceAdapter,hasCuratedRequest} from './ask-choice-adapter.mjs';
 import * as readerConfig from './reader-config.mjs';
 import {FeedSocket} from './feed-socket.mjs';
@@ -15,7 +15,7 @@ import {deploys as decodeDeploys,paceParams} from './pace/model.mjs';
 import {changes as decodeChanges,changesParams,changesReader} from './changes/model.mjs';
 import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
-import {heldReader,heldTitleReader} from './held/model.mjs';
+import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
 import {$,el,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 let todayRequests;
@@ -26,9 +26,12 @@ if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.
 if(readerConfig.askDecisionsEnabled===true&&typeof readerConfig.askDecisionAdapter==='function')setAskDecisionAdapter(row=>readerConfig.askDecisionAdapter(row,{requests:()=>{if(!todayRequests)throw new Error('Request batch unavailable');return todayRequests();}}));
 const state={asks:undefined,later:undefined,priorities:undefined,deploys:undefined,stats:undefined,held:undefined,deferred:undefined,watches:undefined,changes:undefined},checked={},reasons={};
 const now=()=>Date.now();
+// One admission queue per page: Today never has more than four Quipu reads in
+// flight. First-paint panels and opened records (priority 0) go before the rest.
+const limiter=readLimiter({limit:4});
 const request=async(url,options={})=>{
   let status;
-  try{return await readJSON(url,{...options,fetcher:async(input,init)=>{
+  try{return await readJSON(url,{priority:1,...options,limiter,fetcher:async(input,init)=>{
     const headers=new Headers(init.headers);headers.set('X-Quipu-Task',options.body?.name==='daily_brief_watch_semweb_v1'?'aegis-blh.4':'aegis-gah3');
     const response=await fetch(input,{...init,headers});status=response.status;return response;
   }});}
@@ -159,13 +162,15 @@ function status(key){return text=>{if(/^(UNKNOWN|STALE) · /.test(text)){reasons
 async function main(){
   render();
   const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin),def=path=>request(new URL(path,import.meta.url),{cap:16384});
-  setRecordReader(makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144})}));
+  setRecordReader(makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})}));
   // Each panel boots on its own: one missing manifest never cancels its peers.
   const boot=async(key,paths,build)=>{
     try{const definitions=await Promise.all(paths.map(def));const client=await build(definitions,endpoint);if(ended)return;clients.push(client);await client.start();if(document.hidden)client.pause();}
     catch(error){reasons[key]='Source setup failed: '+error.message;update(key)(null);}
   };
+  const paint=(url,options={})=>request(url,{...options,priority:0});
   const plain=(body,signal)=>request(endpoint+'/ask',{body,signal,cap:262144});
+  const plainPaint=(body,signal)=>paint(endpoint+'/ask',{body,signal,cap:262144});
   // A stager that writes only readerOrigin leaves the feed off.
   if(readerConfig.liveFeed===true&&!ended){feed=new FeedSocket({origin:endpoint,watermark:graph=>watermark(endpoint,graph),onState:state=>{feedState=state;render();}});if(!document.hidden)feed.start();}
   // Seeds-graph panels only. Deploys keep their timer: a month window graph does not
@@ -178,16 +183,16 @@ async function main(){
     boot('watches',['./watches/admission.json'],([admission])=>{const definition=watchDefinition(WATCHES[0]);return new PriorityClient({definition,decode:(body,def,time,params)=>validateWatch(body,def,params,time),getParams:()=>watchParams(now()),deadlineMs:6000,refreshMs:60000,status:status('watches'),render:update('watches'),read:semwebReader({request,endpoint,definition,admission})});}),
     boot('asks',['./asks/query.json','./asks/titles.json','./asks/item.json','./asks/control.json','./asks/items.json','./asks/requests.json'],([ask,titles,item,control,items,requests])=>{
       const definitions={asks:expect(ask,'daily_brief_asks_v6'),titles:expect(titles,'daily_brief_ask_titles_v2'),item:expect(item,'daily_brief_ask_item_v4'),items:expect(items,'daily_brief_ask_items_v3')};
-      const batch=batchChoicesReader({request,endpoint,definition:expect(items,'daily_brief_ask_items_v3')});
-      todayRequests=batchRequestReader({request,endpoint,definition:expect(requests,'daily_brief_deck_requests_v1')});
+      const batch=batchChoicesReader({request:paint,endpoint,definition:expect(items,'daily_brief_ask_items_v3')});
+      todayRequests=batchRequestReader({request:paint,endpoint,definition:expect(requests,'daily_brief_deck_requests_v1')});
       setAskChoicesReader(batch,todayRequests);
-      return new PriorityClient({definition:definitions.asks,decode:body=>decodeAsks(body,definitions,now()),deadlineMs:15000,status:status('asks'),render:update('asks'),read:asksReader({request,endpoint,control:expect(control,'daily_brief_source_control_v3'),definitions,batch,onCycle:()=>todayRequests.refresh()}),...seeds});}),
+      return new PriorityClient({definition:definitions.asks,decode:body=>decodeAsks(body,definitions,now()),deadlineMs:15000,status:status('asks'),render:update('asks'),read:asksReader({request:paint,endpoint,control:expect(control,'daily_brief_source_control_v3'),definitions,batch,onCycle:()=>todayRequests.refresh()}),...seeds});}),
     boot('later',['./later/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_later_v1'),decode:decodeLater,status:status('later'),render:update('later'),read:plain,...seeds})),
-    boot('priorities',['./priorities/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_priorities_v4'),status:status('priorities'),render:update('priorities'),read:plain,...seeds})),
-    boot('deploys',['./pace/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_deploys_v1'),decode:decodeDeploys,getParams:()=>paceParams(now(),definition),status:status('deploys'),render:update('deploys'),read:plain})),
-    boot('stats',[],()=>new StatsClient({request:(body,signal)=>request(endpoint+'/projections',{body,signal,cap:1048576}),status:status('stats'),render:update('stats')})),
+    boot('priorities',['./priorities/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_priorities_v4'),status:status('priorities'),render:update('priorities'),read:plainPaint,...seeds})),
+    boot('deploys',['./pace/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_deploys_v1'),decode:decodeDeploys,getParams:()=>paceParams(now(),definition),status:status('deploys'),render:update('deploys'),read:plainPaint})),
+    boot('stats',[],()=>new StatsClient({request:(body,signal)=>paint(endpoint+'/projections',{body,signal,cap:1048576}),status:status('stats'),render:update('stats')})),
     boot('deferred',['./recently-deferred/query.json','./recently-deferred/coverage.json','./asks/control.json'],([definition,coverage,control])=>new PriorityClient({definition:expect(definition,'daily_brief_recently_deferred_v1'),decode:recentlyDeferred,getParams:()=>coverageParams(coverage,now()),status:status('deferred'),render:update('deferred'),read:deferredReader({request,endpoint,definition,coverage,control:expect(control,'daily_brief_source_control_v3')}),...seeds})),
-    boot('held',['./held/head.json','./held/work.json','./asks/control.json','./asks/item.json'],([head,work,control,item])=>(setHeldTitleReader(heldTitleReader({request,endpoint,definition:expect(item,'daily_brief_ask_item_v4')})),new PriorityClient({definition:expect(head,'daily_brief_held_head_v1'),decode:body=>body,deadlineMs:10000,status:status('held'),render:update('held'),read:heldReader({request,endpoint,head,work:expect(work,'daily_brief_held_work_v1'),control:expect(control,'daily_brief_source_control_v3')})}))),
+    boot('held',['./held/head.json','./held/work.json','./asks/control.json','./asks/item.json','./held/titles.json'],([head,work,control,item,titles])=>(setHeldTitleReader(readerConfig.heldTitleBatch===true?heldTitleBatchReader({request,endpoint,definition:expect(titles,'daily_brief_held_titles_v1')}):heldTitleReader({request,endpoint,definition:expect(item,'daily_brief_ask_item_v4')})),new PriorityClient({definition:expect(head,'daily_brief_held_head_v1'),decode:body=>body,deadlineMs:10000,status:status('held'),render:update('held'),read:heldReader({request,endpoint,head,work:expect(work,'daily_brief_held_work_v1'),control:expect(control,'daily_brief_source_control_v3')})}))),
   ]);
 }
 // Navigation is local and remains usable before live-reader admission.

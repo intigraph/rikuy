@@ -62,3 +62,13 @@ test('request coverage isolates malformed rows by Ask identity',()=>{
   assert.throws(()=>hasCuratedRequest(malformed,row),/UNKNOWN/);
   assert.equal(hasCuratedRequest(malformed,{item:'https://example.test/item/other'}),false);
 });
+test('choice submission never retries a 429',async()=>{
+  let calls=0;
+  const adapter=setup({fetcher:async()=>{
+    calls++;
+    return Response.json({refused:'unavailable',reason:'Busy'},{status:429});
+  }});
+  await adapter.record(row,option);
+  assert.equal(calls,1);
+  assert.equal(adapter.state(row).code,'unavailable');
+});
