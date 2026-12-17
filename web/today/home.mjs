@@ -20,7 +20,7 @@ import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
-import {setOutcome,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
+import {configureTrends,setOutcome,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 import {mountOutcome} from './outcome/view.mjs';
 let todayRequests,outcome;
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
@@ -217,6 +217,7 @@ async function main(){
 // Navigation is local and remains usable before live-reader admission.
 tabs();
 notificationSettings(document.getElementById('notification-settings'),readerConfig);
+configureTrends(readerConfig);
 // Keep normal read budgets and late valid responses, but settle the interface
 // within four seconds. Unavailable is honest, even while a read is in flight.
 const deadline=setTimeout(()=>{for(const key of ['asks','priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);

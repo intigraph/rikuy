@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GRAPH} from '../knowledge/model.mjs';
-import {observations,change} from './model.mjs';
+import {observations,change,captureDaily,dailySeries} from './model.mjs';
 
 const now=Date.parse('2026-01-02T12:00:00Z'),day=86400000;
 function row(n,extra={}){
@@ -50,4 +50,53 @@ test('seven UTC dates retain observed snapshots only and require an exact fresh 
   assert.equal(change(read(view(),now+1,false,now+1),'age'),null);
   assert.ok(read(null,now,true,now+7*day).every(p=>!p.age));
   assert.equal(read(view(),now+1,false,now).at(-1).at,undefined);
+});
+
+const capture=(at,...rows)=>captureDaily({...view(...rows),facts:rows.length},at,now);
+const reload=series=>observations(JSON.parse(JSON.stringify(series)))(null,now,true,now);
+
+test('seven scheduled checks survive reload without text or invented history',()=>{
+  const samples=Array.from({length:6},(_,i)=>capture(now-(6-i)*day));
+  samples.push(capture(now,row(1,{due:'2026-01-01',options:'secret'}),
+    row(2,{decision:'private'}),row(3,{status:'blocked'})));
+  const series=dailySeries(samples,now);
+  assert.doesNotMatch(JSON.stringify(series),/secret|private|Example|example2/);
+  const days=reload(series);
+  assert.equal(days.filter(p=>p.daily).length,7);
+  assert.equal(days[0].risk.value,0);
+  assert.equal(days[6].age.rows[0].revision,2);
+  assert.equal(change(days,'risk'),2);
+  assert.equal(change(days,'age',now-3*day),84);
+  assert.equal(change(days,'age',now-1),null);
+  assert.equal(observations(series)(view(),now+1,false,now+1)[6].risk.value,2);
+  samples.splice(5,1);
+  assert.equal(change(reload(series),'age'),null);
+  assert.equal(reload(series)[5].at,undefined);
+});
+
+test('partial snapshots never imply zero or a verified change',()=>{
+  const partial=capture(now,row(1,{answerChecked:false}));
+  const days=reload(dailySeries([capture(now-day),partial],now));
+  assert.equal(days[6].age.value,null);
+  assert.equal(days[6].risk.value,0);
+  assert.equal(change(days,'age'),null);
+  assert.equal(change(days,'risk'),0);
+  assert.equal(change(reload(dailySeries([capture(now-day-1),partial],now)),'risk'),null);
+});
+
+test('invalid deployments fail closed and bad captures cannot be published',()=>{
+  const entry=capture(now,row(1)),proof=entry.rows[0];
+  const series=dailySeries([entry],now);
+  for(const bad of [{version:2},{scope:'other'},{samples:[entry,entry]},{samples:Array(8).fill(entry)},
+    ...[{at:now+1},{at:now-7*day},{agePartial:0},{rows:[proof,proof]},{rows:Array(426).fill(proof)},
+      ...[{revision:0},{id:'foreign'},{created:'2025-02-30T12:00:00Z'},{modified:'2027-01-01T00:00:00Z'},
+        {due:'bad'},{decision:'text'},{oldest:false}].map(fields=>({rows:[{...proof,...fields}]}))
+    ].map(fields=>({samples:[{...entry,...fields}]}))]){
+    assert.ok(reload({...series,...bad}).every(p=>!p.age));
+  }
+  for(const rows of [[row(1),row(1)],[row(1,{due:'invalid'})],[row(1,{revision:0})]]){
+    assert.throws(()=>capture(now,...rows));
+  }
+  assert.throws(()=>capture(now+1));
+  assert.throws(()=>captureDaily({...view(),facts:0,stale:true},now,now));
 });
