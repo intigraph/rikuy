@@ -11,3 +11,12 @@
 .metrics-bar{flex:1;background:var(--c-live);min-width:0}
 .metrics-bar.closed{background:var(--c-quiet)}
 .metrics-cap{height:0;position:absolute;left:0;right:0;border-top:2px dashed var(--c-ask);font-size:11px;color:var(--c-ask);z-index:1;pointer-events:none}
+.metrics-bars .inspect{display:flex;height:100%;align-items:flex-end;flex:1;min-width:0;padding:0;background:var(--line)}
+.metrics-panels td .inspect{min-width:44px}
+@media(max-width:1040px){
+  .metrics-chart{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));height:auto;gap:26px 6px;padding:0;margin-top:36px}
+  .metrics-bars{height:74px;position:relative}
+  .metrics-bars::before{content:attr(data-week);position:absolute;bottom:100%;font-size:12px;width:100%;text-align:center}
+  .metrics-cap{display:none}
+  .metrics-bars::after{content:"";position:absolute;left:0;right:0;bottom:var(--cap);border-top:1px dashed var(--c-ask);pointer-events:none}
+}

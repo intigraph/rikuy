@@ -87,7 +87,8 @@ export function metricsView(results={},sources={}){
   attempt('lead',()=>{out.lead=leadTime(rows('steps'),rows('delivered'),sources.steps.params);if(sources.steps.params.repository!==sources.delivered.params.repository||sources.steps.params.start!==sources.delivered.params.start||sources.steps.params.end!==sources.delivered.params.end)throw Error('Lead windows differ');});
   if(out.errors.lead)out.lead=unknown('Merge and deployment sources did not verify');
   attempt('restore',()=>{out.restore=restoreTime(rows('restore'),sources.restore.params);});
-  attempt('board',()=>{out.weeks=weeklyRows(rows('board'),sources.board.params);});
+  attempt('board',()=>{const board=rows('board');
+    out.weeks=weeklyRows(board,sources.board.params).map((week,i)=>({...week,evidence:board[i].evidence}));});
   attempt('asks',()=>{out.asks=askCount(rows('asks'));});
   out.layout=validateLayout(results.layout,'metrics');
   if(!out.layout.fallback)try{rows('layout');}catch{out.layout=fallback('metrics','shape mismatch');}

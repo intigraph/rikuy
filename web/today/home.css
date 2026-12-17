@@ -23,3 +23,18 @@
 /* A held-work title that could not be read stays inline and says so. */
 .held-title.missing,.held-title.not-loaded{font-style:italic}.held-title.not-loaded{color:var(--muted)}
 .ask .ask-metadata-incomplete{grid-column:1/-1;margin:4px 0}
+
+.inspect{border:0;background:none;color:var(--accent);padding:4px;text-align:left;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.inspect:focus-visible{outline:2px solid var(--ink);outline-offset:1px}
+.evidence{width:min(36rem,96vw);max-width:96vw;max-height:90dvh;overflow-wrap:anywhere;overscroll-behavior:contain;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:0 18px 18px}
+.evidence::backdrop{background:var(--c-field);opacity:.85}
+.evidence>.inspect{position:sticky;top:0;background:var(--surface);width:100%;z-index:1}
+.evidence article{border-top:1px solid var(--line);padding:12px 0}
+.evidence p,.evidence h3{margin:6px 0}
+.evidence pre{white-space:pre-wrap}
+.evidence svg{max-width:100%}
+html:has(.evidence[open]){overflow:hidden}
+.outcome-counts .inspect{padding:4px 8px;border-radius:4px;background:var(--accent-soft)}
+.tile span{display:block}
+.needs-you .source-status .inspect{min-height:24px;padding:0 2px}
+.connection .inspect{min-height:24px;padding:0;color:inherit}

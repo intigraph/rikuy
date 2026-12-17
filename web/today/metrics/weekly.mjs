@@ -36,7 +36,11 @@ export function weeklyProjection(parts,params){
   const tx=parts[0]?.tx;
   requireEvidence(natural(tx));
   const rows=Array.from({length:Math.ceil((b-monday)/WEEK)},(_,i)=>({
-    week_start:new Date(monday+i*WEEK).toISOString(),created:0,closed:0
+    week_start:new Date(monday+i*WEEK).toISOString(),created:0,closed:0,
+    evidence:{tx,start:params.start,end:params.end,
+      from:new Date(Math.max(a,monday+i*WEEK)).toISOString(),
+      until:new Date(Math.min(b,monday+(i+1)*WEEK)).toISOString(),
+      created:[],closed:[]}
   }));
   for(let i=0;i<parts.length;i++){
     const part=parts[i],column=dimensions[i%2],cert=parts[i-i%2]?.certificate;
@@ -57,7 +61,9 @@ export function weeklyProjection(parts,params){
       requireEvidence(plain===true&&natural(n)&&n>0&&!days.has(value)&&Number.isFinite(day)&&
         new Date(day).toISOString().slice(0,10)===value&&day+DAY>a&&day<b);
       days.add(value);
-      rows[Math.floor((day-monday)/WEEK)][column]+=n;
+      const week=rows[Math.floor((day-monday)/WEEK)];
+      week[column]+=n;
+      week.evidence[column].push({day:value,count:n});
       sum+=n;
     }
     requireEvidence(sum===part.total);

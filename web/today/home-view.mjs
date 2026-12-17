@@ -1,3 +1,4 @@
+import {countControls} from './counts.mjs';
 import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
 import {DeckRefusal,showReason} from '../deck/reason.mjs';
 import {mountAskDecision} from './ask-decisions.mjs';
@@ -169,6 +170,7 @@ function decisionCard(card,row){
   }
   if(checkPlain||askDecisionAdapter)admit();
 }
+export const controls=(source,view,at,stale)=>countControls(source,view,at,stale,recordReader);
 export function setRecordReader(read){recordReader=read;}
 export async function openRecord(id,title){
   if(!/^aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(id))throw Error('Invalid record selection');
@@ -212,7 +214,7 @@ export function tabs(){
   window.briefShow=show;
 }
 const age=(at,now=Date.now())=>{const ms=now-Date.parse(at);if(!Number.isFinite(ms))return 'age unknown';const d=Math.floor(ms/86400000);return d>=1?d+(d===1?' day':' days'):Math.max(0,Math.floor(ms/3600000))+' h';};
-export function renderAsks(view,reason,at){
+export function renderAsks(view,reason,at,stale){
   const root=$('asks'),top=$('ask-top'),opened=new Set(root.dataset.openIds?JSON.parse(root.dataset.openIds):[]);
   for(const [key,{card}] of decisionCards)if(!card.isConnected)decisionCards.delete(key);
   mark(root).replaceChildren();mark(top).replaceChildren();
@@ -220,13 +222,15 @@ export function renderAsks(view,reason,at){
   $('h-asks').textContent='Needs you';
   if(!view){unavailable(top,reason,at);unavailable(root,reason,at);mark($('asks-status')).textContent='Live asks · count unavailable';if($('ask-order'))$('ask-order').textContent='';$('ask-rest-count').textContent='';$('h-remaining').textContent='Other decisions';return;}
   const decisions=decisionView(view);
-  mark($('asks-status')).textContent=`${decisions.total} asks · every active Ask, human-gated or “ASK Stiwi” seed${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`;
+  const inspect=controls('asks',view,at,stale);
+  mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+' asks','All asks',view.rows,$('ask-count')),` · every active Ask, human-gated or “ASK Stiwi” seed${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
+  if(decisions.featured.length)$('asks-status').firstChild.after(' · ',inspect('featured',decisions.featured.length+' featured','Featured asks',decisions.featured));
   cite($('asks-status'),'./asks/query.json');
   cite($('asks-status'),'./asks/titles.json','Title query');
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
-  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. The top ${decisions.featured.length||3} are explicit asks; every other question and human gate follows in the same order.`;
+  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Featured items are explicit asks; every other question and human gate follows in the same order.`;
   const cardFor=(row,index)=>{
     const key=JSON.stringify(row),cached=decisionCards.get(row.item||row.id);
     if(cached?.key===key){
@@ -281,26 +285,31 @@ export function renderAsks(view,reason,at){
   for(const [index,row] of decisions.featured.entries())top.append(cardFor(row,index));
   for(const row of decisions.remaining)root.append(cardFor(row));
   watchClamps();
-  $('h-remaining').textContent=decisions.remaining.length+' other decisions';
+  $('h-remaining').replaceChildren(inspect('remaining',decisions.remaining.length+' other decisions','Other decisions',decisions.remaining));
   const count=$('ask-rest-count');count.replaceChildren();
-  if(decisions.remaining.length){const link=el('a',decisions.remaining.length+' more decisions below ↓');link.href='#remaining-decisions';count.append(link);}
+  if(decisions.remaining.length){count.append(inspect('more',decisions.remaining.length+' more decisions','Other decisions',decisions.remaining),' ');
+    const link=el('a','Jump below ↓');link.href='#remaining-decisions';count.append(link);}
   if(!decisions.total)top.append(el('p','Nothing is waiting on you in the verified board.','empty'));
   else if(!decisions.featured.length)top.append(el('p','No titled questions; human-gated work is listed below.','note'));
 }
 
-export function renderLater(rows,reason,at){
+export function renderLater(rows,reason,at,stale){
   const root=$('later');root.replaceChildren();
   if(!rows){unavailable(root,reason,at);mark($('later-status')).textContent='Later · unavailable';return;}
-  mark($('later-status')).textContent=`${rows.length} ${rows.length===1?'item':'items'} Stiwi answered later · checked ${stamp(at)}`;
+  mark($('later-status')).replaceChildren(controls('later',rows,at,stale)('later',rows.length+(rows.length===1?' item':' items'),'Later'),' answered later · checked '+stamp(at));
   cite($('later-status'),'./later/query.json');
   if(!rows.length){root.append(el('p','Nothing marked later (label stiwi-later).','empty'));return;}
   for(const row of rows){const card=el('article',undefined,'ask later');card.append(el('div',row.title,'q'),el('div',[row.id,'P'+row.priority,row.status,'age '+(row.created?age(row.created):'unknown')].join(' · '),'meta'),recordButton(row.id,row.title));root.append(card);}
 }
-export function renderPriorities(rows,reason,at){
+export function renderPriorities(rows,reason,at,stale){
   const badge=$('p0-count');if(badge){badge.hidden=!rows;badge.textContent=rows?(rows.moreThan20?'20+':rows.length)+' P0':'';}
   const root=$('prio');root.replaceChildren();
   mark($('priorities-status')).textContent=rows?`${rows.moreThan20?'Showing 20; more than 20 active P0 items. Bounded selection, ranked within this view.':rows.length+' active P0 items'} · checked ${stamp(at)}`:'Live priorities · count unavailable';
-  if(rows)cite($('priorities-status'),'./priorities/query.json');
+  if(rows){
+    const status=$('priorities-status');
+    status.replaceChildren(controls('priorities',rows,at,stale)('next',status.textContent,'Active P0 work',rows,badge));
+    cite(status,'./priorities/query.json');
+  }
   if(!rows||!rows.length){const tr=el('tr'),td=el('td',rows?'No active P0 items in the verified query.':'Unavailable: '+reason+' · checked '+stamp(at),'empty');td.colSpan=4;tr.append(td);root.append(tr);return;}
   for(const [i,row] of rows.entries()){
     const tr=el('tr'),title=el('td');title.append(el('span','P'+row.priority,'pill p0'),el('div',row.title,'title'),el('div',row.id+' · revision '+row.revision+' · '+row.modified,'next'),recordButton(row.id,row.title));
@@ -322,7 +331,11 @@ export function renderOverview(state,reasons,checked){
   const work=panel('Priority work');
   if(state.priorities){
     const rows=state.priorities,shown=rows.slice(0,OVERVIEW_PRIORITIES),total=rows.moreThan20?'more than 20':String(rows.length);
-    work.append(el('p',shown.length<rows.length||rows.moreThan20?`Showing ${shown.length} of ${total} active P0 items`:rows.length+' active P0 items','brief-count'));
+    const inspect=controls('priorities',rows,checked.priorities,reasons.priorities);
+    const count=el('p',undefined,'brief-count');
+    if(shown.length<rows.length||rows.moreThan20)count.append(inspect('shown','Showing '+shown.length,'Featured P0 work',shown),' of ');
+    count.append(inspect('priorities',total+' active P0 items','Active P0 work'));
+    work.append(count);
     const list=el('ul',undefined,'brief-priorities');
     for(const row of shown){
       const item=el('li');
@@ -342,10 +355,30 @@ export function renderOverview(state,reasons,checked){
   if(!state.deploys)deploys.append(el('p','Unavailable: '+(reasons.deploys||'no verified deployment read yet'),'note'));
   else{
     const counts=state.deploys.counts,summary=el('div',undefined,'outcome-counts');
-    if(state.deploys.partial)deploys.append(el('p',`${deployTotal(state.deploys)} deploy events in 24 h · counts ${deployScope(state.deploys)}`,'note deploy-partial'));
-    summary.append(el('span',counts.succeeded+' applied','applied'),el('span',counts.rolledback+' rolled back','rollback'),el('span',counts.failed+' failed',counts.failed?'failed':'note'));deploys.append(summary);
+    const view=state.deploys,inspect=controls('deploys',view,checked.deploys,reasons.deploys);
+    if(view.partial)deploys.append(inspect('events',`${deployTotal(view)} deploy events in 24 h · counts ${deployScope(view)}`,'Deployment events'));
+    const outcomes=[['succeeded','applied','applied'],['rolledback','rolled back','rollback'],['failed','failed',counts.failed?'failed':'note']];
+    const outcome=(key,label,rows,kind,n,scope='Deployments')=>inspect(key,n+' '+label,scope+' · '+label,rows.filter(r=>r.outcome===kind));
+    for(const [kind,label,cls] of outcomes){
+      const button=outcome(kind,label,view.rows,kind,counts[kind]);
+      button.classList.add(cls);
+      summary.append(button);
+    }
+    deploys.append(summary);
     const list=el('ul');
-    for(const line of deploymentLines(deploymentGroups(state.deploys))){const item=el('li',line.text);if(line.problem)item.className='deployment-problem';list.append(item);}
+    for(const line of deploymentLines(deploymentGroups(view))){
+      const rows=view.rows.filter(row=>line.services.includes(row.service));
+      const key='services-'+JSON.stringify(line.services);
+      const item=el('li'),name=line.label;
+      item.append(inspect(key,name,name+' deployments',rows),' — ');
+      let separator='';
+      for(const [kind,label] of outcomes)if(line.counts[kind]){
+        item.append(separator,outcome(key+kind,label,rows,kind,line.counts[kind],name));
+        separator=', ';
+      }
+      if(line.problem)item.className='deployment-problem';
+      list.append(item);
+    }
     deploys.append(list);
   }
   for(const box of root.children){
@@ -396,4 +429,23 @@ export function renderHeldPanel(root,status,view,checkedAt,at=Date.now()){
   cards.open=heldOpen;
   cards.addEventListener('toggle',()=>{heldOpen=cards.open;if(cards.open)load();});
   if(cards.open)load();
+}
+
+export function renderChanges(view,reason,at,stale){
+  const root=$('recent-closes'),source=$('changes-status');
+  if(!view){unavailable(root,reason,at);mark(source).textContent='Recent closes · unavailable';return;}
+  mark(root).replaceChildren();
+  const inspect=controls('changes',view,at,stale);
+  mark(source).replaceChildren(inspect('changes',view.rows.length+' recent closes returned','Recent closes'),' · last 24 hours · checked '+stamp(at));
+  cite(source,'./changes/query.json');
+  const list=rows=>{const ul=el('ul',undefined,'pts');for(const row of rows){const li=el('li'),title=el('strong',row.title);li.dataset.item=row.id;li.append(title,el('time',' · '+stamp(Date.parse(row.closed))));if(row.reason)li.append(el('p',row.reason));li.append(recordButton(row.id,row.title));ul.append(li);}return ul;};
+  if(!view.rows.length)root.append(el('p','No recent closes returned for this 24-hour window.','note'));
+  else root.append(list(view.rows.slice(0,3)));
+  if(view.rows.length>3){
+    const more=el('details'),rest=view.rows.slice(3);
+    more.append(el('summary','Show remaining closes'),list(rest));
+    root.append(inspect('more-changes',rest.length+' more recent closes','Remaining closes',rest),more);
+  }
+  if(view.atLimit)root.append(el('p','Showing the latest 20; more may exist.','note'));
+  root.append(el('p','A recorded close is not proof that a change was deployed or accepted.','note'));
 }

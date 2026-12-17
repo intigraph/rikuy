@@ -11,10 +11,10 @@ const mime={'.html':'text/html','.mjs':'text/javascript','.js':'text/javascript'
 const server=createServer(async(req,res)=>{try{let path=new URL(req.url,'http://localhost').pathname;if(path.endsWith('/'))path+='index.html';const file=resolve(root,'.'+path);if(!file.startsWith(root+sep))throw Error('outside');res.setHeader('Content-Type',mime[extname(file)]||'application/octet-stream');res.end(await readFile(file));}catch{res.writeHead(404);res.end();}});
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
-const browser=await chromium.launch({executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
+const browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
 try{
-  for(const width of [320,412])for(const mode of ['off','synthetic','missing-merge','invalid-layout','missing-week-column','weekly-overflow']){
-    const context=await browser.newContext({viewport:{width,height:915},reducedMotion:'reduce'}),page=await context.newPage(),failures=[],reads=[];
+  for(const width of [320,390,412])for(const mode of ['off','synthetic','missing-merge','invalid-layout','missing-week-column','weekly-overflow']){
+    const context=await browser.newContext({hasTouch:true,viewport:{width,height:width===390?844:915},reducedMotion:'reduce'}),page=await context.newPage(),failures=[],reads=[];
     page.on('pageerror',error=>failures.push(error.message));
     page.on('console',msg=>{if(msg.type()==='error')failures.push(msg.text());});
     await page.route('**/*',route=>{
@@ -26,6 +26,7 @@ try{
         const index=weeklyRequests(sources.board.params).findIndex(p=>p.graph===graph&&p.group_by.column===group_by.column);
         const body=structuredClone(results.board[index]);
         reads.push('board_items');
+        if(mode==='synthetic'&&index===0)body.total-=body.groups.pop().n;
         if(mode==='missing-week-column')delete body.groups;
         if(mode==='weekly-overflow')body.groups=Array(65).fill(body.groups[0]);
         return route.fulfill({contentType:'application/json',body:JSON.stringify(body)});
@@ -53,6 +54,21 @@ try{
       assert.equal(await page.locator('.metrics-bars').count(),9);
       assert.equal(await page.locator('.metrics-cap').textContent(),'200 cap');assert.match(await page.locator('#metrics-panels table').textContent(),/280210/);
       assert.deepEqual(await page.locator('#metrics-panels [data-panel]').evaluateAll(nodes=>nodes.map(n=>n.dataset.panel)),mode==='invalid-layout'?['delivery','throughput','asks']:['asks','delivery','throughput']);
+      if(mode==='synthetic'){
+        const zero=page.locator('.metrics-bars').last().locator('button').first();
+        await zero.tap();
+        const proof=page.locator('dialog[open]');
+        assert.match(await proof.textContent(),/0 created · week starting .*Partial week.*tx 42.*revisions are unavailable.*No contributing buckets/s);
+        assert.ok(await proof.evaluate(n=>n.scrollWidth<=n.clientWidth));
+        await page.keyboard.press('Escape');
+        await page.waitForFunction(()=>!document.querySelector('dialog'));
+        assert.ok(await zero.evaluate(n=>n===document.activeElement));
+        const closed=page.locator('#metrics-panels tbody button').nth(1);
+        await closed.press('Enter');
+        assert.match(await proof.textContent(),/210 closed · week starting .*Full week.*Certified daily buckets.*210 closed/s);
+        await proof.locator('button').tap();
+        assert.equal(reads.length,10);
+      }
       const cap=await page.locator('.metrics-cap').evaluate(n=>parseFloat(n.style.bottom));assert.ok(Math.abs(cap-200/280*100)<0.01,'cap uses full data range, not clipped at 200');
       }
     }
@@ -60,5 +76,5 @@ try{
     assert.equal(measured.overflow,false,`${width} ${mode}: page overflow`);assert.deepEqual(measured.clipped,[],`${width} ${mode}: panel overflow`);assert.equal(measured.animations,0);assert.deepEqual(failures,[]);
     await context.close();
   }
-  console.log('Metrics browser: 320/412px, six synthetic outputs, missing merges, record/fallback order, 200 cap, reduced motion, no nonlocal requests: PASS');
+  console.log('Metrics browser: 320/390/412px, six synthetic outputs, missing merges, record/fallback order, 200 cap, reduced motion, no nonlocal requests: PASS');
 }finally{await browser.close();server.close();}
