@@ -70,8 +70,9 @@ async function fetchRead(fetcher,url,slot,init) {
   return fetcher(url,init);
 }
 
+export const READ_TIMEOUT_MS=8000;
 export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, priority=0}={}) {
-  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
+  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),READ_TIMEOUT_MS);
   const abort=()=>controller.abort(); signal?.addEventListener('abort',abort,{once:true});
   let release=null;
   const slot={limited:Boolean(limiter),
