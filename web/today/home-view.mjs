@@ -19,7 +19,8 @@ export function cite(node,href,label='Query definition'){
 export function unavailable(node,reason,at=Date.now()){
   mark(node).replaceChildren(el('p','Unavailable: '+reason,'unavailable'),el('time','Checked '+stamp(at),'source-time'));
 }
-let plainChoiceAdapter,plainChoiceCheck;
+let plainChoiceAdapter,plainChoiceCheck,outcome;
+export function setOutcome(panel){outcome=panel;}
 export function setAskChoiceAdapter(adapter,check){plainChoiceAdapter=adapter;plainChoiceCheck=check;}
 let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads,requestBatch;
 const decisionCards=new Map();
@@ -155,7 +156,9 @@ function decisionCard(card,row){
       if(!askDecisionAdapter){fail(NOT_ADMITTED.signer);return;}
       if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
       actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
-      await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter));
+      await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter,(answers,request,boundary)=>{
+        if(current===attempt&&actions.isConnected&&!choices.decision)outcome?.signed(row,answers,request,boundary);
+      }));
       if(current!==attempt||!section.isConnected||choices.decision){actions.remove();return;}
       section.dataset.mounted='true';section.hidden=true;actions.hidden=false;
     }catch(error){
@@ -215,6 +218,7 @@ export function tabs(){
 }
 const age=(at,now=Date.now())=>{const ms=now-Date.parse(at);if(!Number.isFinite(ms))return 'age unknown';const d=Math.floor(ms/86400000);return d>=1?d+(d===1?' day':' days'):Math.max(0,Math.floor(ms/3600000))+' h';};
 export function renderAsks(view,reason,at,stale){
+  outcome?.refresh(view,at,stale);
   const root=$('asks'),top=$('ask-top'),opened=new Set(root.dataset.openIds?JSON.parse(root.dataset.openIds):[]);
   for(const [key,{card}] of decisionCards)if(!card.isConnected)decisionCards.delete(key);
   mark(root).replaceChildren();mark(top).replaceChildren();

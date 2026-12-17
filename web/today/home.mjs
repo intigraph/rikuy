@@ -21,9 +21,12 @@ import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
 import {$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
-let todayRequests;
+import {mountOutcome} from './outcome/view.mjs';
+import {setOutcome} from './home-view.mjs';
+let todayRequests,outcome;
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
   readerOrigin:readerConfig.readerOrigin,
+  onRecorded:(row,proof)=>outcome?.recorded(row,proof),
   reload:()=>{const client=clients.find(c=>c.definition?.name==='daily_brief_asks_v6');client?.kick('reload');}
 }),async row=>{if(!todayRequests)throw Error('Request batch unavailable');return hasCuratedRequest(await todayRequests(),row);});
 if(readerConfig.askDecisionsEnabled===true&&typeof readerConfig.askDecisionAdapter==='function')setAskDecisionAdapter(row=>readerConfig.askDecisionAdapter(row,{requests:()=>{if(!todayRequests)throw new Error('Request batch unavailable');return todayRequests();}}));
@@ -173,7 +176,12 @@ function status(key){return text=>{if(/^(UNKNOWN|STALE) · /.test(text)){reasons
 async function main(){
   render();
   const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin),def=path=>request(new URL(path,import.meta.url),{cap:16384});
-  setRecordReader(makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})}));
+  const read=makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})});
+  setRecordReader(read);
+  if(endpoint===location.origin&&$('last-decision')){
+    outcome=mountOutcome($('last-decision'),{read,lookup:readerConfig.outcomesEnabled===true?readerConfig.verifiedExecution:undefined});
+    setOutcome(outcome);
+  }
   reads.expectAsks();
   // Each panel boots on its own: one missing manifest never cancels its peers.
   const boot=async(key,paths,build)=>{

@@ -38,3 +38,8 @@ html:has(.evidence[open]){overflow:hidden}
 .tile span{display:block}
 .needs-you .source-status .inspect{min-height:24px;padding:0 2px}
 .connection .inspect{min-height:24px;padding:0;color:inherit}
+
+#last-decision{overflow-wrap:anywhere;border-top:1px solid var(--line);margin-top:8px}
+#last-decision summary,#last-decision button{min-height:44px;padding:10px 0;font-weight:600;color:var(--accent)}
+#last-decision button{max-width:100%;white-space:normal;overflow-wrap:anywhere;padding-inline:10px}
+#last-decision p{margin:6px 0}

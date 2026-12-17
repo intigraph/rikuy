@@ -2,7 +2,7 @@ import {requestBatchKind} from './request-batch.mjs';
 const receipts=new WeakSet();
 export const isChoiceReceipt=value=>receipts.has(value);
 // Optional deployment transport. No configuration means no choice writer.
-export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
+export function makeAskChoiceAdapter({endpoint}, {readerOrigin, onRecorded, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
   const url=new URL(endpoint),origin=new URL(readerOrigin).origin;
   if(!['http:','https:'].includes(url.protocol)||url.origin!==origin||url.username||url.password||url.hash)throw Error('Choice endpoint must share the reader origin');
   const states=new Map();
@@ -48,6 +48,7 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
         Object.assign(s,result);
       }catch(error){Object.assign(s,{phase:'refused',code:'unknown',reason:error.message||'Choice recording unavailable'});}
       finally{clearTimeout(timer);notify(s);}
+      if(s.phase==='recorded')onRecorded?.(row,s.recorded);
       if(s.code==='stale')await reload(row);
     }
   };
