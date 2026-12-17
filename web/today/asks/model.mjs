@@ -90,7 +90,7 @@ export function askChoicesReader({request,endpoint,definition,timeoutMs=6000}){
   return (seed,revision)=>{
     const key=seed+'@'+revision;
     if(!cache.has(key)){
-      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(abortReason('deadline')),timeoutMs);
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
       const pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{seed}},cap:16384,signal:ctl.signal}))
         .then(body=>askChoices(body,definition,seed))
         .finally(()=>clearTimeout(timer));
