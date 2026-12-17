@@ -1,5 +1,8 @@
 import {trendPanel} from './trends/view.mjs';
-const renderTrends=trendPanel();
+let renderTrends=trendPanel();
+export function configureTrends({dailyTrends,previousVisitAt}){
+  renderTrends=trendPanel(dailyTrends,previousVisitAt);
+}
 import {countControls} from './counts.mjs';
 import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
 import {DeckRefusal,showReason} from '../deck/reason.mjs';

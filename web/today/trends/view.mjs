@@ -15,9 +15,9 @@ function format(key,value){
 function inspect(trigger,point,key,label,read,current){
   const dialog=detailsDialog(trigger,label+' · '+point.day+' UTC');
   const metric=point[key];
-  const status=el('p',point.stale?'STALE · last successful read':'Selected day','note');
+  const status=el('p',point.stale?'STALE · last successful read':point.daily?'Daily snapshot':'Selected day','note');
   status.setAttribute('role','status');
-  if(current&&metric){
+  if(current&&metric&&!point.daily){
     dialog.dataset.source='asks';
     dialog.dataset.checked=String(point.at);
   }
@@ -34,14 +34,16 @@ function inspect(trigger,point,key,label,read,current){
   }
 }
 
-function chart(days,key,read){
+function chart(days,key,read,visitAt){
   const [title,definition]=definitions[key],root=el('section');
   const peak=Math.max(...days.map(p=>p[key]?.value??0));
-  const delta=change(days,key);
+  const delta=change(days,key,visitAt);
+  const baseline=visitAt==null?'Last visit UNKNOWN · Last 24 hours':
+    'Since last visit '+(Number.isSafeInteger(visitAt)&&days.some(p=>p.at===visitAt)?new Date(visitAt).toISOString():'');
   const plot=el('div',undefined,'trend-days');
   const covered=days.filter(p=>p[key]&&!p[key].partial&&!p.stale).length;
   root.append(el('h4',title),el('p',definition,'note'),plot,
-    el('p',covered+'/7 complete · Last 24 hours '+(delta>0?'+':'')+format(key,delta),'note'));
+    el('p',covered+'/7 complete · '+baseline+' '+(delta>0?'+':'')+format(key,delta),'note'));
   for(const point of days){
     const metric=point[key],value=metric?.value;
     const state=(point.stale?'STALE ':'')+(metric?.partial?'Partial ':'');
@@ -56,16 +58,16 @@ function chart(days,key,read){
   return root;
 }
 
-export function trendPanel(){
-  const observe=observations();
+export function trendPanel(series,visitAt){
+  const observe=observations(series);
   return (root,view,at,stale,read,now=Date.now())=>{
     if(!root)return;
     const days=observe(view,at,stale,now);
     const latest=days.findLast(p=>p.at!=null);
     const focus=root.contains(document.activeElement)&&document.activeElement.dataset.inspect;
     root.replaceChildren(el('h3','Needs you · seven UTC days'),
-      el('p','Updated '+(latest?new Date(latest.at).toISOString():'UNKNOWN')+' · ? UNKNOWN · This page only','note'),
-      chart(days,'age',read),chart(days,'risk',read));
+      el('p','Updated '+(latest?new Date(latest.at).toISOString():'UNKNOWN')+' · ? UNKNOWN · '+(days.some(p=>p.daily)?'Daily snapshots · today uses a page read if missing':'This page only'),'note'),
+      chart(days,'age',read,visitAt),chart(days,'risk',read,visitAt));
     if(focus)root.querySelector('[data-inspect="'+focus+'"]')?.focus({preventScroll:true});
   };
 }

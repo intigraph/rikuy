@@ -20,7 +20,7 @@ import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
-import {$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
+import {configureTrends,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 let todayRequests;
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
   readerOrigin:readerConfig.readerOrigin,
@@ -212,6 +212,7 @@ tabs();
 notificationSettings(document.getElementById('notification-settings'),readerConfig);
 // Keep normal read budgets and late valid responses, but settle the interface
 // within four seconds. Unavailable is honest, even while a read is in flight.
+configureTrends(readerConfig);
 const deadline=setTimeout(()=>{for(const key of ['asks','priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);
 document.addEventListener('visibilitychange',()=>{if(feed)document.hidden?feed.stop():feed.start();for(const client of clients)document.hidden?client.pause():client.start();});
 window.addEventListener('pagehide',()=>{ended=true;clearTimeout(deadline);feed?.stop();clients.forEach(client=>client.pause());reads.abortAll('navigation');},{once:true});

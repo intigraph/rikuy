@@ -1,4 +1,4 @@
-import {item} from '../knowledge/model.mjs';
+import {GRAPH,item} from '../knowledge/model.mjs';
 
 const DAY=86400000;
 const date=at=>new Date(at).toISOString().slice(0,10);
@@ -40,28 +40,118 @@ function sample(view,at){
   return {at,age,risk};
 }
 
-// Latest observation per UTC day in this page only. Never roll a retained
-// read forward to the refresh time, even across midnight.
-export function observations(){
-  const history=new Map();
+const scope='needs-you/v1';
+function requireValid(ok){
+  if(!ok)throw new Error('Invalid daily trend evidence');
+}
+function fields(value,names){
+  requireValid(value&&Object.keys(value).length===names.length&&names.every(k=>Object.hasOwn(value,k)));
+}
+function checkedTime(at,now){
+  requireValid(Number.isSafeInteger(at)&&at>=0&&at<=now&&date(at)>=date(now-6*DAY));
+}
+
+// Deployment calls this once per fresh decoded read, at its actual check time.
+export function captureDaily(view,at,now=Date.now()){
+  checkedTime(at,now);
+  requireValid(Number.isInteger(view.facts)&&view.facts>=view.rows.length&&view.facts<=425);
+  for(const row of view.rows){
+    requireValid(typeof row.answerChecked==='boolean'&&Number.isSafeInteger(row.revision));
+    validateDates(row);
+  }
+  const point=sample(view,at);
+  requireValid(point);
+  const oldest=new Set(point.age.rows);
+  const rows=[...new Set([...oldest,...point.risk.rows])].map(row=>({
+    id:row.id,revision:row.revision,modified:row.modified,status:row.status,
+    created:row.created??null,due:row.due??null,oldest:oldest.has(row)
+  }));
+  const result={at,rows,agePartial:point.age.partial,riskPartial:point.risk.partial};
+  decodeDaily(result,now);
+  return result;
+}
+
+function validateDates({created,modified,due}){
+  requireValid(modified?.length<=35&&
+    (created==null||created.length<=35&&instant(created)<=instant(modified))&&
+    (due==null||due.length<=35&&Number.isFinite(instant(due.length===10?due+'T00:00:00Z':due))));
+}
+
+function decodeDaily(entry,now){
+  fields(entry,['at','rows','agePartial','riskPartial']);
+  const {at,rows,agePartial,riskPartial}=entry;
+  checkedTime(at,now);
+  requireValid(Array.isArray(rows)&&rows.length<=425&&typeof agePartial==='boolean'&&typeof riskPartial==='boolean');
+  const contributors=rows.map(row=>{
+    fields(row,['id','revision','modified','status','created','due','oldest']);
+    const {id,revision,modified,created,due,oldest}=row;
+    requireValid(typeof id==='string'&&id.length<=128&&Number.isSafeInteger(revision)&&
+      typeof oldest==='boolean'&&created!==undefined&&due!==undefined);
+    validateDates({created,modified,due});
+    return {...row,item:new URL('/item/'+id,GRAPH).href,title:id,answerChecked:oldest};
+  });
+  // Recompute values from contributors only. Coverage is attested by the
+  // producer over the full read, including checks on non-contributing rows.
+  const point=sample({rows:contributors,incomplete:false},at);
+  requireValid(point&&point.age.rows.length===rows.filter(r=>r.oldest).length&&
+    new Set([...point.age.rows,...point.risk.rows]).size===rows.length);
+  for(const [metric,partial] of [[point.age,agePartial],[point.risk,riskPartial]]){
+    metric.partial=partial;
+    if(!metric.rows.length)metric.value=partial?null:0;
+  }
+  return {...point,daily:true};
+}
+
+export function dailySeries(samples,now=Date.now()){
+  decodeSeries(samples,now);
+  return {version:1,scope,samples};
+}
+
+function decodeSeries(samples,now){
+  requireValid(Array.isArray(samples)&&samples.length<=7);
+  const seen=new Map();
+  for(const entry of samples){
+    const point=decodeDaily(entry,now),day=date(point.at);
+    requireValid(!seen.has(day));
+    seen.set(day,point);
+  }
+  return seen;
+}
+
+function restore(series,now){
+  if(series==null)return new Map();
+  try{
+    fields(series,['version','scope','samples']);
+    requireValid(series.version===1&&series.scope===scope);
+    return decodeSeries(series.samples,now);
+  }catch{return new Map();}
+}
+
+// Scheduled observations stay anchored to their capture times. Page reads
+// can fill today when the deployment has no observation for it.
+export function observations(series){
+  let history;
   return (view,at,stale,now=Date.now())=>{
+    history??=restore(series,now);
     const days=Array.from({length:7},(_,i)=>date(now-(6-i)*DAY));
     for(const key of history.keys())if(!days.includes(key))history.delete(key);
     const last=history.get(days[6]);
-    if(view&&Number.isSafeInteger(at)&&at<=now&&at>=now-DAY&&date(at)===days[6]&&(!last||last.at<at)){
+    if(!last?.daily&&view&&Number.isSafeInteger(at)&&at<=now&&at>=now-DAY&&date(at)===days[6]&&(!last||last.at<at)){
       let point;
       try{point=sample(view,at);}catch{/* Invalid evidence leaves a gap. */}
       if(point)history.set(days[6],point);
       else history.delete(days[6]);
     }
     const latest=history.get(days[6]);
-    if(latest&&latest.at===at)latest.stale=!!stale;
+    if(latest&&!latest.daily&&latest.at===at)latest.stale=!!stale;
     return days.map(day=>({day,...history.get(day)}));
   };
 }
 
-export function change(days,key){
-  const [before,current]=days.slice(-2);
-  if(current.at-before.at!==DAY||[before,current].some(p=>p.stale||p[key]?.partial))return null;
+export function change(days,key,visitAt){
+  const current=days.at(-1);
+  const before=visitAt==null?days.at(-2):days.find(p=>p.at===visitAt);
+  if(!before||!(before.at<current.at)||visitAt==null&&current.at-before.at!==DAY||
+     [before,current].some(p=>p.stale||p[key]?.partial||p[key]?.value==null))return null;
   return current[key].value-before[key].value;
 }
