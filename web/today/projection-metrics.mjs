@@ -35,20 +35,31 @@ class SnapshotChanged extends Error{
 // Restart the entire bundle at most twice on a changed tx. All three attempts
 // share the caller's five-second deadline; counts never cross snapshots.
 export async function readMetrics(request,{signal,now=Date.now()}={}){
+  let previous;
   for(let attempt=0;attempt<3;attempt++){
-    try{return await readBundle(request,{signal,now});}
+    const changed=new Map();
+    try{return await readBundle(request,{signal,now,previous,changed});}
     catch(error){if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');if(!(error instanceof SnapshotChanged)||attempt===2)throw error;}
+    previous=changed;
   }
 }
-async function readBundle(request,{signal,now}){
+async function readBundle(request,{signal,now,previous:retry,changed}){
   const window=statsWindow(now),bodies=metricRequests(window);
   let tx;
   const read=async body=>{
     if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
-    const answer=await request(body,signal);
+    // Only the mismatched pair can supply evidence for the next attempt.
+    // Re-establish tx and walk from page one before matching an exact
+    // request (including its entire cursor). Run all validation again.
+    const key=JSON.stringify(body);
+    const candidate=tx===undefined?undefined:retry?.get(key);
+    const answer=candidate&&candidate.tx===tx?candidate:await request(body,signal);
     if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
     integer(answer?.tx);
-    if(tx!==undefined&&answer.tx!==tx)throw new SnapshotChanged();
+    if(tx!==undefined&&answer.tx!==tx){
+      changed.set(key,answer);
+      throw new SnapshotChanged();
+    }
     tx=answer.tx;
     if(answer.multi_valued_rows!==0)throw Error('Ambiguous projection rows.');
     return answer;
