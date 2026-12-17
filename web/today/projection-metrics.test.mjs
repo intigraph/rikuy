@@ -181,3 +181,21 @@ test('reused responses still require complete and unambiguous evidence',async()=
   assert.equal(calls.length,6);
  }
 });
+
+test('eight-page scan rechecks the entire prefix even at the final cursor',async()=>{
+ for(const [changeAt,expected] of [[Infinity,11],[3,13],[4,14],[5,15],[11,21]]){
+  const {request,calls}=protocol((answer,body,n)=>{
+   if(n>=changeAt)answer.tx=8;
+   if(!answer.rows)return;
+   const page=body.after?Number(body.after.entity.split('/').at(-1))+1:1;
+   const row=sourceRow(String(page));
+   answer.rows=[row];answer.truncated=page<8;
+   if(answer.truncated)answer.next_after={graph,entity:row.entity};
+  });
+  const view=await readMetrics(request,{now:at});
+  assert.equal(view.tx,changeAt===Infinity?7:8);
+  assert.equal(view.validity_pages,8);
+  assert.equal(view.validity_rows,8);
+  assert.equal(calls.length,expected);
+ }
+});
