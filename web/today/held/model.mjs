@@ -59,20 +59,26 @@ export function heldReader({request,endpoint,head,work,control,now=()=>Date.now(
     const ask=(definition,params={},cap=262144)=>request(endpoint+'/ask',{body:{name:definition.name,params},signal,refresh:definition===control?false:undefined,cap});
     const view=decodeHead(await ask(head,{},131072),head,now(),watermark);
     sourceControl(await ask(control,{},16384),control);
-    const rows=[],seen=new Set();let more=false,tx;
-    for(const batch of ownerBatches(view)){
-      let after;
-      for(let page=0;page<work.maxPages;page++){
-        const payload={action:'rows',name:work.projection,graph:work.graph,key_in:work.key_in,where:{assignee:batch.owners.map(iri=>({iri}))},columns:work.columns,limit:work.rowCap};
-        if(after)payload.after=after;
-        const part=decodeWork(await request(endpoint+'/projections',{body:payload,signal,cap:262144}),work,batch.owners);
-        if(tx!==undefined&&tx!==part.tx)throw new Unknown('Held-work projection changed between pages; restart required');tx=part.tx;
-        for(const row of part.rows){if(seen.has(row.id))throw new Unknown('Conflicting owner work across pages');seen.add(row.id);rows.push(row);}
-        if(!part.more)break;
-        after=part.nextAfter;if(page===work.maxPages-1)more=true;
+    // Restart only the projection, once, under the original panel deadline.
+    // Never carry a cursor or a row across transactions.
+    snapshot: for(let attempt=0;attempt<2;attempt++){
+      const rows=[],seen=new Set();let more=false,tx;
+      for(const batch of ownerBatches(view)){
+        let after;
+        for(let page=0;page<work.maxPages;page++){
+          const payload={action:'rows',name:work.projection,graph:work.graph,key_in:work.key_in,where:{assignee:batch.owners.map(iri=>({iri}))},columns:work.columns,limit:work.rowCap};
+          if(after)payload.after=after;
+          signal?.throwIfAborted();
+          const part=decodeWork(await request(endpoint+'/projections',{body:payload,signal,cap:262144}),work,batch.owners);
+          if(tx!==undefined&&tx!==part.tx)continue snapshot;tx=part.tx;
+          for(const row of part.rows){if(seen.has(row.id))throw new Unknown('Conflicting owner work across pages');seen.add(row.id);rows.push(row);}
+          if(!part.more)break;
+          after=part.nextAfter;if(page===work.maxPages-1)more=true;
+        }
       }
+      return {...view,rows,more,tx};
     }
-    return {...view,rows,more,tx};
+    throw new Unknown('Held-work projection changed again; restart required');
   };
 }
 // Held-work titles: the board projection carries no title, so each row reads it

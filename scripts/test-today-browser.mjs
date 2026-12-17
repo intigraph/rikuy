@@ -78,7 +78,7 @@ async function slowDeploys(stalled){
 // deploys, metrics and layout all mount together. Every Quipu read answers
 // after a synthetic delay; the page must never hold more than four in flight,
 // abort none, and a live feed going up during startup must add no reads.
-async function concurrentStartup({feed,load=false,changeAt=0}){
+async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
   const {answer,projection,layout,sources,panels}=await import('../tests/today-startup-fixture.mjs');
   const {REGISTRATION_SHA}=await import('../web/today/watches/model.mjs');
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
@@ -151,7 +151,36 @@ async function concurrentStartup({feed,load=false,changeAt=0}){
         close(){}
       };
     });
-    start=Date.now();await page.goto(origin+'/today/');
+    if(recovery)await page.addInitScript(()=>{
+      const real=window.fetch;
+      let first=true;
+      window.fetch=(url,init)=>{
+        if(first&&typeof init?.body==='string'&&JSON.parse(init.body).name==='daily_brief_watch_semweb_v1'){
+          first=false;
+          return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
+        }
+        return real(url,init);
+      };
+    });
+    start=Date.now();await page.goto(origin+'/today/'+(recovery?'':'#metrics'));
+    if(recovery){
+      const retry=page.getByRole('button',{name:'Check Semweb again'});
+      await retry.waitFor({timeout:12000});
+      assert.match(await page.locator('#watches-status').innerText(),/exceeded six seconds/);
+      await retry.evaluate(button=>{button.click();button.click();});
+      await page.waitForFunction(()=>document.querySelector('#watches-status').innerText.includes('Last successful'));
+      assert.equal(reads.filter(b=>b.name==='daily_brief_watch_semweb_v1').length,1);
+      const deployments=()=>reads.filter(b=>b.name==='camayoc_dora_deployments').length;
+      assert.equal(deployments(),0);
+      await page.locator('#tab-metrics').tap();
+      await page.waitForFunction(()=>document.querySelector('[data-metric="asks"] .v').textContent==='0');
+      await page.locator('#tab-today').tap();
+      await page.locator('#tab-metrics').tap();
+      await page.waitForTimeout(200);
+      assert.equal(deployments(),1);
+      assert.deepEqual(remote,[]);assert.deepEqual(errors,[]);
+      return;
+    }
     await page.waitForTimeout(12000);
     if(load)assert.equal(pages,pageCount+Math.floor(extra/2));
     if(changeAt){
@@ -586,6 +615,7 @@ try {
     await checkRecords(browser,origin);
     await slowDeploys(false);
     await slowDeploys(true);
+    await concurrentStartup({feed:false,recovery:true});
     const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});
     assert.equal(live.reads,quiet.reads,'a live feed going up during startup adds no reads in the first 12 s');
     console.log(`PASS concurrent startup at 390x844: ${quiet.reads} startup POSTs, 1 feed watermark GET, ${live.reads-quiet.reads} refresh POSTs in 12 s, ${live.coalesced} coalesced, peak ${Math.max(quiet.peak,live.peak)} in flight, 0 aborts`);
