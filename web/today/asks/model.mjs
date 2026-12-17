@@ -1,3 +1,4 @@
+import {abortReason} from '../feed.mjs';
 import {compareRank,queryRows,validatePanel,Unknown,item as sourceItem} from '../knowledge/model.mjs';
 // Needs-you (aegis-zmk, Stiwi bsf8 rule 2): EVERY open ASK seed, query-derived.
 // An ASK is an explicit ask, a seed with a human-gate label, or an ASK title. No page cut:
@@ -89,7 +90,7 @@ export function askChoicesReader({request,endpoint,definition,timeoutMs=6000}){
   return (seed,revision)=>{
     const key=seed+'@'+revision;
     if(!cache.has(key)){
-      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(abortReason('deadline')),timeoutMs);
       const pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{seed}},cap:16384,signal:ctl.signal}))
         .then(body=>askChoices(body,definition,seed))
         .finally(()=>clearTimeout(timer));
@@ -114,8 +115,8 @@ export function asksReader({request,endpoint,control,definitions,batch=batchChoi
   return async(_body,signal,refresh=false)=>{
     const read=async(path,options,cap)=>{
       if(signal.aborted)throw new Unknown('Read cycle cancelled');
-      const ctl=new AbortController(),abort=()=>ctl.abort();signal.addEventListener('abort',abort,{once:true});
-      const timer=setTimeout(abort,6000);
+      const ctl=new AbortController(),abort=()=>ctl.abort(signal.reason);signal.addEventListener('abort',abort,{once:true});
+      const timer=setTimeout(()=>ctl.abort(abortReason('deadline')),6000);
       try{return await request(new URL(path,endpoint).href,{...options,cap,refresh,signal:ctl.signal});}
       finally{clearTimeout(timer);signal.removeEventListener('abort',abort);}
     };
@@ -137,7 +138,7 @@ export function batchChoicesReader({request,endpoint,definition,timeoutMs=6000})
   let pending;
   const load=(refresh=false)=>{
     if(!pending){
-      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(abortReason('deadline')),timeoutMs);
       pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,refresh,signal:ctl.signal}))
         .then(body=>{
           const rows=queryRows(body,definition),found=new Map();
@@ -166,7 +167,7 @@ export function batchRequestReader({request,endpoint,definition,timeoutMs=6000})
   let pending;
   const read=()=>{
     if(!pending){
-      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(),timeoutMs);
+      const ctl=new AbortController(),timer=setTimeout(()=>ctl.abort(abortReason('deadline')),timeoutMs);
       pending=Promise.resolve().then(()=>request(new URL('/ask',endpoint).href,{body:{name:definition.name,params:{}},cap:262144,signal:ctl.signal}))
         .then(body=>({graph:definition.graph,rows:queryRows(body,definition)})).finally(()=>clearTimeout(timer));
     }

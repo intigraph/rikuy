@@ -1,3 +1,4 @@
+import {asksReader,batchChoicesReader,batchRequestReader} from './asks/model.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createPageReads,requireLimited} from './page-reads.mjs';
@@ -88,6 +89,38 @@ test('a caller leaving a coalesced read never cancels it for the others',async()
   assert.deepEqual(page.stats().aborts,[]);
 });
 
+for(const cause of ['deadline','navigation']){
+  test('asks panel records '+cause+' for a stalled control read',async t=>{
+    t.mock.timers.enable({apis:['setTimeout']});
+    const quipu=heldQuipu(),page=createPageReads({read:(url,options)=>readJSON(url,{...options,fetcher:quipu.fetcher})});
+    const control={name:'control'},asks={name:'asks'};
+    const read=asksReader({request:page.request,endpoint:origin,control,definitions:{asks}});
+    const panel=new PriorityClient({read,definition:asks,deadlineMs:15000,render:()=>{},status:()=>{}});
+    const run=panel.start();
+    await settle();
+    assert.equal(quipu.inFlight,1);
+    if(cause==='navigation')panel.pause();
+    else t.mock.timers.tick(6000);
+    await run;
+    panel.pause();
+    assert.deepEqual(page.stats().aborts.map(a=>[a.query,a.cause,a.sent]),[['control',cause,true]]);
+  });
+}
+
+test('choices and request batches record their local deadlines',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  const quipu=heldQuipu(),page=createPageReads({read:(url,options)=>readJSON(url,{...options,fetcher:quipu.fetcher})});
+  const options={request:page.request,endpoint:origin};
+  const choices=batchChoicesReader({...options,definition:{name:'choices'}});
+  const requests=batchRequestReader({...options,definition:{name:'requests'}});
+  const run=Promise.all([assert.rejects(choices.rows()),assert.rejects(requests())]);
+  await settle();
+  assert.equal(quipu.inFlight,2);
+  t.mock.timers.tick(6000);
+  await run;
+  assert.deepEqual(page.stats().aborts.map(a=>[a.query,a.cause,a.sent]),[['choices','deadline',true],['requests','deadline',true]]);
+});
+
 test('semweb is aborted only by its own deadline, measured from when it is sent',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const quipu=heldQuipu(),page=createPageReads({read:(url,options)=>readJSON(url,{...options,fetcher:quipu.fetcher})});
@@ -138,7 +171,6 @@ test('polling keeps bounded detail and lifetime totals for every event type',asy
 
 test('staggered live reconnects share settled source control across panels, reload reads again',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
-  const {asksReader}=await import('./asks/model.mjs');
   const {deferredReader}=await import('./recently-deferred/model.mjs');
   const {renderStored}=await import('./stored-query.mjs');
   const load=async path=>JSON.parse(await readFile(new URL(path+'.json',import.meta.url)));
