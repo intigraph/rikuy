@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.11.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.5...rikuy-v0.11.0) (2026-12-17)
+
+
+### Features
+
+* **today:** inspect contributing rows and return to the selected snapshot ([#118](https://github.com/intigraph/rikuy/issues/118)) ([a0c7cb7](https://github.com/intigraph/rikuy/commit/a0c7cb733d93078b9a00567b5caa6f498a80d8c8))
+* **today:** inspect seven days of decision age and at-risk work ([#119](https://github.com/intigraph/rikuy/issues/119)) ([fc29f6c](https://github.com/intigraph/rikuy/commit/fc29f6cc31aa3935011a03071cac95b12ce87d1a))
+* **today:** reopen the latest decision and trace verified work outcomes ([#122](https://github.com/intigraph/rikuy/issues/122)) ([2539f63](https://github.com/intigraph/rikuy/commit/2539f63985eef383b9dc67044a2ad5cc80267255))
+* **today:** restore verified daily decision and risk observations ([#123](https://github.com/intigraph/rikuy/issues/123)) ([8d371d8](https://github.com/intigraph/rikuy/commit/8d371d8e1f812bdab3be068cdae717ad7080f933))
+* **today:** trace responsibility in the record graph and list ([#121](https://github.com/intigraph/rikuy/issues/121)) ([153d1d1](https://github.com/intigraph/rikuy/commit/153d1d1920ca03c8c1006f80c13e33346325c7bb))
+
+
+### Bug Fixes
+
+* **today:** give deploys the full eight-second read budget ([#113](https://github.com/intigraph/rikuy/issues/113)) ([450b515](https://github.com/intigraph/rikuy/commit/450b515f74c2c0c6d8e074a39838bd5c03b661f5))
+* **today:** guide readers through incomplete decision records ([#109](https://github.com/intigraph/rikuy/issues/109)) ([9a69864](https://github.com/intigraph/rikuy/commit/9a69864b3e75522c2b470e5afe6f7c394bc24fbf))
+* **today:** keep the standalone choice reader unchanged ([#114](https://github.com/intigraph/rikuy/issues/114)) ([d989ebb](https://github.com/intigraph/rikuy/commit/d989ebbbf8817d0fbd00996377812151de638ac3))
+* **today:** let a shed read's single retry land before its deadline ([#116](https://github.com/intigraph/rikuy/issues/116)) ([6f42978](https://github.com/intigraph/rikuy/commit/6f42978bea4d7587541715db7c9b1586e5d2399c))
+* **today:** read compact predicates in record metadata ([#117](https://github.com/intigraph/rikuy/issues/117)) ([3c295f3](https://github.com/intigraph/rikuy/commit/3c295f34fcb4d91cd0f94c95b9730b5ca4c111a8))
+* **today:** recheck decision evidence and prevent repeat writes after lost replies ([#111](https://github.com/intigraph/rikuy/issues/111)) ([c7e7157](https://github.com/intigraph/rikuy/commit/c7e7157ba4442d65959e7847f74599acad2ace2d))
+* **today:** reuse matching board responses across snapshot retries ([#120](https://github.com/intigraph/rikuy/issues/120)) ([44221bf](https://github.com/intigraph/rikuy/commit/44221bf6349883b20953b5db74860e660a236c4f))
+* **today:** share the initial Ask list and defer slot reuse on abort ([#115](https://github.com/intigraph/rikuy/issues/115)) ([78f0e95](https://github.com/intigraph/rikuy/commit/78f0e953d42871da776fa5e9345596e8e373e009))
+
+
+### Performance Improvements
+
+* **today:** read held-work titles in one batched query ([#112](https://github.com/intigraph/rikuy/issues/112)) ([89daca1](https://github.com/intigraph/rikuy/commit/89daca137bcd50a07bcf5ce27b09253c20f368ee))
+
 ## [0.10.5](https://github.com/intigraph/rikuy/compare/rikuy-v0.10.4...rikuy-v0.10.5) (2026-12-14)
 
 
