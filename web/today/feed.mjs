@@ -14,17 +14,41 @@ export function validateEndpoint(endpoint, pageOrigin) {
 export class TransportError extends Error {
   constructor(message, retryAfter = 0) { super(message); this.retryAfter=retryAfter; }
 }
+function retryAfterMs(response) {
+  const raw=response.headers.get('retry-after');
+  if(!raw)return 0;
+  if(/^\d+$/.test(raw))return Number(raw)*1000;
+  return Math.max(0,Date.parse(raw)-Date.now())||0;
+}
+
+async function fetchRead(fetcher,url,init) {
+  const response=await fetcher(url,init);
+  if(response.status!==429 || init.method!=='POST' ||
+      !['/ask','/projections','/query'].includes(new URL(url,globalThis.location?.origin).pathname))return response;
+
+  response.body?.cancel().catch(()=>{});
+  const delay=Math.min(5000,retryAfterMs(response))+Math.floor(Math.random()*251);
+  const {signal}=init;
+  signal.throwIfAborted();
+  await new Promise((resolve,reject)=>{
+    const abort=()=>{clearTimeout(timer);reject(signal.reason);};
+    const timer=setTimeout(()=>{signal.removeEventListener('abort',abort);resolve();},delay);
+    signal.addEventListener('abort',abort,{once:true});
+  });
+  signal.throwIfAborted();
+  return fetcher(url,init);
+}
+
 export async function readJSON(url, {body, cap, signal, fetcher=fetch}={}) {
   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
   const abort=()=>controller.abort(); signal?.addEventListener('abort',abort,{once:true});
   try {
-    const response=await fetcher(url,{method:body===undefined?'GET':'POST', credentials:'omit',
+    const response=await fetchRead(fetcher,url,{method:body===undefined?'GET':'POST', credentials:'omit',
       signal:controller.signal, headers:{'Content-Type':'application/json','X-Quipu-Client':'daily-brief',
         'X-Quipu-Task':'aegis-imi'}, ...(body===undefined?{}:{body:JSON.stringify(body)})});
     if(!response.ok) {
       if([408,429,500,502,503,504].includes(response.status)) {
-        const raw=response.headers.get('retry-after');
-        const after=raw && /^\d+$/.test(raw)?Number(raw)*1000:raw?Math.max(0,Date.parse(raw)-Date.now()):0;
+        const after=retryAfterMs(response);
         throw new TransportError('Brief connection interrupted',Number.isFinite(after)?after:0);
       }
       throw new ProtocolError('Brief reader unavailable (HTTP '+response.status+')');
