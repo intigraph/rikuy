@@ -20,9 +20,8 @@ import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
-import {$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
+import {setOutcome,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 import {mountOutcome} from './outcome/view.mjs';
-import {setOutcome} from './home-view.mjs';
 let todayRequests,outcome;
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
   readerOrigin:readerConfig.readerOrigin,

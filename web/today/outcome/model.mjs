@@ -1,16 +1,16 @@
 import {disposition} from '../../deck/evidence.mjs';
 import {isChoiceReceipt} from '../ask-choice-adapter.mjs';
 import {isWriterChoice} from '../asks/model.mjs';
-import {RECORD_GRAPH} from '../record-reader.mjs';
+import {recordId,RECORD_GRAPH} from '../record-reader.mjs';
 
 const decisions=new WeakSet();
 const revision=n=>Number.isSafeInteger(n)&&n>0;
 const instant=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(value)&&
   Number.isFinite(Date.parse(value))&&new Date(value).toISOString().slice(0,19)===value.slice(0,19);
 
-function decision(row,choice,at,source,target,reference,checked){
+function decision(row,choice,at,source,target,reference,checked,targetRevision){
   if(!revision(row.revision)||!instant(at)||Date.parse(at)>checked||!Number.isFinite(checked)||!choice?.trim())return null;
-  const value=Object.freeze({item:row.item,title:row.title,revision:row.revision,choice,at,source,target,reference,checked});
+  const value=Object.freeze({item:row.item,title:row.title,revision:row.revision,choice,at,source,target,reference,checked,targetRevision});
   decisions.add(value);
   return value;
 }
@@ -18,7 +18,7 @@ function decision(row,choice,at,source,target,reference,checked){
 // The writer excerpt identifies the observed Ask revision, not the revision
 // submitted by the operator. Never transfer a link across a revision change.
 export function plainDecision(row,proof,checked){
-  const target=row.kind==='ask'&&row.unblocks!==row.item?row.unblocks:undefined;
+  const target=row.kind==='ask'&&[true,'true'].includes(row.linkedResource)&&recordId(row.unblocks)&&row.unblocks!==row.item?row.unblocks:undefined;
   if(proof?.item!==row.item)return null;
   if(isWriterChoice(proof)&&proof.revision===row.revision)
     return decision(row,proof.choice,proof.at,'Plain recorded · writer comment',target,null,checked);
@@ -34,7 +34,7 @@ export function signedDecision(row,answers,request,boundary,checked){
        (request.settlement&&request.settlement.target!==row.unblocks))return null;
     const target=answer.action==='choose'?request.settlement?.target:undefined;
     return decision(row,answer.optionLabel??'Later',new Date(answer.recordedAt*1000).toISOString(),
-      'Verified signed · Deck',target,answer.receiptIri,checked);
+      'Verified signed · Deck',target,answer.receiptIri,checked,request.settlement?.targetRevision);
   }catch{return null;}
 }
 
@@ -59,8 +59,9 @@ export function execution(value,lookup,now){
   try{
     const fact=lookup(value.reference);
     if(fact?.receipt!==value.reference||fact.item!==value.item||fact.itemRevision!==value.revision||
-       fact.target!==value.target||!revision(fact.revision)||fact.complete!==true||fact.stale!==false||
-       !['pending','succeeded','failed'].includes(fact.state)||!instant(fact.at)||Date.parse(fact.at)>now||
+       fact.target!==value.target||!revision(fact.revision)||fact.revision<(value.targetRevision??1)||
+       fact.complete!==true||fact.stale!==false||
+       !['pending','succeeded','failed'].includes(fact.state)||!instant(fact.at)||Date.parse(fact.at)>now||Date.parse(fact.at)<Date.parse(value.at)||
        !instant(fact.validUntil)||Date.parse(fact.validUntil)<=now||typeof fact.source!=='string'||
        !fact.source.trim()||fact.source.length>128)return null;
     return {state:fact.state,source:fact.source,revision:fact.revision,at:fact.at,validUntil:fact.validUntil};
@@ -69,8 +70,9 @@ export function execution(value,lookup,now){
 
 export function workOwner(record,target){
   if(record?.iri!==target||record.asOf?.stale!==false||record.raw?.scope!==RECORD_GRAPH)return null;
-  const facts=record.raw.facts?.filter(f=>['schema:agent','https://schema.org/agent'].includes(f.predicate));
-  if(facts?.length!==1||![true,'true'].includes(facts[0].resource))return null;
-  const owner=facts[0].value;
-  return typeof owner==='string'&&/^https:\/\/[^\s<>"{}|^\x60\\]+$/.test(owner)&&owner!==target?owner:null;
+  const links=record.links?.filter(edge=>['schema:agent','https://schema.org/agent'].includes(edge.relation));
+  if(links?.length!==1)return null;
+  const [edge]=links;
+  return edge.subject===target&&edge.object!==target&&edge.object===edge.iri&&recordId(edge.iri)&&
+    edge.source===RECORD_GRAPH&&edge.at===record.asOf.at?edge.iri:null;
 }

@@ -6,7 +6,7 @@ import {makeAskChoiceAdapter} from '../ask-choice-adapter.mjs';
 import {RECORD_GRAPH} from '../record-reader.mjs';
 import {plainDecision,signedDecision,execution,latest,workOwner} from './model.mjs';
 
-const row={item:ask.seed,title:ask.title,revision:ask.itemRevision,kind:'ask',unblocks:boundary.itemPrefix+'2'};
+const row={item:ask.seed,title:ask.title,revision:ask.itemRevision,kind:'ask',linkedResource:true,unblocks:new URL('/item/work',RECORD_GRAPH).href};
 const now=1900000100000,at=new Date(now-1000).toISOString();
 const option={index:1,text:'Blue'};
 const recorded={item:row.item,itemRevision:row.revision,option,at,by:'urn:example:writer',record:'sample'};
@@ -22,6 +22,9 @@ test('only bound adapter receipts and admitted Deck answers can be reopened',asy
   assert.equal(plainDecision(row,recorded,now),null);
   assert.equal(plainDecision({...row,revision:9},proof,now),null);
   const plain=plainDecision(row,proof,now);
+  assert.equal(plainDecision({...row,linkedResource:false},proof,now).target,undefined);
+  assert.equal(plainDecision(row,proof,now-2000),null);
+  assert.equal(latest([plain,plainDecision({...row,unblocks:new URL('/item/other',RECORD_GRAPH).href},proof,now)]),null);
   const {row:entry,response}=await evidence();
   const answer=await readAnswer(entry,response,ask,boundary,who);
   const signed=signedDecision(row,[answer],ask,boundary,now);
@@ -45,8 +48,9 @@ test('execution requires explicit fresh, complete and receipt-bound writer evide
 });
 
 test('owner must be a unique resource on the exact current work record',()=>{
-  const fact={predicate:'schema:agent',resource:true,value:'https://example.test/owner'};
-  const read=facts=>workOwner({iri:row.unblocks,asOf:{stale:false},raw:{scope:RECORD_GRAPH,facts}},row.unblocks);
-  assert.equal(read([fact]),fact.value);
-  for(const facts of [[],[fact,fact],[{...fact,resource:false}],[{...fact,predicate:'author'}]])assert.equal(read(facts),null);
+  const owner=new URL('/item/example',RECORD_GRAPH).href;
+  const edge={relation:'schema:agent',subject:row.unblocks,object:owner,iri:owner,source:RECORD_GRAPH,at};
+  const read=links=>workOwner({iri:row.unblocks,asOf:{stale:false,at},raw:{scope:RECORD_GRAPH},links},row.unblocks);
+  assert.equal(read([edge]),owner);
+  for(const links of [[],[edge,edge],[{...edge,subject:owner}],[{...edge,relation:'author'}],[{...edge,source:'other'}]])assert.equal(read(links),null);
 });

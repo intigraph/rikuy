@@ -10,7 +10,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
   };
   const summary=node('summary','Last decision · UNKNOWN'),body=node('div','Coverage UNKNOWN');
   root.replaceChildren(summary,body);
-  let selected,view,stale=true,timer,previous;
+  let selected,view,stale=true,timer,previous,candidates=[];
   const button=(label,action)=>{
     const control=node('button',label);
     control.type='button';
@@ -34,7 +34,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
         if(record?.iri!==iri||record.asOf?.stale!==false||!record.asOf.at||!record.title)throw Error();
         area.replaceChildren(node('h3',record.title),
           node('p','Status · '+(record.status||'UNKNOWN')),
-          node('p','Record checked · '+record.asOf.at));
+          node('p','Record checked · '+record.asOf.at),node('p',record.coverage||'Coverage UNKNOWN'));
         if(work){
           const owner=workOwner(record,target);
           if(owner)area.append(button('Open owner · '+(record.owner||owner),()=>{back.focus();show(owner,false);}));
@@ -48,8 +48,9 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
   function paint(){
     clearTimeout(timer);
     const value=selected;
-    const current=value&&!stale&&view?.rows.some(row=>row.item===value.item&&row.revision===value.revision);
-    const fact=current?execution(value,lookup,now()):null;
+    const current=value&&!stale&&view?.rows.some(row=>row.item===value.item&&row.revision===value.revision&&
+      (!value.target||row.unblocks===value.target)&&(value.reference||row.writerChoice?.at===value.at));
+    const fact=current&&!view.incomplete?execution(value,lookup,now()):null;
     if(fact)timer=setTimeout(paint,Math.min(2147483647,Date.parse(fact.validUntil)-now()+1));
     const coverage=!view?'UNKNOWN':view.incomplete?'Partial · incomplete Ask list':'Partial · available receipts only';
     const key=JSON.stringify([value,current,coverage,fact]);
@@ -62,7 +63,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
       receipt.append(node('h3',value.title),node('p',value.source+' · '+value.choice),
         node('p','Recorded '+value.at),node('p','Ask revision '+value.revision+' · '+(current?'Checked ':'STALE · last checked ')+new Date(value.checked).toISOString()));
       receipt.append(node('strong','Execution · '+(fact?.state??'UNKNOWN')));
-      if(fact)receipt.append(node('p',fact.source+' · work revision '+fact.revision+' · '+fact.at+' · complete through this read'));
+      if(fact)receipt.append(node('p',fact.source+' · work revision '+fact.revision+' · '+fact.at+' · complete · valid until '+fact.validUntil));
       else receipt.append(node('p','No current verified execution evidence.'));
       if(current&&value.target&&read){
         const open=button('Open resulting work · '+value.target.split('/').at(-1),()=>inspect(value.target,receipt,open));
@@ -74,7 +75,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
 
   function observe(value){
     if(!value)return;
-    selected=latest([selected,value]);
+    selected=latest([selected,value,...candidates]);
     paint();
   }
   root.addEventListener('toggle',()=>{if(root.open)paint();});
@@ -82,7 +83,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
     refresh(snapshot,at,reason){
       view=snapshot;
       stale=!!reason||!snapshot;
-      const candidates=(snapshot?.rows??[]).map(row=>plainDecision(row,row.writerChoice,at));
+      candidates=(snapshot?.rows??[]).map(row=>plainDecision(row,row.writerChoice,at)).filter(Boolean);
       selected=latest([selected,...candidates]);
       paint();
     },
