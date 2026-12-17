@@ -21,12 +21,42 @@ function retryAfterMs(response) {
   return Math.max(0,Date.parse(raw)-Date.now())||0;
 }
 
-async function fetchRead(fetcher,url,init) {
+const READ_PATHS=['/ask','/projections','/query'];
+const isQuipuRead=(url,init)=>init.method==='POST' &&
+  READ_PATHS.includes(new URL(url,globalThis.location?.origin).pathname);
+
+// Per-page admission for Quipu reads. At most `limit` reads are in flight; the
+// rest wait in priority order (lower first), FIFO within a priority. A slot is
+// held until the response body is consumed, and released while a 429 waits.
+export function readLimiter({limit=4}={}) {
+  const queue=[];let active=0,seq=0,peak=0;
+  const pump=()=>{
+    while(active<limit&&queue.length){active++;peak=Math.max(peak,active);queue.shift().grant();}
+  };
+  const acquire=(priority=0,signal)=>new Promise((resolve,reject)=>{
+    if(signal?.aborted)return reject(signal.reason);
+    const entry={priority,order:seq++};
+    const onAbort=()=>{const at=queue.indexOf(entry);if(at>=0){queue.splice(at,1);reject(signal.reason);}};
+    entry.grant=()=>{
+      signal?.removeEventListener('abort',onAbort);let released=false;
+      resolve(()=>{if(released)return;released=true;active--;pump();});
+    };
+    signal?.addEventListener('abort',onAbort,{once:true});
+    const at=queue.findIndex(other=>other.priority>priority);
+    queue.splice(at<0?queue.length:at,0,entry);
+    pump();
+  });
+  return {acquire,get active(){return active;},get queued(){return queue.length;},get peak(){return peak;}};
+}
+
+async function fetchRead(fetcher,url,slot,init) {
+  const read=isQuipuRead(url,init);
+  if(read&&slot.limited)await slot.take();
   const response=await fetcher(url,init);
-  if(response.status!==429 || init.method!=='POST' ||
-      !['/ask','/projections','/query'].includes(new URL(url,globalThis.location?.origin).pathname))return response;
+  if(response.status!==429 || !read)return response;
 
   response.body?.cancel().catch(()=>{});
+  slot.give();
   const delay=Math.min(5000,retryAfterMs(response))+Math.floor(Math.random()*251);
   const {signal}=init;
   signal.throwIfAborted();
@@ -36,14 +66,20 @@ async function fetchRead(fetcher,url,init) {
     signal.addEventListener('abort',abort,{once:true});
   });
   signal.throwIfAborted();
+  if(slot.limited)await slot.take();
   return fetcher(url,init);
 }
 
-export async function readJSON(url, {body, cap, signal, fetcher=fetch}={}) {
+export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, priority=0}={}) {
   const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),8000);
   const abort=()=>controller.abort(); signal?.addEventListener('abort',abort,{once:true});
+  let release=null;
+  const slot={limited:Boolean(limiter),
+    take:async()=>{if(limiter)release=await limiter.acquire(priority,controller.signal);},
+    give:()=>{release?.();release=null;}
+  };
   try {
-    const response=await fetchRead(fetcher,url,{method:body===undefined?'GET':'POST', credentials:'omit',
+    const response=await fetchRead(fetcher,url,slot,{method:body===undefined?'GET':'POST', credentials:'omit',
       signal:controller.signal, headers:{'Content-Type':'application/json','X-Quipu-Client':'daily-brief',
         'X-Quipu-Task':'aegis-imi'}, ...(body===undefined?{}:{body:JSON.stringify(body)})});
     if(!response.ok) {
@@ -64,7 +100,7 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch}={}) {
   } catch(error) {
     if(error instanceof ProtocolError || error instanceof TransportError)throw error;
     throw new TransportError('Brief connection interrupted');
-  } finally {clearTimeout(timer);signal?.removeEventListener('abort',abort);}
+  } finally {slot.give();clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 
 export class BriefClient {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readJSON,TransportError} from './feed.mjs';
+import {readJSON,readLimiter,TransportError} from './feed.mjs';
 
 const origin='https://example.test';
 const options={body:{query:'sample'},cap:128};
@@ -52,4 +52,73 @@ test('abort during Retry-After stops the replay',async()=>{
   controller.abort();
   await assert.rejects(result,TransportError);
   assert.equal(calls,1);
+});
+
+const pending=()=>{let open;const gate=new Promise(resolve=>{open=resolve;});return {gate,open};};
+const settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+
+test('a page of Quipu reads never has more than four in flight',async()=>{
+  const limiter=readLimiter({limit:4}),waiting=[];let active=0,peak=0,calls=0;
+  const fetcher=async()=>{
+    calls++;active++;peak=Math.max(peak,active);
+    const {gate,open}=pending();waiting.push(open);await gate;active--;
+    return Response.json({ok:true});
+  };
+  const paths=['/ask','/projections','/query'];
+  const all=Promise.all(Array.from({length:38},(_,i)=>
+    readJSON(origin+paths[i%3],{...options,limiter,fetcher})));
+  while(calls<38||waiting.length){await settle();waiting.splice(0).forEach(open=>open());}
+  assert.equal((await all).length,38);
+  assert.equal(calls,38);
+  assert.equal(peak,4);
+  assert.equal(limiter.peak,4);
+  assert.equal(limiter.active,0);
+});
+
+test('queued reads start in priority order, first come first within a priority',async()=>{
+  const limiter=readLimiter({limit:1}),order=[],first=pending();
+  const fetcher=async(url,init)=>{
+    const name=JSON.parse(init.body).query;order.push(name);
+    if(name==='busy')await first.gate;
+    return Response.json({name});
+  };
+  const read=(query,priority)=>readJSON(origin+'/ask',{body:{query},cap:128,limiter,priority,fetcher});
+  const reads=[read('busy',0),read('later-a',1),read('paint',0),read('later-b',1)];
+  await settle();
+  assert.deepEqual(order,['busy']);
+  first.open();
+  await Promise.all(reads);
+  assert.deepEqual(order,['busy','paint','later-a','later-b']);
+});
+
+test('a 429 retry gives up its slot while waiting and queues again',async t=>{
+  t.mock.method(Math,'random',()=>0);
+  const limiter=readLimiter({limit:1}),order=[];let shedOnce=true;
+  const fetcher=async(url,init)=>{
+    const name=JSON.parse(init.body).query;order.push(name);
+    if(name==='shed'&&shedOnce){shedOnce=false;return shed(0);}
+    return Response.json({name});
+  };
+  const read=query=>readJSON(origin+'/ask',{body:{query},cap:128,limiter,fetcher});
+  const results=await Promise.all([read('shed'),read('peer')]);
+  assert.deepEqual(results,[{name:'shed'},{name:'peer'}]);
+  assert.deepEqual(order,['shed','peer','shed']);
+  assert.equal(limiter.peak,1);
+});
+
+test('a read cancelled while queued never reaches Quipu; GETs bypass the limiter',async()=>{
+  const limiter=readLimiter({limit:1}),hold=pending(),controller=new AbortController();let calls=0;
+  const fetcher=async(url,init)=>{calls++;if(init.method==='POST'&&calls===1)await hold.gate;return Response.json({});};
+  const busy=readJSON(origin+'/ask',{...options,limiter,fetcher});
+  const queued=readJSON(origin+'/query',{...options,limiter,fetcher,signal:controller.signal});
+  await settle();
+  assert.equal(limiter.queued,1);
+  await readJSON(origin+'/graphs',{cap:128,limiter,fetcher});
+  assert.equal(calls,2);
+  controller.abort();
+  await assert.rejects(queued,TransportError);
+  assert.equal(limiter.queued,0);
+  hold.open();await busy;
+  assert.equal(calls,2);
+  assert.equal(limiter.active,0);
 });
