@@ -224,13 +224,13 @@ export function renderAsks(view,reason,at,stale){
   const decisions=decisionView(view);
   const inspect=controls('asks',view,at,stale);
   mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+' asks','All asks',view.rows,$('ask-count')),` · every active Ask, human-gated or “ASK Stiwi” seed${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
+  if(decisions.featured.length)$('asks-status').firstChild.after(' · ',inspect('featured',decisions.featured.length+' featured','Featured asks',decisions.featured));
   cite($('asks-status'),'./asks/query.json');
   cite($('asks-status'),'./asks/titles.json','Title query');
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
   order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Featured items are explicit asks; every other question and human gate follows in the same order.`;
-  if(decisions.featured.length)order.append(' ',inspect('featured',decisions.featured.length+' featured','Featured asks',decisions.featured));
   const cardFor=(row,index)=>{
     const key=JSON.stringify(row),cached=decisionCards.get(row.item||row.id);
     if(cached?.key===key){
@@ -296,7 +296,7 @@ export function renderAsks(view,reason,at,stale){
 export function renderLater(rows,reason,at,stale){
   const root=$('later');root.replaceChildren();
   if(!rows){unavailable(root,reason,at);mark($('later-status')).textContent='Later · unavailable';return;}
-  mark($('later-status')).replaceChildren(controls('later',rows,at,stale)('later',rows.length+' items','Later'),' answered later · checked '+stamp(at));
+  mark($('later-status')).replaceChildren(controls('later',rows,at,stale)('later',rows.length+(rows.length===1?' item':' items'),'Later'),' answered later · checked '+stamp(at));
   cite($('later-status'),'./later/query.json');
   if(!rows.length){root.append(el('p','Nothing marked later (label stiwi-later).','empty'));return;}
   for(const row of rows){const card=el('article',undefined,'ask later');card.append(el('div',row.title,'q'),el('div',[row.id,'P'+row.priority,row.status,'age '+(row.created?age(row.created):'unknown')].join(' · '),'meta'),recordButton(row.id,row.title));root.append(card);}
@@ -358,7 +358,7 @@ export function renderOverview(state,reasons,checked){
     const view=state.deploys,inspect=controls('deploys',view,checked.deploys,reasons.deploys);
     if(view.partial)deploys.append(inspect('events',`${deployTotal(view)} deploy events in 24 h · counts ${deployScope(view)}`,'Deployment events'));
     const outcomes=[['succeeded','applied','applied'],['rolledback','rolled back','rollback'],['failed','failed',counts.failed?'failed':'note']];
-    const outcome=(key,label,rows,kind,n)=>inspect(key,n+' '+label,'Deployments · '+label,rows.filter(r=>r.outcome===kind));
+    const outcome=(key,label,rows,kind,n,scope='Deployments')=>inspect(key,n+' '+label,scope+' · '+label,rows.filter(r=>r.outcome===kind));
     for(const [kind,label,cls] of outcomes){
       const button=outcome(kind,label,view.rows,kind,counts[kind]);
       button.classList.add(cls);
@@ -369,11 +369,11 @@ export function renderOverview(state,reasons,checked){
     for(const line of deploymentLines(deploymentGroups(view))){
       const rows=view.rows.filter(row=>line.services.includes(row.service));
       const key='services-'+JSON.stringify(line.services);
-      const item=el('li'),name=line.text.slice(0,line.text.lastIndexOf(' — '));
+      const item=el('li'),name=line.label;
       item.append(inspect(key,name,name+' deployments',rows),' — ');
       let separator='';
       for(const [kind,label] of outcomes)if(line.counts[kind]){
-        item.append(separator,outcome(key+kind,label,rows,kind,line.counts[kind]));
+        item.append(separator,outcome(key+kind,label,rows,kind,line.counts[kind],name));
         separator=', ';
       }
       if(line.problem)item.className='deployment-problem';

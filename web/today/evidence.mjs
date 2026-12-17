@@ -10,7 +10,7 @@ export function inspectButton(key,text,label,open){
   const button=element('button',text,'inspect');
   button.type='button';
   button.dataset.inspect=key;
-  button.setAttribute('aria-label','Inspect '+label);
+  button.setAttribute('aria-label',text&&!label.includes(text)?text+' · Inspect '+label:'Inspect '+label);
   button.setAttribute('aria-haspopup','dialog');
   button.addEventListener('click',()=>open(button));
   return button;

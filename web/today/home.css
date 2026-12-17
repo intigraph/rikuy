@@ -36,5 +36,5 @@
 html:has(.evidence[open]){overflow:hidden}
 .outcome-counts .inspect{padding:4px 8px;border-radius:4px;background:var(--accent-soft)}
 .tile span{display:block}
-.needs-you .source-status .inspect,.ask-order .inspect{min-height:24px;padding:0 2px}
+.needs-you .source-status .inspect{min-height:24px;padding:0 2px}
 .connection .inspect{min-height:24px;padding:0;color:inherit}

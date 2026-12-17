@@ -551,8 +551,7 @@ async function batchedCards(){
 }
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
-  await checkEvidence(browser,origin);
-  if(process.argv.includes('--evidence')){}else if(process.argv.includes('--board-load')){
+  if(process.argv.includes('--board-load')){
     const times=[];
     for(let i=0;i<10;i++){
       const run=await concurrentStartup({feed:true,load:true});
@@ -563,7 +562,10 @@ try {
     const median=(times[4]+times[5])/2;
     console.log('Last read median (ms)',median);
     assert.ok(median<5100);
+  }else if(process.argv.includes('--evidence')){
+    await checkEvidence(browser,origin);
   }else{
+    await checkEvidence(browser,origin);
     await slowDeploys(false);
     await slowDeploys(true);
     const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});

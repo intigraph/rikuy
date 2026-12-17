@@ -86,6 +86,10 @@ export async function checkEvidence(browser,origin){
     assert.doesNotMatch(await proof.textContent(),/event-1/);
     await fits();
     await close();
+    await page.getByRole('button',{name:/2 other services · applied/}).tap();
+    assert.equal(await proof.locator('article').count(),2);
+    assert.match(await proof.textContent(),/event-3.*event-4/s);
+    await close();
     await tap('changes');
     assert.equal(await proof.locator('article').count(),20);
     assert.match(await proof.textContent(),/More may exist/);

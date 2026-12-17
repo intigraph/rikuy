@@ -8,7 +8,7 @@ const sources={
   later:'daily_brief_later_v1'
 };
 
-export function coverage(view){
+function coverage(view){
   if(view.moreThan20)return 'Partial · 20+ active items. Only the selected 20 are available.';
   if(view.partial)return `Partial · ${view.atLeast}+ events. Counts cover only the latest ${view.rows.length}.`;
   if(view.atLimit)return 'Partial · latest 20 returned. More may exist.';
@@ -16,18 +16,18 @@ export function coverage(view){
   return 'Coverage limited to this validated read.';
 }
 
-function evidenceRow(row,read){
+function evidenceRow(row,read,source){
   const card=el('article');
-  if(row.event){
+  if(source==='deploys'){
     card.append(el('h3',(row.service||'Service UNKNOWN')+' · '+row.outcome),
       el('p',row.event),el('p',row.occurredAt),
       el('p',`Artifact ${row.artifact||'UNKNOWN'} · environment ${row.environment||'UNKNOWN'} · revision UNKNOWN`,'note'));
     return card;
   }
   card.append(el('h3',row.title),el('p',`${row.id} · revision ${row.revision??'UNKNOWN'}`));
-  if(row.closed)card.append(el('p','Closed '+row.closed));
+  if(source==='changes')card.append(el('p','Closed '+row.closed));
   else card.append(el('p',`Created ${row.created||'UNKNOWN'} · updated ${row.modified||'UNKNOWN'}`));
-  if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete','unavailable'));
+  if(source==='asks'&&row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete','unavailable'));
   if(read&&/^aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(row.id)){
     const open=inspectButton('record-'+row.id,'Open record','record for '+row.id,async trigger=>{
       const dialog=detailsDialog(trigger,row.id,'Back to evidence');
@@ -46,7 +46,7 @@ function evidenceRow(row,read){
 export function countControls(source,view,at,stale,read){
   return (key,text,label,rows=view.rows||view,badge)=>{
     const show=trigger=>{
-      const dialog=detailsDialog(trigger,label+' · '+rows.length+' returned');
+      const dialog=detailsDialog(trigger,label+' · '+rows.length+(source==='deploys'?' events':' items')+' returned');
       dialog.dataset.source=source;
       dialog.dataset.checked=String(at);
       const status=el('p',stale?'STALE · last successful read':'Selected snapshot','note');
@@ -54,7 +54,7 @@ export function countControls(source,view,at,stale,read){
       dialog.append(status,el('p',sources[source]+' · checked '+(Number.isFinite(at)?new Date(at).toISOString():'UNKNOWN'),'note'),
         el('p',coverage(view)));
       if(view.since)dialog.append(el('p','Since '+view.since+(view.until?' until '+view.until+' (exclusive)':'')));
-      for(const row of rows)dialog.append(evidenceRow(row,read));
+      for(const row of rows)dialog.append(evidenceRow(row,read,source));
       if(!rows.length)dialog.append(el('p','No matching rows in this read.'));
     };
     // The badge is a pointer shortcut. Keep the tab itself and its keyboard
