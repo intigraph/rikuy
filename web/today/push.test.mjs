@@ -71,3 +71,26 @@ test('Today has its own install identity, scope and entry point',async()=>{
   assert.equal(manifest.display,'standalone');
   assert.match(await readFile(new URL('./home.html',import.meta.url),'utf8'),/rel="manifest" href=".\/manifest.webmanifest"/);
 });
+for(const [statuses,expected] of [
+  [[410,204],['permission','post1','drop1','post2']],
+  [[410,410],['permission','post1','drop1','post2','drop2']],
+  [[502],['permission','post1']],
+  [[429],['permission','post1']]
+])test('enrollment handles '+statuses.join(' then ')+' within one tap',async()=>{
+  const root=settings(),disable={addEventListener(){}},select=root.querySelector;
+  root.querySelector=k=>k==='[data-disable]'?disable:select(k)??{};
+  const calls=[];
+  let n=0;
+  const pushManager={subscribe:async()=>{
+    const id=++n;
+    return {toJSON:()=>({id}),unsubscribe:async()=>{calls.push('drop'+id);return true;}};
+  }};
+  notificationSettings(root,{...config,pushRegistrationEnabled:true},{
+    Notification:{requestPermission:async()=>{calls.push('permission');return 'granted';}},
+    navigator:{serviceWorker:{register:async()=>({active:{},pushManager})}},
+    fetch:async(_,init)=>{calls.push('post'+JSON.parse(init.body).id);return {status:statuses[n-1]};}
+  });
+  await select('[data-enable]').click();
+  assert.deepEqual(calls,expected);
+  assert.equal(select('[role=status]').textContent.startsWith('Registered'),statuses.at(-1)===204);
+});
