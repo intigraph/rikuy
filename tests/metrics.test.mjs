@@ -81,3 +81,19 @@ test('weekly projections reject mixed snapshots, incomplete coverage and possibl
   assert.equal(view.weeks[0].created,0);
   assert.equal(view.weeks[0].closed,210);
 });
+
+test('weekly evidence retains only contributing certified days and exact UTC bounds',()=>{
+  const board=structuredClone(results.board);
+  const first=board[0].groups.shift();
+  board[0].total-=first.n;
+  const weeks=metricsView({...results,board},sources).weeks;
+  assert.deepEqual(weeks[0].evidence.created,[]);
+  assert.equal(weeks[0].created,0);
+  assert.deepEqual(weeks[0].evidence.closed,[{day:first.value,count:210}]);
+  assert.equal(weeks[0].evidence.tx,42);
+  assert.equal(weeks[0].evidence.from,sources.board.params.start);
+  assert.equal(weeks.at(-1).evidence.until,sources.board.params.end);
+  for(const week of weeks)for(const key of ['created','closed']){
+    assert.equal(week.evidence[key].reduce((sum,b)=>sum+b.count,0),week[key]);
+  }
+});
