@@ -75,7 +75,7 @@ for(const changeTx of ['stable','once','repeated'])test('bounded projection curs
  else{const view=await read(null,new AbortController().signal);assert.equal(view.rows.length,51);assert.equal(view.tx,changeTx==='once'?124:123);assert.equal(view.more,false);}
  assert.equal(calls.length,changeTx==='stable'?2:4);
  if(calls.length>2)assert.deepEqual(calls.slice(2),calls.slice(0,2));
- assert.deepEqual(calls[1].after,{entity:workDef.itemPrefix+'aegis-f49',graph:workDef.graph});
+ assert.deepEqual(calls[1].after,{entity:projectionRow(49).entity,graph:workDef.graph});
 });
 test('held summary renders only owners holding work and counts the rest, ephemeral jobs included',()=>{
   const agents=[entry('lead',1),entry('eph-merge-1a',2),entry('eph-review-2b',3),entry('quiet',4,'ceiling'),entry('eph-task-3c',5),entry('up',6,'live')];
