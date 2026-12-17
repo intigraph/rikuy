@@ -1,3 +1,4 @@
+import {checkRecords} from './check-records.mjs';
 import {checkEvidence} from './check-evidence.mjs';
 // Exercise the published module graph: HTML/watchdog success alone is insufficient.
 import assert from 'node:assert/strict';
@@ -564,8 +565,10 @@ try {
     assert.ok(median<5100);
   }else if(process.argv.includes('--evidence')){
     await checkEvidence(browser,origin);
+    await checkRecords(browser,origin);
   }else{
     await checkEvidence(browser,origin);
+    await checkRecords(browser,origin);
     await slowDeploys(false);
     await slowDeploys(true);
     const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});
