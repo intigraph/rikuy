@@ -5,7 +5,7 @@ export function vapidKey(value){
   if(bytes.length!==65||bytes[0]!==4)throw new Error('Notifications need an uncompressed P-256 public key.');
   return bytes;
 }
-export async function subscribeForPush(config,{Notification,navigator}){
+async function prepareSubscription(config,{Notification,navigator}){
   if(config.notificationsEnabled!==true)throw new Error('Notifications are not enabled on this deployment.');
   const applicationServerKey=vapidKey(config.pushVapidPublicKey);
   if(!Notification||!navigator.serviceWorker)throw new Error('Notifications are unavailable in this browser.');
@@ -21,7 +21,11 @@ export async function subscribeForPush(config,{Notification,navigator}){
       worker.addEventListener('statechange',check);check();
     });
   }
-  const subscription=await registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
+  return ()=>registration.pushManager.subscribe({userVisibleOnly:true,applicationServerKey});
+}
+export async function subscribeForPush(config,env){
+  const subscribe=await prepareSubscription(config,env);
+  const subscription=await subscribe();
   return JSON.stringify(subscription.toJSON(),null,2);
 }
 export function notificationSettings(root,config,env=globalThis){
@@ -40,7 +44,9 @@ export function notificationSettings(root,config,env=globalThis){
     const response=await env.fetch('/today/push/subscriptions',{method,body,
       headers:{'Content-Type':'application/json'},credentials:'same-origin',
       redirect:'error',signal:AbortSignal.timeout(20000)});
+    if(method==='POST'&&response.status===410)return false;
     if(response.status!==204)throw new Error('Registration failed. Try again when Brief is connected.');
+    return true;
   }
   if(automatic)disable.addEventListener('click',async()=>{
     button.disabled=disable.disabled=true;
@@ -62,16 +68,23 @@ export function notificationSettings(root,config,env=globalThis){
   button.addEventListener('click',async()=>{
     button.disabled=true;status.textContent='Requesting notifications…';
     try{
-      const body=await subscribeForPush(config,env);
       if(automatic){
+        const subscribe=await prepareSubscription(config,env);
         disable.hidden=false;
         disable.disabled=true;
-        await register('POST',body);
+        // A provider-confirmed expired endpoint cannot receive a test. Replace
+        // it once without prompting again. Never replay an uncertain send.
+        for(let attempt=0;attempt<2;attempt++){
+          const sub=await subscribe();
+          if(await register('POST',JSON.stringify(sub.toJSON())))break;
+          await sub.unsubscribe();
+          if(attempt===1)throw new Error('Push subscription expired. Try enabling notifications again.');
+        }
         status.textContent='Registered. Check for a test notification from Brief.';
         button.textContent='Send another test';
         return;
       }
-      packet.value=body;packet.hidden=false;copy.hidden=false;status.textContent='Subscription ready. Copy this packet for your operator to register.';button.textContent='Export subscription again';}
+      packet.value=await subscribeForPush(config,env);packet.hidden=false;copy.hidden=false;status.textContent='Subscription ready. Copy this packet for your operator to register.';button.textContent='Export subscription again';}
     catch(error){status.textContent=error.message;}
     finally{button.disabled=false;if(disable)disable.disabled=false;}
   });
