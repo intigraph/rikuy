@@ -44,10 +44,13 @@ const request=async(url,options={})=>{
     status=undefined;
     const response=await fetch(input,{...init,headers});status=response.status;return response;
   }});}
-  catch(error){throw new Error(status>=400?`Reader returned HTTP ${status}`:error.message);}
+  catch(error){
+    if(error.abortCause==='deadline'&&options.body?.name==='daily_brief_watch_semweb_v1')
+      throw new Error('Semweb read exceeded six seconds');
+    throw new Error(status>=400?`Reader returned HTTP ${status}`:error.message);}
 };
 const reason=key=>reasons[key]||(state[key]===undefined?'no verified response received yet':'source read or validation failed');
-let clients=[],ended=false,feed=null,feedState='off';
+let watchClient,clients=[],ended=false,feed=null,feedState='off';
 let watchStorage;try{watchStorage=window.localStorage;}catch{/* browser-local state is optional */}
 const previousWatchSeen=watchSeen(watchStorage,now());
 function renderRows(){
@@ -138,6 +141,16 @@ function renderWatchPanel(){
   const view={watches:{semweb:state.watches?{state:'observed',rows:state.watches,query:'daily_brief_watch_semweb_v1'}:{state:'UNKNOWN',reason:reason('watches')}} ,watchSeen:previousWatchSeen};
   mark($('watches')).replaceChildren(renderWatches(document,view));
   mark($('watches-status')).textContent=state.watches?'Last successful semweb check '+stamp(checked.watches):'Semweb coverage UNKNOWN · '+reason('watches');
+  if(watchClient&&reasons.watches){
+    const retry=el('button','Check Semweb again','record-link');
+    retry.type='button';
+    retry.onclick=()=>{
+      if(!watchClient.active||watchClient.busy)return;
+      retry.disabled=true;
+      watchClient.kick('reload');
+    };
+    $('watches-status').append(' ',retry);
+  }
 }
 function render(){
   refreshNotice(checked,reasons);
@@ -199,7 +212,7 @@ async function main(){
   const expect=(definition,name)=>{if(definition.name!==name)throw new Error('Query manifest identity changed');return definition;};
   await Promise.all([
     boot('changes',['./changes/query.json','./changes/admission.json'],async([definition,admission])=>new PriorityClient({definition,decode:decodeChanges,getParams:()=>changesParams(now()),deadlineMs:6000,refreshMs:15000,status:status('changes'),render:update('changes'),read:await changesReader({request,endpoint,definition,admission})})),
-    boot('watches',['./watches/admission.json'],([admission])=>{const definition=watchDefinition(WATCHES[0]);return new PriorityClient({definition,decode:(body,def,time,params)=>validateWatch(body,def,params,time),getParams:()=>watchParams(now()),deadlineMs:null,refreshMs:60000,status:status('watches'),render:update('watches'),read:semwebReader({request,endpoint,definition,admission})});}),
+    boot('watches',['./watches/admission.json'],([admission])=>{const definition=watchDefinition(WATCHES[0]);watchClient=new PriorityClient({definition,decode:(body,def,time,params)=>validateWatch(body,def,params,time),getParams:()=>watchParams(now()),deadlineMs:null,refreshMs:60000,status:status('watches'),render:update('watches'),read:semwebReader({request,endpoint,definition,admission})});return watchClient;}),
     boot('asks',['./asks/query.json','./asks/titles.json','./asks/item.json','./asks/control.json','./asks/items.json','./asks/requests.json'],([ask,titles,item,control,items,requests])=>{
       const definitions={asks:expect(ask,'daily_brief_asks_v6'),titles:expect(titles,'daily_brief_ask_titles_v2'),item:expect(item,'daily_brief_ask_item_v4'),items:expect(items,'daily_brief_ask_items_v3')};
       const batch=batchChoicesReader({request:paint,endpoint,definition:expect(items,'daily_brief_ask_items_v3')});

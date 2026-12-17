@@ -62,18 +62,20 @@ test('explicit local expiry is UNKNOWN even with a recent timestamp and retains 
   assert.equal(view.unknown,1);assert.deepEqual(ownerBatches(view)[0].owners,[headDef.principalPrefix+'worker']);
 });
 
-for(const changeTx of [false,true])test('bounded projection cursor paging '+(changeTx?'refuses changed transaction':'keeps one transaction'),async()=>{
+for(const changeTx of ['stable','once','repeated'])test('bounded projection cursor paging '+changeTx,async()=>{
  const control=JSON.parse(fs.readFileSync(new URL('../asks/control.json',import.meta.url))),calls=[];
  const request=async(url,{body:b})=>{
   if(url.endsWith('/ask'))return b.name===headDef.name?body(head()):reply(control,[{item:'https://seeds.local/item/aegis-blh.1',revision:1}]);
   calls.push(b);
-  if(!b.after){const rows=Array.from({length:50},(_,i)=>projectionRow(i));return {...projection(rows),truncated:true,next_after:{entity:rows.at(-1).entity,graph:workDef.graph}};}
-  return {...projection([projectionRow(50)]),tx:changeTx?124:123};
+  if(!b.after){const rows=Array.from({length:50},(_,i)=>projectionRow(i));return {...projection(rows),tx:calls.length>2&&changeTx==='once'?124:123,truncated:true,next_after:{entity:rows.at(-1).entity,graph:workDef.graph}};}
+  return {...projection([projectionRow(50)]),tx:changeTx==='stable'?123:124};
  };
  const read=heldReader({request,endpoint:'https://example.test',head:headDef,work:workDef,control,now:()=>now});
- if(changeTx)await assert.rejects(read(null,new AbortController().signal),/restart required/);
- else{const view=await read(null,new AbortController().signal);assert.equal(view.rows.length,51);assert.equal(view.tx,123);assert.equal(view.more,false);}
- assert.equal(calls.length,2);assert.deepEqual(calls[1].after,{entity:workDef.itemPrefix+'aegis-f49',graph:workDef.graph});
+ if(changeTx==='repeated')await assert.rejects(read(null,new AbortController().signal),/restart required/);
+ else{const view=await read(null,new AbortController().signal);assert.equal(view.rows.length,51);assert.equal(view.tx,changeTx==='once'?124:123);assert.equal(view.more,false);}
+ assert.equal(calls.length,changeTx==='stable'?2:4);
+ if(calls.length>2)assert.deepEqual(calls.slice(2),calls.slice(0,2));
+ assert.deepEqual(calls[1].after,{entity:workDef.itemPrefix+'aegis-f49',graph:workDef.graph});
 });
 test('held summary renders only owners holding work and counts the rest, ephemeral jobs included',()=>{
   const agents=[entry('lead',1),entry('eph-merge-1a',2),entry('eph-review-2b',3),entry('quiet',4,'ceiling'),entry('eph-task-3c',5),entry('up',6,'live')];
