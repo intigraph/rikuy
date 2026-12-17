@@ -93,7 +93,7 @@ test('one snapshot race restarts from active and returns only the new snapshot',
  const view=await readMetrics(request,{now:at});
  assert.equal(calls[4].group_by,'key');assert.equal(view.tx,8);
  assert.equal(view.active_total,12);assert.equal(view.created_total,12);assert.equal(view.closed_total,11);
- assert.equal(calls.length,9);
+ assert.equal(calls.length,8);
 });
 test('persistent snapshot races stop after exactly three whole-bundle attempts',async()=>{
  const {request,calls}=protocol((a,b,n)=>{a.tx=n;});
@@ -155,4 +155,29 @@ test('validity overlaps aggregates but a snapshot restart drains the outstanding
  assert.equal(view.tx,8);
  assert.equal(view.validity_rows,2);
  assert.equal(calls[5].after,undefined);
+});
+
+test('retry uses only matching evidence after verifying the new prefix',async()=>{
+ for(const [scenario,expected] of [['same',7],['new cursor',8],['new tx',9]]){
+  const {request,calls}=protocol((a,b,n)=>{
+   if(n>=3)a.tx=scenario==='new tx'&&n>=5?9:8;
+   if(a.next_after)a.next_after.token=scenario==='new cursor'&&n>=5?'new':'old';
+  });
+  const view=await readMetrics(request,{now:at});
+  assert.equal(view.validity_rows,2);
+  assert.equal(view.tx,scenario==='new tx'?9:8);
+  assert.equal(calls.length,expected,scenario);
+  if(scenario==='new cursor')assert.equal(calls.at(-2).after.token,'new');
+ }
+});
+
+test('reused responses still require complete and unambiguous evidence',async()=>{
+ for(const corrupt of [a=>{a.multi_valued_rows=1;},a=>{a.rows[0].plain.created=true;}]){
+  const {request,calls}=protocol((a,b,n)=>{
+   if(n>=3)a.tx=8;
+   if(n===4)corrupt(a);
+  });
+  await assert.rejects(readMetrics(request,{now:at}),/Ambiguous|datatypes/);
+  assert.equal(calls.length,6);
+ }
 });
