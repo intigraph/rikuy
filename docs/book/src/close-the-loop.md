@@ -98,19 +98,25 @@ Defaults until the operator rules otherwise:
 - No quiet hours.
 - Pushes for the same trigger within a minute merge into one.
 
+Install Brief from Today using **Install Brief** or the browser’s Add to Home Screen command. Today uses its own app identity and scope. The separate Offline preview keeps its own launch URL.
+
 The client is shipped off: `notificationsEnabled=false` and an empty
 `pushVapidPublicKey` in Today’s deployment-owned `reader-config.mjs`. Admitting
 notifications requires a public, uncompressed P-256 VAPID key in base64url form.
 In Today settings, an explicit Enable notifications tap requests permission,
 activates the local notification worker and exports a copyable subscription JSON
-packet. The operator registers that private packet separately; the page never
-uploads it. Permission alone does not prove sender registration or phone delivery.
+packet for manual registration by default. When the deployment also sets
+`pushRegistrationEnabled=true`, the explicit tap sends that packet to the
+same-origin `/today/push/subscriptions` endpoint instead. A 204 response means
+the sender accepted the registration and test. Check for “Brief notifications
+are on” before relying on delivery. Turn off notifications removes the registration
+and unsubscribes the browser. Permission alone does not prove sender registration or phone delivery.
 
 The worker accepts at most 2 KiB of JSON with `kind` (`new-ask`, `expiring-ask`,
 `unheard`), a positive integer `count` (at most 1,000,000), and a same-origin `url`.
 Only the count appears in the notification title. Invalid, unknown or oversized
 payloads show “Cards need you” and open Today. Click targets are checked again
-before opening. No sender, private VAPID key or deployment activation is included.
+before opening. The deployment owns the sender, private VAPID key and activation.
 
 ## Acceptance probes
 

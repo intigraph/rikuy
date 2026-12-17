@@ -1,0 +1,11 @@
+{
+  "id": "/today/",
+  "name": "Aegis Daily Brief",
+  "short_name": "Brief",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#101820",
+  "theme_color": "#172b38",
+  "icons": [{"src":"./brief.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]
+}

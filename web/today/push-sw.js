@@ -9,6 +9,7 @@ function pushNotice(text,origin){
   if(typeof text!=='string'||new TextEncoder().encode(text).length>MAX_PUSH_BYTES)return generic;
   try{
     const payload=JSON.parse(text);
+    if(payload?.kind==='test')return {title:'Brief notifications are on',options:{data:generic.options.data}};
     if(!payload||!['new-ask','expiring-ask','unheard'].includes(payload.kind)||!Number.isSafeInteger(payload.count)||payload.count<1||payload.count>1000000)return generic;
     const url=pushTarget(payload.url,origin);
     if(!url)return generic;

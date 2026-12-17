@@ -41,3 +41,33 @@ test('oversized, malformed, unknown and invalid payloads show generic notice',as
 test('click handler independently refuses foreign and unsafe URLs',async()=>{
   const w=await worker();for(const url of ['https://other.example/','//other.example/','javascript:alert(1)','https://user@brief.example/'])await w.click(url);assert.deepEqual(w.opened,[]);
 });
+test('automatic enrollment stays same-origin, opt-in only and revocable',async()=>{
+  const nodes=new Map(),calls=[];
+  const root={querySelector(selector){
+    if(!nodes.has(selector))nodes.set(selector,{hidden:true,addEventListener(type,fn){this[type]=fn;}});
+    return nodes.get(selector);
+  }};
+  const subscription={toJSON:()=>({endpoint:'https://push.example/test'}),unsubscribe:async()=>calls.push('unsubscribe')};
+  const worker={active:{},pushManager:{subscribe:async()=>subscription,getSubscription:async()=>subscription}};
+  const env={Notification:{requestPermission:async()=>{calls.push('permission');return 'granted';}},
+    navigator:{serviceWorker:{register:async()=>worker,getRegistration:async()=>worker}},
+    fetch:async(path,init)=>{calls.push([path,init.method,init.redirect]);return {status:204};}};
+  notificationSettings(root,{...config,pushRegistrationEnabled:true},env);
+  assert.deepEqual(calls,[]);
+  await nodes.get('[data-enable]').click();
+  assert.equal(nodes.get('textarea').hidden,true);
+  assert.match(nodes.get('[role=status]').textContent,/Registered/);
+  await nodes.get('[data-disable]').click();
+  assert.deepEqual(calls,['permission',['/today/push/subscriptions','POST','error'],['/today/push/subscriptions','DELETE','error'],'unsubscribe']);
+});
+test('test notification never shows supplied text',async()=>{
+  const notice=await (await worker()).push(JSON.stringify({kind:'test',title:'private'}));
+  assert.deepEqual([notice.title,notice.options.data.url],['Brief notifications are on','https://brief.example/today/']);
+});
+test('Today has its own install identity, scope and entry point',async()=>{
+  const base=new URL('https://brief.example/today/');
+  const manifest=JSON.parse(await readFile(new URL('./manifest.webmanifest',import.meta.url)));
+  for(const k of ['id','scope','start_url'])assert.equal(new URL(manifest[k],base).href,base.href);
+  assert.equal(manifest.display,'standalone');
+  assert.match(await readFile(new URL('./home.html',import.meta.url),'utf8'),/rel="manifest" href=".\/manifest.webmanifest"/);
+});

@@ -1,4 +1,4 @@
-// Local enrollment only. The operator registers this packet separately.
+// Only deployments with explicit registration enabled send a subscription to this origin.
 export function vapidKey(value){
   if(typeof value!=='string'||!/^[A-Za-z0-9_-]{87}$/.test(value))throw new Error('Notifications need a valid deployment public key.');
   const bytes=Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')+'='),c=>c.charCodeAt(0));
@@ -28,11 +28,52 @@ export function notificationSettings(root,config,env=globalThis){
   if(config.notificationsEnabled!==true)return;
   root.hidden=false;
   const button=root.querySelector('[data-enable]'),status=root.querySelector('[role=status]'),packet=root.querySelector('textarea'),copy=root.querySelector('[data-copy]');
+  const automatic=config.pushRegistrationEnabled===true;
+  const disable=root.querySelector('[data-disable]');
+  const label=root.querySelector('[data-packet]');
+  if(label)label.hidden=automatic;
+  if(automatic){
+    root.querySelector('[data-manual]').hidden=true;
+    root.querySelector('p').textContent='Enable to register this browser with Brief and receive a test notification. Lock-screen notices show counts only.';
+  }
+  async function register(method,body){
+    const response=await env.fetch('/today/push/subscriptions',{method,body,
+      headers:{'Content-Type':'application/json'},credentials:'same-origin',
+      redirect:'error',signal:AbortSignal.timeout(20000)});
+    if(response.status!==204)throw new Error('Registration failed. Try again when Brief is connected.');
+  }
+  if(automatic)disable.addEventListener('click',async()=>{
+    button.disabled=disable.disabled=true;
+    try{
+      const worker=await env.navigator.serviceWorker.getRegistration(new URL('./',import.meta.url));
+      const sub=await worker?.pushManager.getSubscription();
+      if(sub){await register('DELETE',JSON.stringify(sub.toJSON()));await sub.unsubscribe();}
+      status.textContent='Notifications off.';
+      button.textContent='Enable notifications';
+      disable.hidden=true;
+    }catch{status.textContent='Could not turn off notifications. Retry or block them in browser settings.';}
+    finally{button.disabled=disable.disabled=false;}
+  });
+  if(automatic&&env.Notification?.permission==='granted'){
+    disable.hidden=false;
+    button.textContent='Register and send a test';
+    status.textContent='Browser permission granted. Send a test to confirm delivery.';
+  }
   button.addEventListener('click',async()=>{
     button.disabled=true;status.textContent='Requesting notifications…';
-    try{packet.value=await subscribeForPush(config,env);packet.hidden=false;copy.hidden=false;status.textContent='Subscription ready. Copy this packet for your operator to register.';button.textContent='Export subscription again';}
+    try{
+      const body=await subscribeForPush(config,env);
+      if(automatic){
+        disable.hidden=false;
+        disable.disabled=true;
+        await register('POST',body);
+        status.textContent='Registered. Check for a test notification from Brief.';
+        button.textContent='Send another test';
+        return;
+      }
+      packet.value=body;packet.hidden=false;copy.hidden=false;status.textContent='Subscription ready. Copy this packet for your operator to register.';button.textContent='Export subscription again';}
     catch(error){status.textContent=error.message;}
-    finally{button.disabled=false;}
+    finally{button.disabled=false;if(disable)disable.disabled=false;}
   });
   copy.addEventListener('click',async()=>{
     try{await env.navigator.clipboard.writeText(packet.value);status.textContent='Subscription packet copied.';}
