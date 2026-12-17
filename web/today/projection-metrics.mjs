@@ -32,7 +32,7 @@ const instant=value=>typeof value==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?
 class SnapshotChanged extends Error{
   constructor(){super('Projection snapshot changed; discard the incomplete bundle.');}
 }
-// Restart the entire bundle at most twice on a changed tx. All three attempts
+// Restart the entire bundle at most twice on an unproven tx change. All three attempts
 // share the caller's five-second deadline; counts never cross snapshots.
 export async function readMetrics(request,{signal,now=Date.now()}={}){
   let previous;
@@ -45,7 +45,9 @@ export async function readMetrics(request,{signal,now=Date.now()}={}){
 }
 async function readBundle(request,{signal,now,previous:retry,changed}){
   const window=statsWindow(now),bodies=metricRequests(window);
-  let tx;
+  // One store-bound request function and one projection/ordered graph list.
+  // A gap anywhere in this attempt permanently rules out mixing transactions.
+  let tx,token,mixed=false;
   const read=async body=>{
     if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
     // Only the mismatched pair can supply evidence for the next attempt.
@@ -56,11 +58,15 @@ async function readBundle(request,{signal,now,previous:retry,changed}){
     const answer=candidate&&candidate.tx===tx?candidate:await request(body,signal);
     if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
     integer(answer?.tx);
-    if(tx!==undefined&&answer.tx!==tx){
+    const proof=answer.validity;
+    if(tx===undefined)token=typeof proof==='string'&&proof.trim()!==''?proof:null;
+    else if(proof!==token)token=null;
+    mixed ||= tx!==undefined&&answer.tx!==tx;
+    if(mixed&&token===null){
       changed.set(key,answer);
       throw new SnapshotChanged();
     }
-    tx=answer.tx;
+    tx=Math.max(tx??0,answer.tx);
     if(answer.multi_valued_rows!==0)throw Error('Ambiguous projection rows.');
     return answer;
   };
@@ -137,9 +143,7 @@ export class StatsClient{
   start(){if(this.active)return;this.active=true;this.generation++;return this.tick();}
   pause(){this.active=false;this.generation++;this.cancel(this.timer);this.controller?.abort(abortReason('navigation'));}
 }
-// Every independently read answer must name the same snapshot. A changed tx
-// invalidates the bundle. readMetrics restarts within its bounded attempt count;
-// StatsClient retains last-good data as STALE when a refresh fails.
+// Standalone answers have no shared request scope. Require one transaction.
 export function snapshotTx(answers){
   if(!Array.isArray(answers)||!answers.length)throw Error('No projection evidence.');
   let tx;

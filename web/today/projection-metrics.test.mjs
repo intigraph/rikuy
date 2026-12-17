@@ -182,20 +182,85 @@ test('reused responses still require complete and unambiguous evidence',async()=
  }
 });
 
-test('eight-page scan rechecks the entire prefix even at the final cursor',async()=>{
- for(const [changeAt,expected] of [[Infinity,11],[3,13],[4,14],[5,15],[11,21]]){
+test('eight-page scan avoids repeat reads only with complete projection validity',async()=>{
+ for(const certified of [false,true]){
+  for(const [changeAt,expected] of [[Infinity,11],[3,13],[4,14],[5,15],[11,21]]){
+   const {request,calls}=protocol((answer,body,n)=>{
+    if(certified)answer.validity='opaque:one';
+    if(n>=changeAt)answer.tx=8;
+    if(!answer.rows)return;
+    const page=body.after?Number(body.after.entity.split('/').at(-1))+1:1;
+    const row=sourceRow(String(page));
+    answer.rows=[row];answer.truncated=page<8;
+    if(answer.truncated)answer.next_after={graph,entity:row.entity};
+   });
+   const view=await readMetrics(request,{now:at});
+   assert.equal(view.tx,changeAt===Infinity?7:8);
+   assert.equal(view.validity_pages,8);
+   assert.equal(view.validity_rows,8);
+   assert.equal(calls.length,certified?11:expected);
+  }
+ }
+});
+
+test('every aggregate and page must agree before and after a transaction change',async()=>{
+ for(const changeAt of [2,5]){
+  for(const badAt of [1,2,3,4,5]){
+   for(const invalid of [undefined,null,'','  ',17,{},['proof'],'proof ']){
+    const {request,calls}=protocol((answer,body,n)=>{
+     answer.tx=n<changeAt?7:8;
+     if(n!==badAt)answer.validity='proof';
+     else if(invalid!==undefined)answer.validity=invalid;
+    });
+    const view=await readMetrics(request,{now:at});
+    assert.equal(view.tx,8);
+    assert.equal(calls.filter(body=>body.group_by==='key').length,2);
+   }
+  }
+ }
+});
+
+test('same transaction needs no proof and matching proof tolerates repeated churn',async()=>{
+ for(const churn of [false,true]){
   const {request,calls}=protocol((answer,body,n)=>{
-   if(n>=changeAt)answer.tx=8;
-   if(!answer.rows)return;
-   const page=body.after?Number(body.after.entity.split('/').at(-1))+1:1;
-   const row=sourceRow(String(page));
-   answer.rows=[row];answer.truncated=page<8;
-   if(answer.truncated)answer.next_after={graph,entity:row.entity};
+   answer.validity=churn?'opaque':n===2?'different':null;
+   if(churn)answer.tx=20-n;
   });
   const view=await readMetrics(request,{now:at});
-  assert.equal(view.tx,changeAt===Infinity?7:8);
-  assert.equal(view.validity_pages,8);
-  assert.equal(view.validity_rows,8);
-  assert.equal(calls.length,expected);
+  assert.equal(view.tx,churn?19:7);
+  assert.equal(calls.length,5);
  }
+});
+
+test('a projected write discards the prefix and follows only the rebuilt cursor',async()=>{
+ const {request,calls}=protocol((answer,body,n)=>{
+  const changed=n>=4;
+  answer.tx=changed?8:7;
+  answer.validity=changed?'new':'old';
+  if(answer.next_after)answer.next_after.token=answer.validity;
+  if(changed&&answer.groups){answer.groups[0].n++;answer.total++;}
+ });
+ const view=await readMetrics(request,{now:at});
+ assert.equal(view.active_total,3);
+ assert.equal(view.created_total,3);
+ assert.deepEqual(calls.filter(b=>b.after).map(b=>b.after.token),['old','new']);
+});
+
+test('matching proof cannot excuse invalid data or malformed transaction ids',async()=>{
+ for(const corrupt of [a=>{a.tx=-1;},a=>{a.multi_valued_rows=1;},a=>{a.rows[0].plain.created=true;}]){
+  const {request,calls}=protocol((answer,body,n)=>{
+   answer.validity='same';answer.tx=n;
+   if(n===4)corrupt(answer);
+  });
+  await assert.rejects(readMetrics(request,{now:at}),/Invalid|Ambiguous|datatypes/);
+  assert.equal(calls.length,4);
+ }
+});
+
+test('persistent projected changes exhaust three attempts even with valid tokens',async()=>{
+ const {request,calls}=protocol((answer,body,n)=>{
+  answer.tx=n;answer.validity=String(n);
+ });
+ await assert.rejects(readMetrics(request,{now:at}),/snapshot changed/);
+ assert.equal(calls.length,6);
 });

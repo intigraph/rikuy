@@ -15,29 +15,34 @@ The page limiter shares identical in-flight reads. A snapshot restart
 happens after the pair has drained, so in-flight sharing alone cannot
 eliminate the repeat.
 
-The table adds four weekly POSTs to the model test counts for Board
-stats. The first changed request is numbered within Board stats alone.
-These cases assume the cursor path stays identical and the new transaction
-remains stable.
+The eight-page test in `web/today/projection-metrics.test.mjs` counts Board
+requests. The startup model adds four weekly and 18 other POSTs to each
+count. The first changed request is numbered within Board stats alone.
+The cursor path stays identical and the new transaction remains stable.
 
-| First changed request | Before | After | After with 18 other POSTs |
-| --- | ---: | ---: | ---: |
-| None | 15 | 15 | 33 |
-| 3 | 19 | 17 | 35 |
-| 4 | 19 | 18 | 36 |
-| 5 | 21 | 19 | 37 |
-| 11 (last page) | 26 | 25 | 43 |
+| First changed request | Board without proof | Board with matching proof | Startup without proof | Startup with matching proof |
+| --- | ---: | ---: | ---: | ---: |
+| None | 11 | 11 | 33 | 33 |
+| 3 | 13 | 11 | 35 | 33 |
+| 4 | 14 | 11 | 36 | 33 |
+| 5 | 15 | 11 | 37 | 33 |
+| 11 (last page) | 21 | 11 | 43 | 33 |
 
 The browser race test cycles through requests 3, 4 and 5. The last-page
-case is a model counterexample to a universal limit below 38. Ten reads
-already belong to the old transaction. Even if the last page can be reused,
+case illustrates why 38 is still no universal bound. Without proof, ten
+reads belong to the old transaction. Even if the last page can be reused,
 the reader must prove the new prefix and all three aggregates. A changed
-cursor also requires a new page. Reusing the old prefix could miss an
-insertion, deletion or invalid row.
+cursor also requires a new page.
 
-To remove this retry cost the projection service would need to pin a
-snapshot across both graphs, all three aggregates and every continuation
-for the five-second read budget, including the first concurrent pair.
-An alternative is one atomic response with the aggregates and an equivalent
-complete validity proof. Neither is requested by this client. Even with
-pinning, the total also depends on page count and other startup reads.
+Projection validity is optional and off by default on the server. Within
+one Board attempt, the endpoint, projection and ordered graph list are
+fixed. If transactions differ, every page and all three aggregates must
+carry exactly the same nonblank opaque `validity` string. An unrelated
+write can then leave all eleven responses usable without a separate check.
+The displayed transaction is the highest observed for those equivalent
+rows. A single transaction still needs no token.
+
+A projected write changes the token. Missing, malformed or unequal proof
+across transactions restarts the whole bundle, even if the gap occurred
+before the transaction changed. All three attempts share one five-second
+deadline. Page count, unrelated traffic and retries still affect startup.
