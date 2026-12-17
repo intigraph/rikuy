@@ -41,7 +41,7 @@ export async function readMetrics(request,{signal,now=Date.now()}={}){
   }
 }
 async function readBundle(request,{signal,now}){
-  const window=statsWindow(now),bodies=metricRequests(window),answers=[];
+  const window=statsWindow(now),bodies=metricRequests(window);
   let tx;
   const read=async body=>{
     if(signal?.aborted)throw Error('Stats exceeded the five-second budget.');
@@ -54,14 +54,42 @@ async function readBundle(request,{signal,now}){
     return answer;
   };
   const aggregates={};
-  for(const key of ['active','created','closed']){
-    const answer=await read(bodies[key]);snapshotTx([answer]);answers.push(answer);
+  const aggregate=async key=>{
+    const answer=await read(bodies[key]);snapshotTx([answer]);
     if(!Array.isArray(answer.groups))throw Error('Missing projection groups.');
     const total=integer(answer.total);let sum=0;
     for(const group of answer.groups){scoped(group);sum+=integer(group.n);}
     if(sum!==total)throw Error('Projection totals disagree with their groups.');
     aggregates[key]=answer;
+  };
+  let after,previous,pages=0,rows=0;const seen=new Set();
+  let complete=false;
+  const validity=async()=>{
+    const page=await read({...bodies.validity,...(after?{after}:{})});pages++;
+    if(!Array.isArray(page.rows)||page.rows.length>1000||typeof page.truncated!=='boolean')throw Error('Invalid validity page.');
+    for(const row of page.rows){
+      scoped(row);const key=[row.graph,row.entity],c=row.columns;
+      const identity=JSON.stringify(key);if(seen.has(identity))throw Error('Validity pagination repeated a row.');seen.add(identity);
+      if(row.multi!==false||row.key_plain!==true||!c||typeof c.identifier!=='string'||row.entity!=='https://seeds.local/item/'+encodeURIComponent(c.identifier)||typeof c.title!=='string'||!Number.isInteger(c.priority)||c.priority<0||c.priority>4||!instant(c.created)||(c.closed!==null&&c.closed!==undefined&&!instant(c.closed)))throw Error('Board source fields are invalid.');
+      if(row.plain?.identifier!==true||row.plain?.title!==true||row.plain?.priority!==false||row.plain?.created!==false||(c.closed!=null&&row.plain?.closed!==false))throw Error('Board source datatypes are invalid.');
+      previous=key;rows++;
+    }
+    if(!page.truncated){complete=true;return;}
+    after=page.next_after;
+    if(!page.rows.length||!after||after.graph!==previous[0]||after.entity!==previous[1])throw Error('Missing validity continuation.');
+  };
+  // Pair each aggregate with one independent validity page. Drain both
+  // before following a cursor or restarting so attempts never overlap.
+  for(const key of ['active','created','closed']){
+    const pair=[aggregate(key)];
+    if(!complete)pair.push(validity());
+    const results=await Promise.allSettled(pair);
+    const failures=results.filter(result=>result.status==='rejected');
+    const failure=failures.find(result=>!(result.reason instanceof SnapshotChanged))??failures[0];
+    if(failure)throw failure.reason;
   }
+  while(!complete&&pages<100)await validity();
+  if(!complete||!rows)throw Error('Validity coverage is missing or exceeds 100 pages.');
   const days=[];
   for(let at=Date.parse(window.start);at<Date.parse(window.end);at+=86400000)days.push({day:new Date(at).toISOString().slice(0,10),created:0,closed:0,closed_p0:0,closed_p1:0});
   const byDay=new Map(days.map(d=>[d.day,d])),active={};
@@ -79,23 +107,6 @@ async function readBundle(request,{signal,now}){
     if(!day||!Number.isInteger(priority)||priority<0||priority>4||JSON.stringify(group.plain)!=='[true,false]')throw Error('Invalid closed-day/priority bucket.');
     day.closed+=group.n;if(priority===0)day.closed_p0+=group.n;if(priority===1)day.closed_p1+=group.n;
   }
-  let after,previous,pages=0,rows=0;const seen=new Set();
-  for(;pages<100;){
-    const page=await read({...bodies.validity,...(after?{after}:{})});pages++;
-    if(!Array.isArray(page.rows)||page.rows.length>1000||typeof page.truncated!=='boolean')throw Error('Invalid validity page.');
-    for(const row of page.rows){
-      scoped(row);const key=[row.graph,row.entity],c=row.columns;
-      const identity=JSON.stringify(key);if(seen.has(identity))throw Error('Validity pagination repeated a row.');seen.add(identity);
-      if(row.multi!==false||row.key_plain!==true||!c||typeof c.identifier!=='string'||row.entity!=='https://seeds.local/item/'+encodeURIComponent(c.identifier)||typeof c.title!=='string'||!Number.isInteger(c.priority)||c.priority<0||c.priority>4||!instant(c.created)||(c.closed!==null&&c.closed!==undefined&&!instant(c.closed)))throw Error('Board source fields are invalid.');
-      if(row.plain?.identifier!==true||row.plain?.title!==true||row.plain?.priority!==false||row.plain?.created!==false||(c.closed!=null&&row.plain?.closed!==false))throw Error('Board source datatypes are invalid.');
-      previous=key;rows++;
-    }
-    if(!page.truncated){answers.push(page);break;}
-    after=page.next_after;
-    if(!page.rows.length||!after||after.graph!==previous[0]||after.entity!==previous[1])throw Error('Missing validity continuation.');
-  }
-  if(!answers.at(-1)?.rows||!rows)throw Error('Validity coverage is missing or exceeds 100 pages.');
-  snapshotTx(answers);
   return {tx,window,active,active_total:aggregates.active.total,created_total:aggregates.created.total,closed_total:aggregates.closed.total,daily_work:days,validity_rows:rows,validity_pages:pages,checkedAt:now};
 }
 

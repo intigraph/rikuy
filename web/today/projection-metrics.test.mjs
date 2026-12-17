@@ -39,8 +39,8 @@ test('complete projection protocol combines both pages and zero-fills the 31 UTC
  assert.equal(view.tx,7);assert.equal(view.validity_rows,2);assert.equal(view.validity_pages,2);
  assert.equal(view.daily_work.length,31);assert.equal(view.daily_work[0].created,0);
  assert.deepEqual(view.daily_work.at(-1),{day:'2026-10-24',created:2,closed:1,closed_p0:0,closed_p1:1});
- assert.deepEqual(calls.at(-1).after,{graph,entity:'https://seeds.local/item/aegis-a'});
- assert.deepEqual(calls[1].where,{inbox:[null]});assert.deepEqual(calls[2].where,{inbox:[null]});
+ assert.deepEqual(calls[3].after,{graph,entity:'https://seeds.local/item/aegis-a'});
+ assert.deepEqual(calls[2].where,{inbox:[null]});assert.deepEqual(calls[4].where,{inbox:[null]});
 });
 test('changed snapshot, truncated aggregates, ambiguous rows and wrong graph never produce totals',async()=>{
  for(const change of [
@@ -102,7 +102,7 @@ test('persistent snapshot races stop after exactly three whole-bundle attempts',
 });
 test('non-snapshot failures never restart',async()=>{
  for(const change of [a=>{a.multi_valued_rows=1;},a=>{a.total++;},a=>{a.tx=-1;}]){
-  const {request,calls}=protocol(change);await assert.rejects(readMetrics(request,{now:at}));assert.equal(calls.length,1);
+  const {request,calls}=protocol(change);await assert.rejects(readMetrics(request,{now:at}));assert.equal(calls.length,2);
  }
 });
 test('one deadline bounds restarts and stops an in-flight final response',async()=>{
@@ -138,4 +138,21 @@ test('StatsClient keeps a single five-second deadline across attempts and retain
  assert.equal(rendered.at(-1)[0],good);assert.deepEqual(rendered.at(-1)[1],{stale:true});
  assert.match(statuses.at(-1),/five-second budget/);
  assert.equal([...timers.values()].some(t=>t.ms===5000),false);client.pause();
+});
+
+test('validity overlaps aggregates but a snapshot restart drains the outstanding page first',async()=>{
+ const {request,calls}=protocol((answer,body,n)=>{if(n>=3)answer.tx=8;});
+ const gate=Promise.withResolvers();
+ const pending=readMetrics(async body=>{
+  const reply=request(body);
+  if(calls.length===4)await gate.promise;
+  return reply;
+ },{now:at});
+ await new Promise(resolve=>setImmediate(resolve));
+ assert.deepEqual(calls.map(b=>b.action),['aggregate','rows','aggregate','rows']);
+ gate.resolve();
+ const view=await pending;
+ assert.equal(view.tx,8);
+ assert.equal(view.validity_rows,2);
+ assert.equal(calls[5].after,undefined);
 });
