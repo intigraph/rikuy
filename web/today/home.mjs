@@ -35,6 +35,9 @@ const request=async(url,options={})=>{
   let status;
   try{return await reads.request(url,{priority:1,...options,fetcher:async(input,init)=>{
     const headers=new Headers(init.headers);headers.set('X-Quipu-Task',options.body?.name==='daily_brief_watch_semweb_v1'?'aegis-blh.4':'aegis-gah3');
+    // The card names the status of the last answer. A shed read that was
+    // retried and then timed out is an interruption, not a 429.
+    status=undefined;
     const response=await fetch(input,{...init,headers});status=response.status;return response;
   }});}
   catch(error){throw new Error(status>=400?`Reader returned HTTP ${status}`:error.message);}
