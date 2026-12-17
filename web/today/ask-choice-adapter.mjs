@@ -1,6 +1,8 @@
 import {requestBatchKind} from './request-batch.mjs';
+const receipts=new WeakSet();
+export const isChoiceReceipt=value=>receipts.has(value);
 // Optional deployment transport. No configuration means no choice writer.
-export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
+export function makeAskChoiceAdapter({endpoint}, {readerOrigin, onRecorded, fetcher=fetch, timeoutMs=10000, now=()=>new Date().toISOString(), reload=()=>{}}={}) {
   const url=new URL(endpoint),origin=new URL(readerOrigin).origin;
   if(!['http:','https:'].includes(url.protocol)||url.origin!==origin||url.username||url.password||url.hash)throw Error('Choice endpoint must share the reader origin');
   const states=new Map();
@@ -36,6 +38,8 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
           if(response.status===200){
             const r=body.recorded;
             if(r?.item!==row.item||r.itemRevision!==row.revision||r.option?.index!==option.index||r.option?.text!==option.text||!/^\d{4}-\d\d-\d\dT/.test(r.at)||!Number.isFinite(Date.parse(r.at))||typeof r.by!=='string'||!/^https?:|^urn:/.test(r.by)||typeof r.record!=='string'||!r.record)throw Error('Choice receipt did not verify');
+            Object.freeze(r.option);
+            receipts.add(Object.freeze(r));
             return {phase:'recorded',recorded:r};
           }
           if(response.status>=400&&['stale','closed','not-ask','unknown-option','unavailable'].includes(body.refused)&&typeof body.reason==='string')return {phase:'refused',code:body.refused,reason:body.reason};
@@ -44,6 +48,7 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, fetcher=fetch, t
         Object.assign(s,result);
       }catch(error){Object.assign(s,{phase:'refused',code:'unknown',reason:error.message||'Choice recording unavailable'});}
       finally{clearTimeout(timer);notify(s);}
+      if(s.phase==='recorded')onRecorded?.(row,s.recorded);
       if(s.code==='stale')await reload(row);
     }
   };

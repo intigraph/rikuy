@@ -8,7 +8,7 @@ import {DeckRefusal, reasonCode, showReason} from './reason.mjs';
 
 // The deployment supplies bounded admitted readers and a durable PendingWrite.
 // No endpoint, raw query, credential, enrollment or automatic retry is here.
-export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, acknowledgementReader, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
+export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, acknowledgementReader, onAnswers, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
   const document = root.ownerDocument;
   const node = (tag, text) => {const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n;};
   const status = node('p', 'Preview · signing is not configured.'), body = node('section');
@@ -63,6 +63,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     const nextRequest = readRequest(next.requestRow, b);
     const answers = await Promise.all(next.rows.map(({row, receipt}) => readAnswer(row, receipt, nextRequest, b, operator)));
     const view = disposition(answers, nextRequest, b);
+    onAnswers?.(answers, nextRequest, b);
     bundle = next; r = nextRequest; admitted = answers;
     body.replaceChildren(); body.dataset.state = view.state;
     body.append(node('h1', r.title), node('p', `Revision ${r.revision} · ${view.state}`));

@@ -1,3 +1,4 @@
+import {checkRecords} from './check-records.mjs';
 import {checkEvidence} from './check-evidence.mjs';
 // Exercise the published module graph: HTML/watchdog success alone is insufficient.
 import assert from 'node:assert/strict';
@@ -77,14 +78,16 @@ async function slowDeploys(stalled){
 // deploys, metrics and layout all mount together. Every Quipu read answers
 // after a synthetic delay; the page must never hold more than four in flight,
 // abort none, and a live feed going up during startup must add no reads.
-async function concurrentStartup({feed,load=false}){
+async function concurrentStartup({feed,load=false,changeAt=0}){
   const {answer,projection,layout,sources,panels}=await import('../tests/today-startup-fixture.mjs');
   const {REGISTRATION_SHA}=await import('../web/today/watches/model.mjs');
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
   const page=await context.newPage(),remote=[],reads=[],failed=[],errors=[];let inFlight=0,peak=0;
   page.on('pageerror',e=>errors.push(e.message));
   page.on('requestfailed',r=>failed.push(`${new URL(r.url()).pathname} ${r.failure()?.errorText}`));
-  let start,last=0,pages=0;
+  let start,last=0,pages=0,statsReads=0;
+  const pageCount=changeAt?8:12;
+  const extra=changeAt?changeAt-1:0;
   page.on('requestfinished',request=>{
     if(request.method()==='POST')last=Date.now()-start;
   });
@@ -119,13 +122,21 @@ async function concurrentStartup({feed,load=false}){
               body.name,{timeout:3500});
           }
           const stats=body.name==='board_items'&&!body.graph;
+          const changed=stats&&changeAt&&++statsReads>=changeAt;
           await new Promise(r=>setTimeout(r,load&&stats?340:100));
           const json=url.pathname==='/projections'?projection(body):answer(body);
+          if(changed)json.tx++;
           if(load&&stats&&body.action==='rows'){
-            const row=json.rows[0],id=row.columns.identifier+'-'+(++pages);
-            row.entity=row.entity.replace(row.columns.identifier,id);
-            row.columns.identifier=id;
-            if(pages<12){json.truncated=true;json.next_after={graph:row.graph,entity:row.entity};}
+            pages++;
+            const row=json.rows[0],offset=Number(body.after?.entity.split('-').at(-1)??0);
+            json.rows=Array.from({length:changeAt?1000:1},(_,i)=>{
+              const suffix='-'+(offset+i+1);
+              return {...row,entity:row.entity+suffix,columns:{...row.columns,identifier:row.columns.identifier+suffix}};
+            });
+            if(offset+json.rows.length<pageCount*json.rows.length){
+              const {graph,entity}=json.rows.at(-1);
+              json.truncated=true;json.next_after={graph,entity};
+            }
           }
           await route.fulfill({json});
         }finally{inFlight--;}
@@ -142,7 +153,11 @@ async function concurrentStartup({feed,load=false}){
     });
     start=Date.now();await page.goto(origin+'/today/');
     await page.waitForTimeout(12000);
-    if(load)assert.equal(pages,12);
+    if(load)assert.equal(pages,pageCount+Math.floor(extra/2));
+    if(changeAt){
+      assert.match(await page.locator('#board-src').textContent(),/8000 source rows checked · tx 43/);
+      assert.equal(await page.locator('.metrics-chart').count(),1);
+    }
     assert.equal(await page.locator('[data-metric="asks"] .v').textContent(),'0');
     assert.equal(watermarks,Number(feed));
     assert.equal(caughtUp,feed,'feed subscribed and went live before priorities settled');
@@ -156,11 +171,11 @@ async function concurrentStartup({feed,load=false}){
       'daily_brief_priorities_v4','daily_brief_deploys_v1','daily_brief_watch_semweb_v1','daily_brief_later_v1',
       'daily_brief_recently_deferred_v1','daily_brief_held_head_v1','board','daily_brief_held_titles_v1','rikuy_layout_v1',
       ...Object.entries(sources).filter(([key])=>key!=='board'&&key!=='asks').map(([,source])=>source.definition.name),
-      ...Array(load?19:8).fill('board_items')];
+      ...Array(load?pageCount+7+extra:8).fill('board_items')];
     assert.deepEqual(reads.map(r=>r.name).sort(),expected.sort(),'all home and metrics reads, including dependent batches');
     for(const weekly of [true,false]){
       const board=reads.filter(r=>r.name==='board_items'&&Boolean(r.graph)===weekly);
-      assert.equal(new Set(board.map(r=>JSON.stringify(r))).size,load&&!weekly?15:4,'distinct projection requests per board reader');
+      assert.equal(new Set(board.map(r=>JSON.stringify(r))).size,load&&!weekly?pageCount+3:4,'distinct projection requests per board reader');
     }
     assert.ok(peak<=4,`peak in flight ${peak}`);
     assert.equal(stats.peak,4);
@@ -551,10 +566,11 @@ async function batchedCards(){
 }
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
-  if(process.argv.includes('--board-load')){
+  const race=process.argv.includes('--board-race');
+  if(race||process.argv.includes('--board-load')){
     const times=[];
     for(let i=0;i<10;i++){
-      const run=await concurrentStartup({feed:true,load:true});
+      const run=await concurrentStartup({feed:true,load:true,changeAt:race?3+i%3:0});
       console.log('PASS phone open',i+1,run);
       times.push(run.last);
     }
@@ -564,8 +580,10 @@ try {
     assert.ok(median<5100);
   }else if(process.argv.includes('--evidence')){
     await checkEvidence(browser,origin);
+    await checkRecords(browser,origin);
   }else{
     await checkEvidence(browser,origin);
+    await checkRecords(browser,origin);
     await slowDeploys(false);
     await slowDeploys(true);
     const quiet=await concurrentStartup({feed:false}),live=await concurrentStartup({feed:true});

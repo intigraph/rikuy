@@ -5,7 +5,7 @@ import {GRAPH} from './knowledge/model.mjs';
 
 // A deployment may inject an admitted signer/reader/native Seeds adapter.
 // No factory, transport, enrollment or writer is selected in the public build.
-export async function mountAskDecision(root, row, adapter) {
+export async function mountAskDecision(root, row, adapter, onAnswers) {
   if (row.kind !== 'ask' || typeof adapter !== 'function') throw Error('Typed Ask and admitted adapter required');
   const deps = await adapter(Object.freeze({...row}));
   if (deps?.handoff) {
@@ -36,7 +36,7 @@ export async function mountAskDecision(root, row, adapter) {
   };
   // Do not display signing controls until the exact card/request binding reads.
   const first = await checkedRead(); let initial = true;
-  return mount(root, {...deps, onReadRefusal(error) {
+  return mount(root, {...deps, onAnswers, onReadRefusal(error) {
     deps.onReadRefusal?.(error);
     throw error;
   }, read: async () => {
