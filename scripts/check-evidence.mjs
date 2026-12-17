@@ -1,8 +1,22 @@
+import {readFile} from 'node:fs/promises';
+import {captureDaily,dailySeries} from '../web/today/trends/model.mjs';
+import {GRAPH} from '../web/today/knowledge/model.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkEvidence(browser,origin){
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
-  const page=await context.newPage(),errors=[];
+  const page=await context.newPage(),errors=[],requests=[];
+  const config=await readFile('dist/today/reader-config.mjs','utf8');
+  const now=Date.parse('2026-01-07T12:00:00Z'),day=86400000;
+  const id=GRAPH.split('/').at(-1)+'-sample';
+  const samples=Array.from({length:7},(_,i)=>{
+    const at=now-(6-i)*day;
+    const rows=i===5?[]:[{id,item:new URL('/item/'+id,GRAPH).href,title:'Private title',
+      revision:i+1,created:'2025-12-31T12:00:00Z',modified:new Date(at).toISOString(),
+      status:'open',answerChecked:true,due:'2026-01-01'}];
+    return captureDaily({rows,incomplete:false,facts:rows.length},at,now);
+  });
+  let deployment='';
   page.setDefaultTimeout(5000);
   page.on('pageerror',error=>errors.push(error.message));
   try{
@@ -12,9 +26,53 @@ export async function checkEvidence(browser,origin){
         errors.push('Unexpected network read');
         return route.abort();
       }
+      requests.push(req.url());
+      if(req.url()===origin+'/today/reader-config.mjs'){
+        return route.fulfill({contentType:'text/javascript',body:config+deployment});
+      }
       return route.continue();
     });
+    const proof=page.locator('dialog[data-source]');
+    const tap=key=>page.locator('[data-inspect="'+key+'"]').tap();
+    const close=async()=>{
+      await page.locator('dialog[open]').last().locator(':scope > button').tap();
+      await page.waitForFunction(()=>!document.querySelector('dialog:not([open])'));
+    };
+    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
+      [...document.querySelectorAll('dialog')].every(d=>d.scrollWidth<=d.clientWidth)));
+    await page.clock.setFixedTime(new Date(now+1000));
     await page.goto(origin+'/today/');
+    const startup=requests.splice(0).sort();
+    deployment='\nexport const dailyTrends='+JSON.stringify(dailySeries(samples,now))+';';
+    const selected=page.locator('[data-inspect=trend-age-2026-01-03]');
+    const dialog=page.locator('dialog[open]');
+    for(let attempt=0;attempt<2;attempt++){
+      if(attempt)await page.reload();
+      else await page.goto(origin+'/today/');
+      assert.deepEqual(requests.splice(0).sort(),startup);
+      assert.equal(await page.locator('#trends button').count(),14);
+      assert.match(await page.locator('#trends').textContent(),/7\/7 complete · Last visit UNKNOWN · Last 24 hours \+168 h/);
+      if(attempt)await selected.press('Enter');
+      else await selected.tap();
+      assert.match(await dialog.textContent(),/Daily snapshot.*72 h.*checked 2026-01-03T12:00:00.000Z.*sample · revision 3/s);
+      assert.doesNotMatch(await dialog.textContent(),/Private title/);
+      await fits();
+      await close();
+      assert.ok(await selected.evaluate(n=>n===document.activeElement));
+      await tap('trend-risk-2026-01-06');
+      assert.match(await dialog.textContent(),/No matching records/);
+      await close();
+    }
+    deployment='\nexport const dailyTrends='+JSON.stringify(dailySeries(samples.slice(1),now))+';\nexport const previousVisitAt='+samples[2].at+';';
+    await page.reload();
+    assert.match(await page.locator('#trends').textContent(),/Since last visit 2026-01-03T12:00:00.000Z \+96 h/);
+    await tap('trend-risk-2026-01-01');
+    assert.match(await dialog.textContent(),/UNKNOWN · No verified sample/);
+    await close();
+    assert.deepEqual(requests.splice(0).sort(),startup);
+    console.log('PASS 390x844 daily trends cold open and reload, same startup requests, touch and keyboard return');
+    deployment='';
+    await page.reload();
     await page.evaluate(async()=>{
       const view=await import('/today/home-view.mjs');
       const {GRAPH}=await import('/today/knowledge/model.mjs');
@@ -41,14 +99,6 @@ export async function checkEvidence(browser,origin){
         refreshNotice({asks:at+1},{});
       };
     });
-    const proof=page.locator('dialog[data-source]');
-    const tap=key=>page.locator('[data-inspect="'+key+'"]').tap();
-    const close=async()=>{
-      await page.locator('dialog[open]').last().locator(':scope > button').tap();
-      await page.waitForFunction(()=>!document.querySelector('dialog:not([open])'));
-    };
-    const fits=async()=>assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&
-      [...document.querySelectorAll('dialog')].every(d=>d.scrollWidth<=d.clientWidth)));
     await page.evaluate(async()=>{
       const {trendPanel}=await import('/today/trends/view.mjs');
       const {GRAPH}=await import('/today/knowledge/model.mjs');

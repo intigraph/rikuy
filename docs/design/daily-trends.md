@@ -1,0 +1,66 @@
+# Daily observations for Today
+
+The public build has no history configured. The [phone brief](brief-vision.md)
+can show seven UTC dates on first load when a trusted deployment supplies
+observations in its existing same-origin `today/reader-config.mjs`. This
+requires no additional module, startup request, browser storage or write.
+The deployment is the trust boundary. Validation checks consistency and
+bounds but cannot authenticate a publisher or prove an omitted row existed.
+
+## Capture and publish
+
+1. Arrange a daily UTC capture outside the browser. Reuse a fresh, separately
+   admitted Needs you cycle from `web/today/asks/model.mjs` (`asksReader`
+   including source control, then `asks(body,definitions,checkedAt)` with
+   the matching definitions from Today). Use the completion time of the
+   successful read in integer Unix milliseconds for `checkedAt`. Never
+   relabel a cached read, round a timestamp to a scheduled slot or backfill
+   from current records. If a cycle is unavailable, leave a gap. This change
+   provisions no scheduler or read admission.
+2. In the deployment process import the pure functions below from the same
+   build. Keep only the returned sample in a private store keyed by UTC date.
+   Discard raw responses and decoded cards. Reject duplicate captures.
+   At each UTC midnight remove entries before the new date minus six days
+   and regenerate the series, even when the next capture fails. Regenerate
+   again on capture. Never include a future check.
+
+   ```js
+   import {captureDaily, dailySeries} from './dist/today/trends/model.mjs'
+   const sample = captureDaily(decodedAsks, checkedAt)
+   const series = dailySeries([...retainedSamples, sample])
+   const declaration = 'export const dailyTrends = ' + JSON.stringify(series) + ';\n'
+   ```
+
+3. After build, append the generated declaration once to a clean copy of
+   the authorized reader configuration and atomically replace the served
+   module. Keep all admission switches unchanged. Restrict access to the
+   same audience as the source records, use private no-store responses
+   and exclude this file from offline and shared caches. Never commit the
+   generated module or snapshots. On validation failure omit the series.
+   For rollback restore the clean configuration, purge generated copies
+   and reload. Delete retained history when retiring capture.
+
+## Evidence and comparison
+
+Version 1 uses scope `needs-you/v1` and at most seven samples. Each
+`at` is both the observation and check instant. `agePartial` and
+`riskPartial` preserve independent coverage over the original read.
+At most 425 distinct contributors carry ID, revision, modification time,
+creation time, status, due date and oldest tie membership. No titles,
+answers, options or supplied totals are consumed. The shared model
+recomputes elapsed hours and counts blocked or overdue work once.
+An invalid series, including a repeated UTC date or an expired entry,
+is discarded as a unit. Missing days remain UNKNOWN. Complete empty
+results are zero. Partial counts and stale page reads cannot establish change.
+
+A scheduled point takes precedence over page reads on its date, keeping
+the daily comparison and its inspectable evidence aligned. A page read
+can fill today only. Reload discards those page reads. The update label
+shows the last actual observation, which may predate the current cards.
+
+Only an individually scoped server response with a verified previous
+load time may also export `previousVisitAt` in Unix milliseconds. Omit it
+in shared static deployments. A supplied visit needs a matching earlier
+sample or change is UNKNOWN. Without a visit, Last 24 hours requires two
+complete, fresh points exactly 86,400,000 ms apart ending today. Scheduler
+jitter can therefore leave change UNKNOWN even with seven visible points.

@@ -54,7 +54,7 @@ function checkedTime(at,now){
 // Deployment calls this once per fresh decoded read, at its actual check time.
 export function captureDaily(view,at,now=Date.now()){
   checkedTime(at,now);
-  requireValid(Number.isInteger(view.facts)&&view.facts>=view.rows.length&&view.facts<=425);
+  requireValid(Array.isArray(view?.rows)&&!view.stale&&Number.isInteger(view.facts)&&view.facts>=view.rows.length&&view.facts<=425);
   for(const row of view.rows){
     requireValid(typeof row.answerChecked==='boolean'&&Number.isSafeInteger(row.revision));
     validateDates(row);
@@ -72,9 +72,9 @@ export function captureDaily(view,at,now=Date.now()){
 }
 
 function validateDates({created,modified,due}){
-  requireValid(modified?.length<=35&&
+  requireValid(typeof modified==='string'&&modified.length<=35&&
     (created==null||created.length<=35&&instant(created)<=instant(modified))&&
-    (due==null||due.length<=35&&Number.isFinite(instant(due.length===10?due+'T00:00:00Z':due))));
+    (due==null||typeof due==='string'&&due.length<=35&&Number.isFinite(instant(due.length===10?due+'T00:00:00Z':due))));
 }
 
 function decodeDaily(entry,now){

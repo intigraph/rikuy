@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GRAPH} from '../knowledge/model.mjs';
-import {observations,change} from './model.mjs';
+import {observations,change,captureDaily,dailySeries} from './model.mjs';
 
 const now=Date.parse('2026-01-02T12:00:00Z'),day=86400000;
 function row(n,extra={}){
@@ -52,7 +52,6 @@ test('seven UTC dates retain observed snapshots only and require an exact fresh 
   assert.equal(read(view(),now+1,false,now).at(-1).at,undefined);
 });
 
-import {captureDaily,dailySeries} from './model.mjs';
 const capture=(at,...rows)=>captureDaily({...view(...rows),facts:rows.length},at,now);
 const reload=series=>observations(JSON.parse(JSON.stringify(series)))(null,now,true,now);
 
@@ -99,4 +98,5 @@ test('invalid deployments fail closed and bad captures cannot be published',()=>
     assert.throws(()=>capture(now,...rows));
   }
   assert.throws(()=>capture(now+1));
+  assert.throws(()=>captureDaily({...view(),facts:0,stale:true},now,now));
 });
