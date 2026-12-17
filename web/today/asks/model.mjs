@@ -57,6 +57,7 @@ export function asks(body,definition,now=Date.now()){
   const details=new Map(batchRows?.map(r=>[r.item,r]));
   for(const row of rows){
     const detail=details.get(row.item)??row;
+    row.answerChecked=details.has(row.item)&&Number(detail.revision)===row.revision;
     if(detail.decided&&Number(detail.revision)===row.revision)Object.assign(row,choiceEvidence(detail));
     else delete row.decision;
   }
