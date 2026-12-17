@@ -1,3 +1,4 @@
+import {checkEvidence} from './check-evidence.mjs';
 // Exercise the published module graph: HTML/watchdog success alone is insufficient.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
@@ -550,7 +551,8 @@ async function batchedCards(){
 }
 try {
   browser=await chromium.launch({headless:process.env.RIKUY_BROWSER_HEADED!=='1',...(process.env.RIKUY_BROWSER_EXECUTABLE?{executablePath:process.env.RIKUY_BROWSER_EXECUTABLE}:{})});
-  if(process.argv.includes('--board-load')){
+  await checkEvidence(browser,origin);
+  if(process.argv.includes('--evidence')){}else if(process.argv.includes('--board-load')){
     const times=[];
     for(let i=0;i<10;i++){
       const run=await concurrentStartup({feed:true,load:true});

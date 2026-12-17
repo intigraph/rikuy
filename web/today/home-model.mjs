@@ -88,11 +88,11 @@ const outcomeText=g=>{const parts=[];if(g.succeeded)parts.push(g.succeeded+' app
 // The first services by severity and recency, then one line for the rest, so the
 // listed outcomes always sum to the headline counts.
 export function deploymentLines(groups,limit=3){
-  const lines=groups.slice(0,limit).map(g=>({text:g.label+' — '+outcomeText(g),problem:Boolean(g.rolledback||g.failed)}));
+  const lines=groups.slice(0,limit).map(g=>({services:[g.service],counts:g,text:g.label+' — '+outcomeText(g),problem:Boolean(g.rolledback||g.failed)}));
   const rest=groups.slice(limit);
   if(rest.length){
     const sum={succeeded:0,rolledback:0,failed:0};for(const g of rest)for(const k in sum)sum[k]+=g[k];
-    lines.push({text:`${rest.length} other ${rest.length===1?'service':'services'} — `+outcomeText(sum),problem:Boolean(sum.rolledback||sum.failed)});
+    lines.push({services:rest.map(g=>g.service),counts:sum,text:`${rest.length} other ${rest.length===1?'service':'services'} — `+outcomeText(sum),problem:Boolean(sum.rolledback||sum.failed)});
   }
   return lines;
 }

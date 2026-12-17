@@ -1,3 +1,5 @@
+import {inspectButton,detailsDialog} from './evidence.mjs';
+import {refreshNotice} from './counts.mjs';
 import {notificationSettings} from './push.mjs';
 // Read-only Today view. Independent bounded readers and admitted projection
 // stats; no producer activation. Missing data never masquerades as empty.
@@ -18,7 +20,7 @@ import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
-import {$,el,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
+import {$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 let todayRequests;
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
   readerOrigin:readerConfig.readerOrigin,
@@ -47,17 +49,21 @@ let clients=[],ended=false,feed=null,feedState='off';
 let watchStorage;try{watchStorage=window.localStorage;}catch{/* browser-local state is optional */}
 const previousWatchSeen=watchSeen(watchStorage,now());
 function renderRows(){
-  renderAsks(state.asks,reason('asks'),checked.asks||now());
-  renderLater(state.later,reason('later'),checked.later||now());
-  renderPriorities(state.priorities,reason('priorities'),checked.priorities||now());
+  renderAsks(state.asks,reason('asks'),checked.asks||now(),reasons.asks);
+  renderLater(state.later,reason('later'),checked.later||now(),reasons.later);
+  renderPriorities(state.priorities,reason('priorities'),checked.priorities||now(),reasons.priorities);
 }
 function renderToday(){
   const d=digest(state,now()),box=$('today');mark(box).replaceChildren(el('p',d.headline,'head'));
   const ul=el('ul',undefined,'pts');for(const point of d.points.slice(0,3))ul.append(el('li',point));box.append(ul);
   box.append(el('time','Checked '+stamp(Math.max(...Object.values(checked),now())),'source-time'));
   const glance=$('glance');glance.replaceChildren();
-  const tile=(value,label)=>{const card=el('div',undefined,value==='—'?'tile unknown':'tile');card.append(el('div',value,'v'),el('div',label,'k'));glance.append(card);};
-  tile(state.asks?String(state.asks.rows.length)+(state.asks.hasMore?'+':''):'—','Asks on the current page');tile(state.priorities?String(state.priorities.length):'—','Active P0 work');tile(state.deploys?deployTotal(state.deploys):'—','Deploy events · last 24 hours');
+  const tile=(value,label,key)=>{
+    const card=state[key]?controls(key,state[key],checked[key],reasons[key])('glance-'+key,undefined,label):el('div',undefined,'unknown');
+    card.classList.add('tile');
+    card.append(el('span',value,'v'),el('span',label,'k'));glance.append(card);
+  };
+  tile(state.asks?String(state.asks.rows.length)+(state.asks.hasMore?'+':''):'—','Asks on the current page','asks');tile(state.priorities?String(state.priorities.length):'—','Active P0 work','priorities');tile(state.deploys?deployTotal(state.deploys):'—','Deploy events · last 24 hours','deploys');
 }
 function renderPace(){
   const d=state.deploys,root=$('today-pace'),detail=$('pace-detail');
@@ -69,7 +75,13 @@ function renderPace(){
     deployRows(detail,d.rows);
   }
   const tiles=$('pace-tiles');tiles.replaceChildren();
-  for(const [kind,value] of [['Succeeded',d?.counts.succeeded],['Rolled back',d?.counts.rolledback],['Failed',d?.counts.failed]]){const card=el('div',undefined,value===undefined?'tile unknown':kind==='Failed'&&value?'tile fail':'tile');card.append(el('div',value===undefined?'—':String(value),'v'),el('div',d?.partial?kind+' · '+deployScope(d):kind,'k'));tiles.append(card);}
+  for(const [kind,label] of [['succeeded','Succeeded'],['rolledback','Rolled back'],['failed','Failed']]){
+    const card=d?controls('deploys',d,checked.deploys,reasons.deploys)('pace-'+kind,undefined,label,d.rows.filter(r=>r.outcome===kind)):el('div',undefined,'unknown');
+    card.classList.add('tile');
+    if(kind==='failed'&&d?.counts.failed)card.classList.add('fail');
+    card.append(el('span',d?String(d.counts[kind]):'—','v'),el('span',d?.partial?label+' · '+deployScope(d):label,'k'));
+    tiles.append(card);
+  }
   mark($('pace-src')).textContent=d?'Governed deploys · daily_brief_deploys_v1 · '+(d.partial?`partial: more than ${d.atLeast} deploy events in 24 h, showing the latest ${d.rows.length} · `:'')+'checked '+stamp(checked.deploys):'Unavailable: '+reason('deploys')+' · checked '+stamp(checked.deploys||now());
   if(d)cite($('pace-src'),'./pace/query.json');
 }
@@ -83,7 +95,13 @@ function renderLog(){
 }
 function connection(){
   const keys=['asks','priorities','deploys','stats'],known=keys.filter(key=>state[key]!=null&&!reasons[key]),down=keys.filter(key=>state[key]==null||reasons[key]);
-  mark($('connection')).textContent=`${known.length}/4 live sources available · checked ${stamp(now())}`+(down.length?' · '+down.map(key=>key+(state[key]!=null?': STALE · last successful read '+Math.max(0,Math.floor((now()-checked[key])/60000))+' min ago (':': unavailable (')+reason(key)+')').join(' · ')+(feed?' · '+feedText():''):' · '+feedText());
+  const sources=keys.map(key=>[key,known.includes(key)?'Available':state[key]?'STALE':'UNKNOWN',checked[key]]);
+  const label=known.length+'/4 live sources available';
+  const button=inspectButton('sources',label,label,trigger=>{
+    const dialog=detailsDialog(trigger,label);
+    for(const [key,status,at] of sources)dialog.append(el('p',key+' · '+status+' · checked '+(at?stamp(at):'UNKNOWN')));
+  });
+  mark($('connection')).replaceChildren(button,` · checked ${stamp(now())}`+(down.length?' · '+down.map(key=>key+(state[key]!=null?': STALE · last successful read '+Math.max(0,Math.floor((now()-checked[key])/60000))+' min ago (':': unavailable (')+reason(key)+')').join(' · ')+(feed?' · '+feedText():'') :' · '+feedText()));
   $('connection').dataset.stale=String(down.length>0);$('asof').textContent='Checked '+stamp(now());
 }
 function renderStats(){
@@ -119,21 +137,9 @@ function renderWatchPanel(){
   mark($('watches')).replaceChildren(renderWatches(document,view));
   mark($('watches-status')).textContent=state.watches?'Last successful semweb check '+stamp(checked.watches):'Semweb coverage UNKNOWN · '+reason('watches');
 }
-function renderChanges(){
-  const root=$('recent-closes'),source=$('changes-status'),view=state.changes;
-  if(!view){unavailable(root,reason('changes'),checked.changes||now());mark(source).textContent='Recent closes · unavailable';return;}
-  mark(root).replaceChildren();
-  mark(source).textContent=`${view.rows.length} recent closes returned · last 24 hours · checked ${stamp(checked.changes)}`;
-  cite(source,'./changes/query.json');
-  const list=rows=>{const ul=el('ul',undefined,'pts');for(const row of rows){const li=el('li'),title=el('strong',row.title);li.dataset.item=row.id;li.append(title,el('time',' · '+stamp(Date.parse(row.closed))));if(row.reason)li.append(el('p',row.reason));li.append(recordButton(row.id,row.title));ul.append(li);}return ul;};
-  if(!view.rows.length)root.append(el('p','No recent closes returned for this 24-hour window.','note'));
-  else root.append(list(view.rows.slice(0,3)));
-  if(view.rows.length>3){const more=el('details');more.append(el('summary',`${view.rows.length-3} more recent closes`),list(view.rows.slice(3)));root.append(more);}
-  if(view.atLimit)root.append(el('p','Showing the latest 20; more may exist.','note'));
-  root.append(el('p','A recorded close is not proof that a change was deployed or accepted.','note'));
-}
 function render(){
-  renderRows();renderToday();renderPace();renderLog();renderStats();renderHeld();renderDeferred();renderWatchPanel();renderChanges();renderOverview(state,reasons,checked);connection();
+  refreshNotice(checked,reasons);
+  renderRows();renderToday();renderPace();renderLog();renderStats();renderHeld();renderDeferred();renderWatchPanel();renderChanges(state.changes,reason('changes'),checked.changes||now(),reasons.changes);renderOverview(state,reasons,checked);connection();
   const targets={asks:['asks-status','ask-top','asks'],later:['later-status','later'],priorities:['priorities-status','prio'],deploys:['pace-src','today-pace','pace-detail','log'],stats:['board-summary','board-src'],held:['held-status','held-work'],deferred:['deferred-status','recently-deferred'],watches:['watches-status','watches'],changes:['changes-status','recent-closes']};
   for(const [key,ids] of Object.entries(targets)){
     const stale=state[key]!=null&&Boolean(reasons[key]);
