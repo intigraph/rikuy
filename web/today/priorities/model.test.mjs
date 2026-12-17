@@ -73,12 +73,26 @@ test('a change during a read queues exactly one follow-up after the gap',async()
 test('losing the feed falls back to the 15 s poll at once',async()=>{
   const h=fed();await h.c.start();assert.equal(h.only().ms,300000);h.watches[0].fn('down');assert.equal(h.only().ms,15000);
 });
-test('a new connection reads at once, even inside the coalescing gap',async()=>{
-  const h=fed();await h.c.start();h.advance(3000);h.watches[0].fn('live');await new Promise(r=>setImmediate(r));assert.equal(h.calls,2);
-  let finish;h.hold(r=>finish=r);h.advance(1000);h.watches[0].fn('change');await new Promise(r=>setImmediate(r));
-  h.advance(14000);h.watches[0].fn('change');await new Promise(r=>setImmediate(r));
-  assert.equal(h.calls,3);h.watches[0].fn('live');finish(body([row()]));await new Promise(r=>setImmediate(r));await new Promise(r=>setImmediate(r));
-  assert.equal(h.only().ms,0,'live during a read follows up immediately');
+test('a new connection inside the coalescing window rides on the last read; later ones read at once',async()=>{
+  const h=fed();await h.c.start();h.advance(3000);h.watches[0].fn('live');await new Promise(r=>setImmediate(r));
+  assert.equal(h.calls,1,'a live catch-up 3 s after a read is coalesced into it');
+  assert.equal(h.only().ms,12000,'it catches up on the normal refresh interval');
+  h.advance(12000);h.watches[0].fn('live');await new Promise(r=>setImmediate(r));
+  assert.equal(h.calls,2,'outside the window a new connection reads at once');
+  h.advance(1000);h.watches[0].fn('reload');await new Promise(r=>setImmediate(r));
+  assert.equal(h.calls,3,'an explicit reload always reads');
+});
+test('a refresh during the startup read adds no duplicate in-flight read',async()=>{
+  const h=fed();let finish;h.hold(r=>finish=r);const first=h.c.start();
+  h.advance(2000);h.watches[0].fn('live');h.watches[0].fn('change');h.watches[0].fn('live');
+  await new Promise(r=>setImmediate(r));assert.equal(h.calls,1,'no second read while the first is in flight');
+  h.advance(2000);finish(body([row()]));await first;await new Promise(r=>setImmediate(r));
+  assert.equal(h.calls,1,'no read follows at once when the startup read settles');
+  assert.equal(h.only().ms,11000,'the catch-up waits for the refresh interval after the startup read');
+});
+test('a reload during a read follows up immediately',async()=>{
+  const h=fed();let finish;h.hold(r=>finish=r);const first=h.c.start();
+  h.watches[0].fn('reload');finish(body([row()]));await first;assert.equal(h.only().ms,0);
 });
 test('native unrelated revisions schedule no read; displayed owner changes still read',async()=>{
  const h=fed();await h.c.start();h.advance(20000);

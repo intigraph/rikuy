@@ -1,5 +1,9 @@
 import {queryRows,validatePanel,Unknown} from '../knowledge/model.mjs';
 import {feedRelevant} from '../feed-relevance.mjs';
+import {abortReason} from '../feed.mjs';
+// A live-feed catch-up within this window of the panel's last read is coalesced
+// into that read: the refresh waits for the normal refresh interval instead.
+export const LIVE_COALESCE_MS=12000;
 export function priorities(body,definition,now=Date.now()){
   if(definition.rowCap!==21)throw new Unknown('Priority selection limit changed');
   // LIMIT 21 is a max+1 sentinel for this panel only. Validate all 21
@@ -15,11 +19,12 @@ export function priorities(body,definition,now=Date.now()){
   return result;
 }
 export class PriorityClient{
-  constructor({read,definition,render,status,schedule=(f,ms)=>setTimeout(f,ms),cancel=timer=>clearTimeout(timer),decode=priorities,getParams=()=>({}),deadlineMs=6000,refreshMs=15000,now=()=>Date.now(),feed=null,graphs=null,liveRefreshMs=300000}){Object.assign(this,{read,definition,render,status,schedule,cancel,decode,getParams,deadlineMs,refreshMs,now,feed,graphs,liveRefreshMs});if(!Number.isSafeInteger(refreshMs)||refreshMs<15000)throw Error("Invalid refresh interval");this.active=false;this.busy=false;this.dirty=false;this.urgent=false;this.generation=0;this.failures=0;this.lastRead=-Infinity;}
+  constructor({read,definition,render,status,schedule=(f,ms)=>setTimeout(f,ms),cancel=timer=>clearTimeout(timer),decode=priorities,getParams=()=>({}),deadlineMs=6000,refreshMs=15000,now=()=>Date.now(),feed=null,graphs=null,liveRefreshMs=300000,coalesceMs=LIVE_COALESCE_MS}){Object.assign(this,{read,definition,render,status,schedule,cancel,decode,getParams,deadlineMs,refreshMs,now,feed,graphs,liveRefreshMs,coalesceMs});if(!Number.isSafeInteger(refreshMs)||refreshMs<15000)throw Error("Invalid refresh interval");if(deadlineMs!==null&&!(deadlineMs>0))throw Error('Invalid read deadline');this.active=false;this.busy=false;this.dirty=false;this.urgent=false;this.generation=0;this.failures=0;this.lastRead=-Infinity;}
   async tick(){
     if(!this.active||this.busy)return;
     this.busy=true;this.dirty=false;this.urgent=false;this.lastRead=this.now();const generation=this.generation,controller=new AbortController();this.controller=controller;
-    const deadline=this.schedule(()=>controller.abort(),this.deadlineMs);let delay=this.refreshMs,failed=false;
+    // deadlineMs null: the read carries its own deadline, measured from when it is sent.
+    const deadline=this.deadlineMs===null?null:this.schedule(()=>controller.abort(abortReason('deadline')),this.deadlineMs);let delay=this.refreshMs,failed=false;
     try{
       const params=this.getParams();this.watchFeed(params);
       const body=await this.read({name:this.definition.name,params},controller.signal);
@@ -27,7 +32,7 @@ export class PriorityClient{
       if(this.active&&generation===this.generation){this.view=rows;this.render(rows);this.failures=0;this.status('Live · '+(rows.moreThan20?'showing 20; more than 20 active P0 items · ':'')+'checked '+new Date(this.now()).toISOString());}
     }catch(error){this.view=null;failed=true;delay=Math.max(this.refreshMs,Number(error.retryAfter)||0,Math.min(60000,15000*2**Math.min(++this.failures,2)));if(this.active&&generation===this.generation){this.render(null);this.status('UNKNOWN · '+error.message+' · retrying');}}
     finally{
-      this.cancel(deadline);this.busy=false;if(this.controller===controller)this.controller=null;
+      if(deadline!==null)this.cancel(deadline);this.busy=false;if(this.controller===controller)this.controller=null;
       // While the feed is live a change re-reads this panel; the timer is only a safety net.
       if(generation===this.generation&&!failed&&this.feed?.live())delay=Math.max(delay,this.liveRefreshMs);
       if(generation===this.generation&&this.dirty)delay=this.urgent?0:Math.max(0,this.refreshMs-(this.now()-this.lastRead));
@@ -37,14 +42,17 @@ export class PriorityClient{
   watchFeed(params){if(this.feed&&this.graphs)this.unwatch=this.feed.watch(this,this.graphs(params),(reason,page)=>{if(reason!=='change'||feedRelevant(this.definition.name,this.view,page))this.kick(reason);});}
   // A change reads on its leading edge, then at most once per refreshMs: never more often than the poll it replaces.
   // 'live' (a new connection) reads at once: it closes the gap between this panel's last read and the watermark.
+  // A 'live' that arrives while a read is in flight, or within coalesceMs of one, rides on that read and
+  // catches up on the normal refresh interval: startup never issues the same read twice. 'reload' always reads.
   kick(reason){
     if(!this.active)return;
-    if(this.busy){this.dirty=true;this.urgent||=reason==='live';return;}
+    const immediate=reason==='reload'||reason==='live'&&!this.busy&&this.now()-this.lastRead>=this.coalesceMs;
+    if(this.busy){this.dirty=true;this.urgent||=reason==='reload';return;}
     this.cancel(this.timer);
-    const wait=reason==='down'?this.refreshMs:reason==='live'?0:this.refreshMs-(this.now()-this.lastRead);
+    const wait=reason==='down'?this.refreshMs:immediate?0:this.refreshMs-(this.now()-this.lastRead);
     this.timer=wait>0?this.schedule(()=>this.tick(),wait):null;
     if(wait<=0)this.tick();
   }
   start(){if(this.active)return;this.active=true;this.generation++;return this.tick();}
-  pause(){this.active=false;this.generation++;this.cancel(this.timer);this.controller?.abort();this.unwatch?.();this.unwatch=null;}
+  pause(){this.active=false;this.generation++;this.cancel(this.timer);this.controller?.abort(abortReason('navigation'));this.unwatch?.();this.unwatch=null;}
 }

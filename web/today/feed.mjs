@@ -49,9 +49,19 @@ export function readLimiter({limit=4}={}) {
   return {acquire,get active(){return active;},get queued(){return queue.length;},get peak(){return peak;}};
 }
 
+// Every abort carries its cause, so a cancelled read can be told apart from a
+// deadline: 'deadline' (the read's own budget), 'superseded' (its result is no
+// longer wanted), 'navigation' (the page or tab went away).
+export const ABORT_CAUSES=Object.freeze(['deadline','superseded','navigation']);
+export function abortReason(cause){
+  const error=new Error('Read aborted: '+cause);error.name='AbortError';error.cause=cause;return error;
+}
+export const abortCause=reason=>ABORT_CAUSES.includes(reason?.cause)?reason.cause:'unspecified';
+
 async function fetchRead(fetcher,url,slot,init) {
   const read=isQuipuRead(url,init);
   if(read&&slot.limited)await slot.take();
+  slot.arm();slot.sent=true;
   const response=await fetcher(url,init);
   if(response.status!==429 || !read)return response;
 
@@ -71,13 +81,17 @@ async function fetchRead(fetcher,url,slot,init) {
 }
 
 export const READ_TIMEOUT_MS=8000;
-export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, priority=0}={}) {
-  const controller=new AbortController(), timer=setTimeout(()=>controller.abort(),READ_TIMEOUT_MS);
-  const abort=()=>controller.abort(); signal?.addEventListener('abort',abort,{once:true});
+// The deadline runs from the moment the read is sent, not while it waits for a
+// limiter slot: queueing behind sibling reads never spends a read's budget.
+export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, priority=0, deadlineMs=READ_TIMEOUT_MS, onAbort}={}) {
+  const controller=new AbortController(), budget=Math.min(READ_TIMEOUT_MS,deadlineMs);let timer=null;
+  const abort=()=>controller.abort(signal.reason); signal?.addEventListener('abort',abort,{once:true});
+  if(signal?.aborted)abort();
   let release=null;
-  const slot={limited:Boolean(limiter),
+  const slot={limited:Boolean(limiter),sent:false,
     take:async()=>{if(limiter)release=await limiter.acquire(priority,controller.signal);},
-    give:()=>{release?.();release=null;}
+    give:()=>{release?.();release=null;},
+    arm:()=>{if(timer===null)timer=setTimeout(()=>controller.abort(abortReason('deadline')),budget);}
   };
   try {
     const response=await fetchRead(fetcher,url,slot,{method:body===undefined?'GET':'POST', credentials:'omit',
@@ -100,7 +114,9 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch, limiter, 
     catch {throw new ProtocolError('Brief response is malformed');}
   } catch(error) {
     if(error instanceof ProtocolError || error instanceof TransportError)throw error;
-    throw new TransportError('Brief connection interrupted');
+    const interrupted=new TransportError('Brief connection interrupted');
+    if(controller.signal.aborted){interrupted.abortCause=abortCause(controller.signal.reason);onAbort?.(interrupted.abortCause,slot.sent);}
+    throw interrupted;
   } finally {slot.give();clearTimeout(timer);signal?.removeEventListener('abort',abort);}
 }
 

@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {deploymentMetrics,leadTime,restoreTime,weeklyRows,metricsView,QUERIES,weeklyWindow} from '../web/today/metrics/model.mjs';
 import {readMetrics} from '../web/today/metrics/reader.mjs';
+import {createPageReads} from '../web/today/page-reads.mjs';
+const limited=read=>createPageReads({read}).request;
 import {params,sources,results,data} from './metrics-fixture.mjs';
 test('six outputs equal synthetic stored-query inputs, with record order',()=>{
   const v=metricsView(results,sources);
@@ -40,21 +42,24 @@ test('weekly contract validates windows, ordering, columns and bounds',()=>{
   assert.throws(()=>weeklyRows(data.board,{...p,end:p.start}));
 });
 test('public config never calls transport; incomplete admission never calls transport',async()=>{
-  let reads=0;const request=async()=>{reads++;throw Error('unexpected read');};
+  let reads=0;const request=limited(async()=>{reads++;throw Error('unexpected read');});
   await readMetrics({request});assert.equal(reads,0);
   const previous=globalThis.location;globalThis.location={origin:'https://example.test'};
   try{
     await readMetrics({enabled:true,origin:'https://example.test',sources:{asks:{...sources.asks,admission:null}},request});assert.equal(reads,0);
     await assert.rejects(readMetrics({enabled:true,origin:'https://other.test',request}));
+    await assert.rejects(readMetrics({enabled:true,origin:'https://example.test',sources}),/page read limiter/,'a metrics reader with no injected request is refused');
+    await assert.rejects(readMetrics({enabled:true,origin:'https://example.test',sources,request:async()=>{reads++;}}),/page read limiter/,'an unlimited transport is refused');
+    assert.equal(reads,0);
     let readsBoard=0;
-    const v=await readMetrics({enabled:true,origin:'https://example.test',sources,now:new Date(sources.board.params.end),request:async(url,options)=>{
+    const v=await readMetrics({enabled:true,origin:'https://example.test',sources,now:new Date(sources.board.params.end),request:limited(async(url,options)=>{
       if(options.body.name==='board_items'){
         assert.equal(url,'https://example.test/projections');
         assert.equal(options.body.since.at,sources.board.params.start);
         return results.board[readsBoard++];
       }
-      reads++;assert.equal(url,'https://example.test/ask');assert.equal(options.cap,131072);assert.ok(options.signal);return results[Object.keys(QUERIES).find(k=>QUERIES[k]===options.body.name)];
-    }});
+      reads++;assert.equal(url,'https://example.test/ask');assert.equal(options.cap,131072);assert.ok(options.signal);assert.equal(options.deadlineMs,5000);return results[Object.keys(QUERIES).find(k=>QUERIES[k]===options.body.name)];
+    })});
     assert.equal(reads,6);assert.equal(readsBoard,4);assert.equal(v.weeks.length,9);assert.equal(v.asks.value,2);assert.equal(v.lead.value,2);
   }finally{globalThis.location=previous;}
 });
