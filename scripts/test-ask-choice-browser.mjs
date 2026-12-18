@@ -142,6 +142,11 @@ try{
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));
   await page.setViewportSize({width:390,height:844});
   const beforeChecks=posts;
+  const checkFailureFits=async()=>{
+    const status=card().locator('.decision-status');
+    assert.equal(await status.isVisible(),true);
+    assert.equal(await status.evaluate(n=>n.scrollWidth<=n.clientWidth+1&&n.scrollHeight<=n.clientHeight+1),true,'show the full failure on phone without expanding the card');
+  };
   for(const stall of [true,false]){
     await page.evaluate(async stall=>{
       const view=await import('/today/home-view.mjs');
@@ -169,6 +174,7 @@ try{
     }
     assert.equal(await card().locator('.decision-choice:enabled').count(),0);
     assert.match(await card().locator('.decision-status').innerText(),stall?/UNKNOWN .*options timed out/:/UNKNOWN .*options unavailable/);
+    await checkFailureFits();
     assert.equal(await retry.isEnabled({timeout:1000}),true);
     await retry.evaluate(button=>{button.click();button.click();});
     if(stall)await page.evaluate(()=>window.oldOptions());
@@ -239,6 +245,7 @@ try{
     }
     const mounts=failure.startsWith('check')||failure==='unknown'?0:1;
     assert.deepEqual(await page.evaluate(()=>window.calls),{reads:1,mounts});
+    await checkFailureFits();
     assert.equal(await card().locator('.decision-choice:enabled').count(),0);
     assert.equal(await retry.isEnabled({timeout:1000}),true);
     await retry.evaluate(button=>{button.click();button.click();});
