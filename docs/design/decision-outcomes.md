@@ -32,3 +32,27 @@ decision. Supply the work `revision`, `source`, UTC observation time `at`,
 UTC freshness deadline `validUntil`, `complete: true`, `stale: false` and
 one explicit `state` of `pending`, `succeeded` or `failed`. The view drops
 the result at expiry. Work and owner identifiers are query subjects only.
+
+## Building the provider
+
+A deployment builds `verifiedExecution` with `makeVerifiedExecution` from
+`web/today/outcome/execution-projection.mjs`. It passes the page origin, the
+one named graph that holds execution results, the admitted executor
+principals and one projection it already read on the same origin. The
+projection carries one snapshot identifier, its UTC read time `checkedAt`,
+`complete: true`, `stale: false` and at most 256 rows. The factory copies
+the projection once and never reads, writes or stores anything.
+
+Each row names `receipt`, `item`, `itemRevision`, `target`, the work
+`revision`, `state`, `at`, `validUntil`, `transaction`, an authenticated
+`principal` from the admitted list and a short `source`. Any row that fails
+these checks refuses the whole snapshot. For each receipt the latest result
+wins only when all rows agree on item, item revision and target, the work
+revision never moves backwards and no other result shares its time. The
+lookup returns nothing after `validUntil` or once the snapshot is older than
+`maxAgeMs`, five minutes by default. Rows have no field for closure,
+signatures or settlement, so none of them can stand in for execution.
+
+The public reader config keeps `outcomesEnabled` false. Enabling it needs the
+executor that records results, its authentication and the principal list to
+be admitted, and the projection read to be registered and authorized.

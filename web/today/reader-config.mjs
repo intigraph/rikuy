@@ -12,3 +12,7 @@ export const askDecisionsEnabled=false;
 // Push enrollment is separately admitted; only a public VAPID key belongs here.
 export const notificationsEnabled=false;
 export const pushVapidPublicKey='';
+
+// Execution outcomes need separately admitted executor evidence. A deployment
+// sets this and supplies verifiedExecution from outcome/execution-projection.mjs.
+export const outcomesEnabled=false;
