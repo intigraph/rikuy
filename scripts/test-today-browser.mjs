@@ -269,7 +269,7 @@ async function loadToday({breakDependency=false}={}){
   } finally {await context.close();}
 }
 async function signingHandoff(){
-  const context=await browser.newContext(),page=await context.newPage(),blocked=[],errors=[];
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage(),blocked=[],errors=[];
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){blocked.push(route.request().url());return route.abort();}return route.continue();});
   try{
@@ -286,7 +286,7 @@ async function signingHandoff(){
       let reads=0;const adapter=makeAskDecisionAdapter({availabilityNote:'Signing window <img src=x onerror=alert(1)>',identity,boundary,environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{reads++;return {requestRow};}});
       const row={id:'aegis-fixture',kind:'ask',item:ask.seed,revision:7,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],unblocks:ask.settlement.target,expires:new Date(ask.expiresAt*1000).toISOString()};
       row.expires='2000-01-01T00:00:00Z';
-      window.handoffFixture={boundary,identity,requestRow};
+      window.handoffFixture={boundary,identity,requestRow,ask};
       setAskDecisionAdapter(adapter);renderAsks({rows:[row],incomplete:false},null,Date.now());
       await new Promise(resolve=>setTimeout(resolve,0));
       for(let i=0;i<12;i++)renderAsks({rows:[row],incomplete:false},null,Date.now());
@@ -297,6 +297,22 @@ async function signingHandoff(){
     const link=page.getByRole('link',{name:'Sign on the Deck'});
     await link.waitFor();assert.equal(await link.getAttribute('href'),url);
     assert.equal(page.url(),origin+'/today/','render must not navigate');
+    const box=await link.boundingBox();
+    assert.ok(box.x>=0 && box.x+box.width<=390,'Deck link fits the phone screen');
+    await link.evaluate(anchor=>anchor.addEventListener('click',event=>{
+      event.preventDefault();
+      window.tappedDeckUrl=anchor.href;
+    },{once:true}));
+    await link.tap();
+    const tapped=await page.evaluate(()=>window.tappedDeckUrl);
+    assert.equal(tapped,url);
+    const destination=new URL(tapped);
+    assert.equal(destination.origin+destination.pathname,'https://sign.example.test/deck/');
+    const expected=await page.evaluate(()=>window.handoffFixture.ask);
+    assert.deepEqual(Object.fromEntries(destination.searchParams),{
+      request:'https://example.test/request/1',revision:'3',seed:expected.seed,
+      itemRevision:'7',target:expected.settlement.target,targetRevision:'4',expiresAt:'2000000000'
+    });
     assert.match(await link.locator('..').textContent(),/Signing window <img src=x onerror=alert\(1\)>/);
     assert.equal(await link.locator('..').locator('img').count(),0);
     await page.evaluate(async()=>{
@@ -325,17 +341,20 @@ async function signingHandoff(){
       if(!root.textContent.includes('Preview')) throw Error('preview changed');
       await mountDeck(root,config,url);
       window.validSelectionText=root.textContent;
+      const expiresAt=window.selectionSeen.expiresAt;
+      await mountDeck(root,{...config,now:()=>expiresAt},url);
+      if(!root.querySelector('[data-reason="expired"]')||root.querySelector('button'))throw Error('Expired selection must refuse signing');
       await mountDeck(root,{...config,read:async()=>({complete:false,requestRow:f.requestRow})},url);
       if(!root.textContent.includes('UNKNOWN')) throw Error('selected evidence failure must remain UNKNOWN');
       const tampered=new URL(url);tampered.searchParams.set('itemRevision','99');
       await mountDeck(root,config,tampered.href);
-    },url);
+    },tapped);
     assert.match(await page.evaluate(()=>window.validSelectionText),/Synthetic choice/);
     assert.match(await page.locator('#selected-test').textContent(),/work behind this decision changed/);
     assert.equal(await page.locator('#selected-test [role=status]').getAttribute('data-reason'),'changed');
     assert.equal(await page.locator('#selected-test button').count(),0);
     assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
-    console.log('PASS exact-request handoff card, no navigation on render, destination selection and tamper refusal');
+    console.log('PASS phone tap on exact-request handoff card, no navigation on render, exact selection, expiry and wrong revision refusal');
   }finally{await context.close();}
 }
 async function demoDecisionCards(){
@@ -607,6 +626,8 @@ try {
     const median=(times[4]+times[5])/2;
     console.log('Last read median (ms)',median);
     assert.ok(median<5100);
+  }else if(process.argv.includes('--handoff')){
+    await signingHandoff();
   }else if(process.argv.includes('--evidence')){
     await checkEvidence(browser,origin);
     await checkRecords(browser,origin);
