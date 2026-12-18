@@ -65,7 +65,9 @@ export async function checkEvidence(browser,origin){
     }
     deployment='\nexport const dailyTrends='+JSON.stringify(dailySeries(samples.slice(1),now))+';\nexport const previousVisitAt='+samples[2].at+';';
     await page.reload();
-    assert.match(await page.locator('#trends').textContent(),/Since last visit 2026-01-03T12:00:00.000Z \+96 h/);
+    assert.match(await page.locator('#trends').textContent(),/6\/7 complete · 1 no sample · Since last visit 2026-01-03T12:00:00.000Z \+96 h/);
+    assert.equal(await page.locator('[data-inspect=trend-risk-2026-01-01]').getAttribute('data-state'),'missing');
+    assert.equal(await page.locator('[data-inspect=trend-age-2026-01-06]').getAttribute('data-state'),'zero');
     await tap('trend-risk-2026-01-01');
     assert.match(await dialog.textContent(),/UNKNOWN · No verified sample/);
     await close();
@@ -113,6 +115,18 @@ export async function checkEvidence(browser,origin){
     });
     const age=page.locator('[data-inspect=trend-age-2026-01-02]');
     assert.equal(await page.locator('#trends button').count(),14);
+    const states=await page.locator('#trends section').first().locator('[data-state]').evaluateAll(ns=>ns.map(n=>n.dataset.state));
+    assert.deepEqual(states.slice(-4),['missing','stale','zero','complete']);
+    assert.match(await page.locator('#trends').textContent(),/2\/7 complete · 1 stale · 4 no sample · Last visit UNKNOWN · Last 24 hours \+24 h/);
+    assert.match(await page.locator('#trends .trend-key').textContent(),/complete.*zero.*partial.*stale.*\? no sample/);
+    const bars=await page.evaluate(()=>['stale','zero','complete'].map(s=>{
+      const bar=document.querySelector('#trends [data-state='+s+'] .trend-bar'),style=getComputedStyle(bar);
+      return [style.backgroundImage!=='none',bar.getBoundingClientRect().height];
+    }));
+    assert.deepEqual(bars.map(b=>b[0]),[true,false,false]);
+    assert.ok(bars[1][1]<=1&&bars[2][1]>=2);
+    assert.equal(await page.locator('#trends [data-state=missing] .trend-bar').first().evaluate(n=>n.getBoundingClientRect().height),0);
+    assert.match(await page.locator('[data-inspect=trend-age-2025-12-30]').getAttribute('aria-label'),/No sample · UNKNOWN/);
     await age.tap();
     assert.match(await proof.textContent(),/24 h.*sample · revision 7/s);
     await proof.locator('article button').tap();

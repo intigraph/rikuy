@@ -53,6 +53,13 @@ An invalid series, including a repeated UTC date or an expired entry,
 is discarded as a unit. Missing days remain UNKNOWN. Complete empty
 results are zero. Partial counts and stale page reads cannot establish change.
 
+Each day on the phone has exactly one state: complete (solid bar), zero
+(flat mark and `0`), partial (outlined bar), stale (striped bar) or no
+sample (dashed baseline and `?`, no bar). A key explains the marks, and
+the coverage line counts partial, stale and missing days. When change is
+UNKNOWN, the line names the first gap, such as `no sample 2026-01-06`,
+`2026-01-07 stale` or `samples not 24 h apart`.
+
 A scheduled point takes precedence over page reads on its date, keeping
 the daily comparison and its inspectable evidence aligned. A page read
 can fill today only. Reload discards those page reads. The update label

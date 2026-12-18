@@ -63,3 +63,13 @@ html:has(.evidence[open]){overflow:hidden}
 .trend-days .inspect span{max-width:100%}
 .trend-days .inspect:hover,.trend-days .inspect:focus-visible{background:var(--accent-soft)}
 .trend-bar{width:55%;background:currentColor;border-radius:3px 3px 0 0}
+.trend-days .inspect[data-state=missing]{border-bottom-style:dashed;color:var(--muted)}
+.trend-days [data-state=partial] .trend-bar{background:none;border:2px solid currentColor;border-bottom:0}
+.trend-days [data-state=stale] .trend-bar,.trend-key [data-state=stale] .trend-swatch{background:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 5px)}
+.trend-key{display:flex;flex-wrap:wrap;gap:4px 12px}
+.trend-key span{display:inline-flex;align-items:center;gap:4px}
+.trend-swatch{display:inline-block;width:10px;height:10px;background:var(--accent)}
+.trend-key [data-state=zero] .trend-swatch{height:2px}
+.trend-key [data-state=partial] .trend-swatch{background:none;border:2px solid var(--accent)}
+.trend-key [data-state=stale] .trend-swatch{color:var(--accent)}
+.trend-key [data-state=missing] .trend-swatch{background:none;border-bottom:2px dashed var(--muted)}

@@ -148,10 +148,30 @@ export function observations(series){
   };
 }
 
-export function change(days,key,visitAt){
+// A change needs two fresh, complete samples. Otherwise name the first gap
+// so the reader can tell a missing sample from stale or partial evidence.
+function compare(days,key,visitAt){
   const current=days.at(-1);
   const before=visitAt==null?days.at(-2):days.find(p=>p.at===visitAt);
-  if(!before||!(before.at<current.at)||visitAt==null&&current.at-before.at!==DAY||
-     [before,current].some(p=>p.stale||p[key]?.partial||p[key]?.value==null))return null;
-  return current[key].value-before[key].value;
+  if(!before)return {gap:'no sample at last visit'};
+  for(const p of [before,current]){
+    if(!p[key])return {gap:'no sample '+p.day};
+    if(p.stale)return {gap:p.day+' stale'};
+    if(p[key].partial||p[key].value==null)return {gap:p.day+' partial'};
+  }
+  if(!(before.at<current.at))return {gap:'last visit not before latest sample'};
+  if(visitAt==null&&current.at-before.at!==DAY)return {gap:'samples not 24 h apart'};
+  return {delta:current[key].value-before[key].value};
+}
+
+export const change=(days,key,visitAt)=>compare(days,key,visitAt).delta??null;
+export const changeGap=(days,key,visitAt)=>compare(days,key,visitAt).gap??null;
+
+// Each day is exactly one of these, so zero never stands in for a gap.
+export function dayState(point,key){
+  const metric=point[key];
+  if(!metric)return 'missing';
+  if(point.stale)return 'stale';
+  if(metric.partial)return 'partial';
+  return metric.value===0?'zero':'complete';
 }
