@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.13.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.12.1...rikuy-v0.13.0) (2026-12-18)
+
+
+### Features
+
+* **board:** verify projection validity across transaction changes ([#130](https://github.com/intigraph/rikuy/issues/130)) ([dcbb28c](https://github.com/intigraph/rikuy/commit/dcbb28c4d4ff097a5fdaf6b3adcd973985c9fbab))
+* **today:** build verified execution lookups from a bounded projection ([#134](https://github.com/intigraph/rikuy/issues/134)) ([8cf2bb5](https://github.com/intigraph/rikuy/commit/8cf2bb59f862a89aac0f5d4f09efc2e8be9f88ec))
+* **today:** distinguish zero, partial, stale and missing trend days on the phone ([#135](https://github.com/intigraph/rikuy/issues/135)) ([f81b217](https://github.com/intigraph/rikuy/commit/f81b217a9ba9cd13e6dbef8379313ed94777c44a))
+
+
+### Bug Fixes
+
+* **today:** make each verified Deck link a prominent phone tap target ([#133](https://github.com/intigraph/rikuy/issues/133)) ([fedd528](https://github.com/intigraph/rikuy/commit/fedd52839559ef66d73e5d11813f9acb232b8ee7))
+* **today:** show full Ask failure reasons on phones ([#132](https://github.com/intigraph/rikuy/issues/132)) ([58fe3a1](https://github.com/intigraph/rikuy/commit/58fe3a1120d01630eccbc9184ddbc79e01a20c02))
+
 ## [0.12.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.12.0...rikuy-v0.12.1) (2026-12-17)
 
 
