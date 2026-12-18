@@ -50,6 +50,7 @@ footer{color:var(--c-dim)}
 .tile.unknown .v{color:var(--c-dim)}
 /* Panel kind 2: ask card. Choices stay disabled with the stated reason. */
 .ask{background:var(--c-panel);border:0;border-radius:4px 16px 16px 4px;padding:12px;margin:0 0 6px}
+.ask-signing>a{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;min-height:44px;padding:8px 18px;border-radius:999px;background:var(--c-ask);color:var(--c-field);font-weight:700}
 .decision-choice,.decision-comment button{border-radius:999px;font-family:var(--display);font-weight:700;letter-spacing:.06em;text-transform:uppercase}
 .ask-decide .decision-choice:disabled{background:none;border:2px solid var(--c-dim);color:var(--c-cord)}
 .ask-decide .decision-choice.recommended:disabled{background:var(--c-ask);border:2px solid var(--c-ask);color:var(--c-field)}
