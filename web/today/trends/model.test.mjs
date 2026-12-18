@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GRAPH} from '../knowledge/model.mjs';
-import {observations,change,captureDaily,dailySeries} from './model.mjs';
+import {observations,change,changeGap,dayState,captureDaily,dailySeries} from './model.mjs';
 
 const now=Date.parse('2026-01-02T12:00:00Z'),day=86400000;
 function row(n,extra={}){
@@ -99,4 +99,29 @@ test('invalid deployments fail closed and bad captures cannot be published',()=>
   }
   assert.throws(()=>capture(now+1));
   assert.throws(()=>captureDaily({...view(),facts:0,stale:true},now,now));
+});
+
+test('each day is zero, complete, partial, stale or missing and an unknown change names its gap',()=>{
+  const read=observations();
+  read({...view(),incomplete:true},now-2*day,true,now-2*day);
+  read(view(),now-day,false,now-day);
+  const days=read(view(row(1,{answerChecked:false})),now,false,now);
+  assert.deepEqual(days.slice(-4).map(p=>dayState(p,'age')),['missing','stale','zero','partial']);
+  assert.deepEqual(days.slice(-4).map(p=>dayState(p,'risk')),['missing','stale','zero','zero']);
+  assert.equal(changeGap(days,'age'),'2026-01-02 partial');
+  assert.equal(change(days,'risk'),0);
+  assert.equal(changeGap(days,'risk'),null);
+  assert.equal(changeGap(days,'risk',now-day+1),'no sample at last visit');
+  assert.equal(dayState(today(view(row(1))),'age'),'complete');
+  const empty=observations()(view(),now,false,now);
+  assert.equal(changeGap(empty,'age'),'no sample 2026-01-01');
+  assert.equal(changeGap(observations()(view(),now,true,now),'risk'),'no sample 2026-01-01');
+  const jitter=observations();
+  jitter(view(),now-day-1,false,now-day-1);
+  const late=jitter(view(),now,false,now);
+  assert.equal(changeGap(late,'risk'),'samples not 24 h apart');
+  assert.equal(change(late,'risk'),null);
+  const stale=observations();
+  stale(view(),now-day,false,now-day);
+  assert.equal(changeGap(stale(view(),now,true,now),'risk'),'2026-01-02 stale');
 });
