@@ -595,6 +595,108 @@
       }
     },
     {
+      "name": "REC (A) the evidence is already readable",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) the evidence is already readable",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) the evidence is already readable\n\n",
+        "rec": " (A) the evidence is already readable\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "REC B) it is reversible",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: B) it is reversible",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: B) it is reversible\n\n",
+        "rec": " B) it is reversible\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "REC (A) is not safe",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) is not safe",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) is not safe\n\n",
+        "rec": " (A) is not safe\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC (A) not until the audit",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) not until the audit",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) not until the audit\n\n",
+        "rec": " (A) not until the audit\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC (A) — never",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) — never",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) — never\n\n",
+        "rec": " (A) — never\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC (A) or (B)",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) or (B)",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) or (B)\n\n",
+        "rec": " (A) or (B)\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
       "name": "REC B because A is slower",
       "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: B because A is slower",
       "excerpts": {

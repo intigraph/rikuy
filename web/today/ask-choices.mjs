@@ -118,7 +118,7 @@ export function firstParagraph(value) {
   return text.trim().split(/\n[^\S\n]*\n|\n\s*(?:(?:default|if unanswered|options|expires|reply by|unblocks)\b[^\n:]*:|options\s*(?:\n|$))/i)[0].trim();
 }
 // An explicit reference is a key or label followed by the end, punctuation or a
-// reason: "B", "(2)", "option A", "A — because…", "A for now", "Split, because…".
+// reason: "B", "(2) it…", "option A", "A — because…", "A for now", "Split, because…".
 // "A rollback…", "No publication…" and "2 weeks…" are prose, not references.
 const REASON = 'because|since|as|for|if|unless|when|while|until';
 const KEY_REASON = REASON + '|with|to|after|before|once|now|only|so';
@@ -129,17 +129,20 @@ const labelEnd = new RegExp(`^(?:$|\\s*\\n|[,;—–]|[.:](?!\\s*\\d)|\\s+[—�
 const labelPattern = label => escape(label).replace(/ /g, '\\s+');
 function keyReference(text) {
   const match = text.match(KEY);
-  return match && keyEnd.test(text.slice(match[0].length)) ? {key: match[1].toLowerCase(), after: text.slice(match[0].length)} : null;
+  if (!match) return null;
+  // "(1) the evidence…" is explicit: its bracket ends the key as a colon would.
+  const rest = text.slice(match[0].length), after = match[0].endsWith(')') && /^\s/.test(rest) ? ':' + rest : rest;
+  return keyEnd.test(after) ? {key: match[1].toLowerCase(), after} : null;
 }
 // True when the words after a reference take it back or name a second choice.
 function qualified(after, own, choices) {
   const sentence = after.split(/[.!?](?:\s|$)/)[0];
   if (/^\s*[,;—–:]?\s*(?:[/&+]|(?:and|or|then)\b)/i.test(after)) return true;
-  if (/^\s+is\b/i.test(after) && !new RegExp('^\\s+' + PRAISE, 'i').test(after)) return true;
+  if (/^:?\s+is\b/i.test(after) && !new RegExp('^:?\\s+' + PRAISE, 'i').test(after)) return true;
   // "A, not B" supports A; "A — not yet" does not. "No, not yet" still means No.
   const taken = after.replace(/\bnot\s+(?:option\s+)?\(?(?:[A-H]\b|[1-8](?=\)?\s*(?:$|[.,;:])))/g, '');
   if (!/^(?:no|not|never|don['’]t|do not)\b/i.test(own.label) &&
-    /^\s*[,;:—–(-]+\s*(?:not|never|avoid|reject|do not|don['’]t|no(?=\s*(?:$|[.,;:—–])))(?![\w'’])/i.test(taken)) return true;
+    /^[\s,;:—–(-]*[,;:—–(-]\s*(?:not|never|avoid|reject|do not|don['’]t|no(?=\s*(?:$|[.,;:—–])))(?![\w'’])/i.test(taken)) return true;
   if (/\bnot recommended\b|\brecommend(?:ed)? against\b/i.test(sentence)) return true;
   const other = new RegExp(`(?:[,;/&+—–]|\\b(?:or|and|else|otherwise|then|alternatively))\\s*(?:option\\s+)?\\(?([A-H]|[1-8])\\)?(?=$|\\s*[.,;:)—–]|\\s+(?:${KEY_REASON}|is|otherwise)\\b)`, 'g');
   return [...sentence.matchAll(other)].some(match => match[1].toLowerCase() !== own.key && choices.some(c => c.key === match[1].toLowerCase()));
