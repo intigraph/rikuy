@@ -175,14 +175,14 @@ function longestLabel(text, choices) {
   return best;
 }
 
-// The REC inside the OPTIONS excerpt is used when the REC field is empty and the
-// excerpt is whole. If both mark a choice, they must mark the same one.
+// The stored reads fill the REC field only from "REC:". A bare "REC A" is read from
+// a whole OPTIONS excerpt. If both mark a choice, they must mark the same one.
 function recorded(rec, options, list) {
-  const {rest} = typeof options === 'string' ? splitRec(options) : {};
+  const {rest, bare} = typeof options === 'string' ? splitRec(options) : {};
   const field = recommend(rec, list);
   if (rest === undefined) return field;
   const inline = recommend(rest, list);
-  if (!firstParagraph(rec)) return Array.from(options).length < 280 ? inline : field;
+  if (!firstParagraph(rec)) return bare && Array.from(options).length < 280 ? inline : field;
   return field.index >= 0 && inline.index >= 0 && field.index !== inline.index ? {index: -1, why: clean(firstParagraph(rec))} : field;
 }
 
