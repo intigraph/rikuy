@@ -35,6 +35,7 @@ function fromOptions(options) {
   const [body, rest] = options.split(/\b(?:REC|RECOMMENDATION)\s*:/i);
   if (rest === undefined && Array.from(options).length >= 280) return [];
   const text = body.trim();
+  if (text.startsWith("/") || text.endsWith("/")) return [];
   const marked = markedList(clean(text));
   if (marked) return marked;
   const lines = text.split(/\r?\n/);
