@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.14.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.14.0...rikuy-v0.14.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* **today:** compare daily samples taken 23 to 25 hours apart ([#157](https://github.com/intigraph/rikuy/issues/157)) ([716321e](https://github.com/intigraph/rikuy/commit/716321e2621f5be2bce7724a8a52c8b2fb509c9b))
+* **today:** keep keyboard focus on Check again after repeated refusal ([#154](https://github.com/intigraph/rikuy/issues/154)) ([03964e0](https://github.com/intigraph/rikuy/commit/03964e0f978ab78ca2a7a32c10e48e56e5501743))
+
 ## [0.14.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.13.0...rikuy-v0.14.0) (2026-12-23)
 
 
