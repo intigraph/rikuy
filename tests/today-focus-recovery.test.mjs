@@ -162,12 +162,11 @@ describe('controlled Ask refused on a narrow phone',{skip,concurrency:2},()=>{
       assert.equal(submissions.length,initial,'reaching recovery sends nothing');
       await recheck(view);
       await assertRefused(view,'second refusal');
-      // Known gap: the check replaces the focused button, so focus falls to the
-      // body until the next Tab. Only this assertion is expected to fail. Drop
-      // the todo when the view keeps focus.
-      const kept=await view.card.evaluate(node=>node.contains(document.activeElement));
-      await t.test('focus stays on the refused card',{todo:'the replaced recovery button drops focus to the body'},
-        ()=>assert.equal(kept,true,'focus stays on the refused card after a repeated refusal'));
+      await t.test('focus stays on the refused card',async()=>{
+        assert.ok(await view.retry.evaluate(node=>node===document.activeElement),'Check again keeps focus');
+        assertFocusShown(await focus(page),'second refusal');
+        assert.ok(await view.retry.isEnabled(),'Check again is available after refusal');
+      });
       const sent=submissions.length;
       // The view says “Checking” before it reads, so a new check shows here
       // even if its request is still queued.
@@ -175,9 +174,8 @@ describe('controlled Ask refused on a narrow phone',{skip,concurrency:2},()=>{
         window.checks=0;
         new MutationObserver(()=>window.checks++).observe(node,{childList:true,characterData:true,subtree:true});
       });
-      // Bring focus back, leave, and return again. Only Enter may submit.
+      // Leave and return to the recovery button. Only Enter may submit.
       const round=[['Shift+Tab','ask-order'],['Tab','Check again']];
-      if(!await view.retry.evaluate(node=>node===document.activeElement))round.unshift(['Tab','Check again']);
       for(const [key,name] of round){
         await page.keyboard.press(key);
         assert.equal(await page.evaluate(()=>window.checks),0,key+': restoring focus starts no second check');
