@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.14.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.13.0...rikuy-v0.14.0) (2026-12-23)
+
+
+### Features
+
+* **brief:** mediate split graph reads on the server ([#143](https://github.com/intigraph/rikuy/issues/143)) ([90fcac1](https://github.com/intigraph/rikuy/commit/90fcac1a52ef372a9fa0dd4c3cf95cfac344caf2))
+
+
+### Bug Fixes
+
+* **today:** preserve every Ask choice on phone cards ([#145](https://github.com/intigraph/rikuy/issues/145)) ([b0702a3](https://github.com/intigraph/rikuy/commit/b0702a3f5e572e6f7755ad53f211551cd1325e7e))
+* **today:** read choices recorded under a bare OPTIONS heading ([#146](https://github.com/intigraph/rikuy/issues/146)) ([59aea57](https://github.com/intigraph/rikuy/commit/59aea57b83a1298d3aaca3ef330d440e47f68ebf))
+
 ## [0.13.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.12.1...rikuy-v0.13.0) (2026-12-23)
 
 
