@@ -1,6 +1,7 @@
 // RDF-to-view projection only. query is a read seam: current remote point reads,
 // then the shared in-page Quipu. No replication or transaction application.
 const S='https://schema.org/',SEEDS='https://seeds.local/ontology/',RDFS='http://www.w3.org/2000/01/rdf-schema#';
+export {SEEDS};
 const namespaces={schema:S,seeds:SEEDS,rdfs:RDFS};
 export const RECORD_GRAPH='https://seeds.local/project/aegis';
 const scalar=v=>v&&typeof v==='object'&&'value'in v?v.value:v;
@@ -15,13 +16,17 @@ function rows(body,cap){
   return body.rows.map(row=>Object.fromEntries(Object.entries(row).map(([key,value])=>[key,scalar(value)])));
 }
 const label=value=>{try{return decodeURIComponent(String(value).split('/').at(-1))||'Linked record';}catch{return 'Linked record';}};
-export function makeRecordReader({query,now=()=>Date.now()}={}){
-  if(typeof query!=='function')throw Error('A Quipu query reader is required');
-  return async entity=>{
+export function recordQueries(entity){
     if(!item(entity))throw Error('Invalid record identifier');
     const selected=iri(entity),graph=iri(RECORD_GRAPH);
     const factsQuery=`SELECT ?predicate ?value (isIRI(?value) AS ?resource) ?label WHERE { GRAPH ${graph} { ${selected} ?predicate ?value . OPTIONAL { ?value <${S}name> ?label } } } LIMIT 101`;
     const commentsQuery=`SELECT ?comment ?text ?author ?created WHERE { GRAPH ${graph} { ?comment <${S}parentItem> ${selected} ; <${S}text> ?text . OPTIONAL { ?comment <${S}author> ?author } OPTIONAL { ?comment <${S}dateCreated> ?created } } } ORDER BY DESC(?created) LIMIT 26`;
+    return [factsQuery,commentsQuery];
+}
+export function makeRecordReader({query,now=()=>Date.now()}={}){
+  if(typeof query!=='function')throw Error('A Quipu query reader is required');
+  return async entity=>{
+    const [factsQuery,commentsQuery]=recordQueries(entity);
     const [factsBody,commentsBody]=await Promise.all([query(factsQuery),query(commentsQuery)]);
     const facts=rows(factsBody,101),comments=rows(commentsBody,27);
     if(!facts.length)throw Error('This record has no facts in the selected board');

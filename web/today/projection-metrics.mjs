@@ -128,12 +128,12 @@ async function readBundle(request,{signal,now,previous:retry,changed}){
 }
 
 export class StatsClient{
-  constructor({request,render,status,now=()=>Date.now(),schedule=(f,ms)=>setTimeout(f,ms),cancel=id=>clearTimeout(id)}){Object.assign(this,{request,render,status,now,schedule,cancel});this.active=false;this.busy=false;this.generation=0;}
+  constructor({request,render,status,read=readMetrics,now=()=>Date.now(),schedule=(f,ms)=>setTimeout(f,ms),cancel=id=>clearTimeout(id)}){Object.assign(this,{request,render,status,read,now,schedule,cancel});this.active=false;this.busy=false;this.generation=0;}
   async tick(){
     if(!this.active||this.busy)return;
     this.busy=true;const generation=this.generation,controller=new AbortController();this.controller=controller;
     const deadline=this.schedule(()=>controller.abort(abortReason('deadline')),5000);let delay=60000;
-    try{const value=await readMetrics(this.request,{signal:controller.signal,now:this.now()});if(controller.signal.aborted)throw Error('Stats exceeded the five-second budget.');if(this.active&&generation===this.generation){this.lastGood=value;this.render(value);this.status('Live · projection checked');}}
+    try{const value=await this.read(this.request,{signal:controller.signal,now:this.now()});if(controller.signal.aborted)throw Error('Stats exceeded the five-second budget.');if(this.active&&generation===this.generation){this.lastGood=value;this.render(value);this.status('Live · projection checked');}}
     catch(error){delay=error instanceof SnapshotChanged?15000:120000;if(this.active&&generation===this.generation){
       this.render(this.lastGood??null,{stale:Boolean(this.lastGood)});
       this.status((this.lastGood?'STALE · last successful read '+Math.max(0,Math.floor((this.now()-this.lastGood.checkedAt)/60000))+' min ago · ':'UNKNOWN · ')+error.message+' · retrying');

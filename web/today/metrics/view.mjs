@@ -8,7 +8,7 @@ function point(week,key,graph=false){
     const proof=week.evidence;
     if(!proof){dialog.append(el('p','Daily evidence UNKNOWN'));return;}
     dialog.append(el('p',`${week.partial?'Partial week':'Full week'} · UTC coverage from ${proof.from} to ${proof.until} (exclusive)`),
-      el('p',`board_items · tx ${proof.tx} · read window ${proof.start} to ${proof.end} (exclusive)`,'note'),
+      el('p',`board_items · tx ${proof.tx??'UNKNOWN'} · read window ${proof.start} to ${proof.end} (exclusive)`,'note'),
       el('p','Partial evidence · aggregates only. Individual item IDs and revisions are unavailable.'),
       el('h3','Certified daily buckets · UTC'));
     const list=el('ul');

@@ -1,3 +1,4 @@
+import {boardRows} from '../split-board.mjs';
 import {boardGraphs} from '../projection-metrics.mjs';
 
 const DAY=86400000,WEEK=7*DAY;
@@ -35,13 +36,7 @@ export function weeklyProjection(parts,params){
   requireEvidence(Array.isArray(parts)&&parts.length===boardGraphs.length*2);
   const tx=parts[0]?.tx;
   requireEvidence(natural(tx));
-  const rows=Array.from({length:Math.ceil((b-monday)/WEEK)},(_,i)=>({
-    week_start:new Date(monday+i*WEEK).toISOString(),created:0,closed:0,
-    evidence:{tx,start:params.start,end:params.end,
-      from:new Date(Math.max(a,monday+i*WEEK)).toISOString(),
-      until:new Date(Math.min(b,monday+(i+1)*WEEK)).toISOString(),
-      created:[],closed:[]}
-  }));
+  const rows=emptyWeeks(params,tx);
   for(let i=0;i<parts.length;i++){
     const part=parts[i],column=dimensions[i%2],cert=parts[i-i%2]?.certificate;
     const ids=cert?.unique?.identifier;
@@ -67,6 +62,27 @@ export function weeklyProjection(parts,params){
       sum+=n;
     }
     requireEvidence(sum===part.total);
+  }
+  return rows;
+}
+
+function emptyWeeks(params,tx){
+  const {a,b,monday}=windowBounds(params);
+  return Array.from({length:Math.ceil((b-monday)/WEEK)},(_,i)=>({
+    week_start:new Date(monday+i*WEEK).toISOString(),created:0,closed:0,
+    evidence:{tx,start:params.start,end:params.end,
+      from:new Date(Math.max(a,monday+i*WEEK)).toISOString(),
+      until:new Date(Math.min(b,monday+(i+1)*WEEK)).toISOString(),
+      created:[],closed:[]}
+  }));
+}
+
+export function weeklySplit(body,params){
+  const {monday}=windowBounds(params),rows=emptyWeeks(params,null);
+  for(const {kind,key,n} of boardRows(body,params,true).groups){
+    const week=rows[Math.floor((Date.parse(key+'T00:00:00Z')-monday)/WEEK)];
+    week[kind]+=n;
+    week.evidence[kind].push({day:key,count:n});
   }
   return rows;
 }

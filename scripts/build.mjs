@@ -14,3 +14,6 @@ await writeFile(resolve(out,'index.html'),'<!doctype html><html lang="en"><meta 
 const revision=execFileSync('git',['rev-parse','HEAD'],{cwd:root,encoding:'utf8'}).trim();
 await writeFile(resolve(out,'source.json'),JSON.stringify({project:'rikuy',revision,activation:'deployment-owned; experimental readers OFF'},null,2)+'\n');
 console.log('Built static Rikuy assets; experimental readers remain disabled.');
+if(process.env.RIKUY_READER_MODE==='split'){
+  await writeFile(resolve(out,'today/reader-mode.mjs'),'export const split=true;\n');
+}

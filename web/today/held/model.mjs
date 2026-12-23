@@ -1,3 +1,5 @@
+import {split} from '../split.mjs';
+import {heldParams,heldDefinition} from '../split-board.mjs';
 import {Unknown} from '../knowledge/model.mjs';
 import {storedRows} from '../stored-query.mjs';
 import {sourceControl,itemTitle,sourceTitle} from '../asks/model.mjs';
@@ -59,6 +61,19 @@ export function heldReader({request,endpoint,head,work,control,now=()=>Date.now(
     const ask=(definition,params={},cap=262144)=>request(endpoint+'/ask',{body:{name:definition.name,params},signal,refresh:definition===control?false:undefined,cap});
     const view=decodeHead(await ask(head,{},131072),head,now(),watermark);
     sourceControl(await ask(control,{},16384),control);
+    if(split){
+      const owners=ownerBatches(view).flatMap(batch=>batch.owners);
+      if(!owners.length)return {...view,rows:[],more:false,tx:null};
+      const def=heldDefinition(work),params=heldParams(owners),seen=new Set();
+      const rows=storedRows(await ask(def,params),def,params).map(({item,owner,priority,status,modified})=>{
+        const id=item?.startsWith(work.itemPrefix)?item.slice(work.itemPrefix.length):'';
+        if(!/^[A-Za-z0-9][A-Za-z0-9_.-]{0,127}$/.test(id)||seen.has(id)||!owners.includes(owner)||
+          !work.key_in.includes(status)||! /^[0-4]$/.test(String(priority))||!Number.isFinite(Date.parse(modified)))throw new Unknown('Invalid held work');
+        seen.add(id);
+        return {id,item,owner,priority:Number(priority),status,modified};
+      });
+      return {...view,rows,more:false,tx:null};
+    }
     // Restart only the projection, once, under the original panel deadline.
     // Never carry a cursor or a row across transactions.
     snapshot: for(let attempt=0;attempt<2;attempt++){

@@ -1,3 +1,4 @@
+import {split,explicitDataset} from './split.mjs';
 // Client mirror of Quipu stored-query rendering for iri/text parameters
 // (quipu src/mcp/named_query.rs ParamKind::render). The server stays the
 // authority: a response whose SPARQL differs from this rendering is UNKNOWN.
@@ -20,7 +21,7 @@ export function renderStored(def,params){
   return text;
 }
 export function storedRows(body,def,params){
-  if(body?.query!==def.name||body.sparql!==renderStored(def,params))throw new Unknown('Stored query identity changed');
+  if(body?.query!==def.name||body.sparql!==renderStored(split?explicitDataset(def,params):def,params))throw new Unknown('Stored query identity changed');
   if(!Array.isArray(body.rows)||body.count!==body.rows.length||body.truncated!==false&&body.truncated!==undefined||body.rows.length>=def.rowCap)throw new Unknown('Incomplete or overflowing query');
   return body.rows.map(row=>Object.fromEntries(Object.entries(row).map(([k,v])=>[k,scalar(v)])));
 }
