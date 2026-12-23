@@ -1,5 +1,5 @@
 import {abortReason} from '../feed.mjs';
-import {recParagraph} from '../ask-choices.mjs';
+import {firstParagraph} from '../ask-choices.mjs';
 import {compareRank,queryRows,validatePanel,Unknown,item as sourceItem} from '../knowledge/model.mjs';
 // Needs-you (aegis-zmk, Stiwi bsf8 rule 2): EVERY open ASK seed, query-derived.
 // An ASK is an explicit ask, a seed with a human-gate label, or an ASK title. No page cut:
@@ -18,7 +18,7 @@ function excerpt(value){
   return value.trim()||value;
 }
 export function choiceEvidence(row){
-  const choices={options:excerpt(row.options),rec:recParagraph(row.rec)};
+  const choices={options:excerpt(row.options),rec:firstParagraph(row.rec)};
   if(!row.decided)return choices;
   choices.decision='Decided · details unavailable';
   const body=row.decision;
@@ -40,7 +40,7 @@ function cards(facts){
     let entry=seeds.get(r.item);
     if(!entry){entry={...r,gates:[],options:'',rec:''};seeds.set(r.item,entry);}
     for(const key of ['kind','unblocks','default','expires','askMetadata'])if(entry[key]!==r[key])throw new Unknown('Conflicting Ask metadata');
-    entry.gates.push(r.gate);entry.options||=excerpt(r.options);entry.rec||=recParagraph(r.rec);
+    entry.gates.push(r.gate);entry.options||=excerpt(r.options);entry.rec||=firstParagraph(r.rec);
   }
   return [...seeds.values()].sort((a,b)=>a.priority-b.priority||compareRank(a,b)||a.id.localeCompare(b.id));
 }

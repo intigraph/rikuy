@@ -32,19 +32,24 @@ function markedList(text) {
   }
   // Other punctuation inside a dash-marked label belongs to the label.
   const marks = spaced(lead) ? found.filter(mark => spaced(mark) && digit(mark) === digit(lead)) : found.filter(mark => !spaced(mark));
+  const ownLines = marks.slice(1).every(mark => /\n[^\S\n]*$/.test(text.slice(0, mark.index + 1)));
   const list = [];
   for (const [i, mark] of marks.entries()) {
     const key = mark[1].toLowerCase();
     if (key !== nextKey(first, i)) return [];
     const label = text.slice(mark.index + mark[0].length, marks[i + 1]?.index);
     // The next key in another style may be a choice that the label would hide.
-    if (hasKey(label, nextKey(lead[1], i + 1), i === marks.length - 1)) return [];
-    list.push({key, label: clean(label.replace(/(?:[;,|]|\s\/)\s*$/, ''))});
+    const last = i === marks.length - 1;
+    const next = nextKey(lead[1], i + 1);
+    if (hasKey(label, next)) return [];
+    // "B — Hold C" stops at a key without its label.
+    if (last && (ownLines || !digit(lead)) && new RegExp(`${ownLines ? '\\n[^\\S\\n]*' : '\\s'}${escape(next)}\\.?\\s*$`).test(label)) return [];
+    list.push({key, label: clean((last ? firstParagraph(label) : label).replace(/(?:[;,|]|\s\/)\s*$/, ''))});
   }
   return list;
 }
 const nextKey = (first, count) => String.fromCharCode(first.charCodeAt(0) + count);
-const hasKey = (text, key, last = false) => new RegExp(`(?:^|[\\s;,|(])${escape(key)}(?:\\)|:(?![\\d\\\\])|\\.\\s|\\s*[—–](?!\\d)|\\s+-\\s${last && !/\d/.test(key) ? '|\\.?\\s*$' : ''})`).test(text);
+const hasKey = (text, key) => new RegExp(`(?:^|[\\s;,|(])${escape(key)}(?:\\)|:(?![\\d\\\\])|\\.\\s|\\s*[—–](?!\\d)|\\s+-\\s)`).test(text);
 const unmarked = parts => parts.map(label => ({key: null, label: clean(label)}));
 // The list ends at "REC:" or at a bare "REC A".
 function splitRec(options) {
@@ -105,8 +110,8 @@ function usable(list) {
   }
   return true;
 }
-// The REC text ends at a blank line or at the next recorded field.
-export function recParagraph(value) {
+// The REC text and the last label end at a blank line or at the next recorded field.
+export function firstParagraph(value) {
   if (typeof value !== 'string') return '';
   const text = value.replace(/\r\n?/g, '\n');
   if (/^[^\S\n]*\n[^\S\n]*\n/.test(text)) return '';
@@ -140,7 +145,7 @@ function qualified(after, own, choices) {
   return [...sentence.matchAll(other)].some(match => match[1].toLowerCase() !== own.key && choices.some(c => c.key === match[1].toLowerCase()));
 }
 function recommend(rec, choices) {
-  const text = recParagraph(rec), none = {index: -1, why: clean(text)};
+  const text = firstParagraph(rec), none = {index: -1, why: clean(text)};
   if (!text) return none;
   const reference = choices[0].key === null ? null : keyReference(text);
   if (reference) {
@@ -177,15 +182,15 @@ function recorded(rec, options, list) {
   const field = recommend(rec, list);
   if (rest === undefined) return field;
   const inline = recommend(rest, list);
-  if (!recParagraph(rec)) return Array.from(options).length < 280 ? inline : field;
-  return field.index >= 0 && inline.index >= 0 && field.index !== inline.index ? {index: -1, why: clean(recParagraph(rec))} : field;
+  if (!firstParagraph(rec)) return Array.from(options).length < 280 ? inline : field;
+  return field.index >= 0 && inline.index >= 0 && field.index !== inline.index ? {index: -1, why: clean(firstParagraph(rec))} : field;
 }
 
 export function askChoices({title = '', options = '', rec = '', default: fallbackDefault = ''} = {}) {
   let source = options === '' ? 'title' : 'options';
   let list = source === 'title' ? fromTitle(title) : fromOptions(options);
   // A REC that names a key refers to a list that this text does not hold.
-  if (!list && !keyReference(recParagraph(rec))) {source = 'fallback'; list = unmarked(['Yes', 'No']);}
+  if (!list && !keyReference(firstParagraph(rec))) {source = 'fallback'; list = unmarked(['Yes', 'No']);}
   if (!list || !usable(list)) return Object.freeze({source: 'unknown', choices: Object.freeze([]), recommended: null, why: Object.freeze([])});
   const {index, why} = recorded(rec, options, list);
   const choices = list.map((c, i) => Object.freeze({id: `choose-${i + 1}-${slug(c.label)}`, action: 'choose', label: c.label, recommended: i === index}));

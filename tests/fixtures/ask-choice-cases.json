@@ -178,6 +178,70 @@
       }
     },
     {
+      "name": "letters inside line-by-line labels",
+      "text": "OPTIONS\nA. Keep plan B\nB. Move to C\nREC: B",
+      "excerpts": {
+        "options": "\nA. Keep plan B\nB. Move to C\nREC: B\n\n",
+        "rec": " B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Keep plan B",
+          "Move to C"
+        ],
+        "recommended": "Move to C"
+      }
+    },
+    {
+      "name": "last label stops at the next paragraph",
+      "text": "OPTIONS: A — Ship B — Hold\n\nMore context follows.",
+      "excerpts": {
+        "options": " A — Ship B — Hold\n\nMore context follows.\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "last label stops at the next field",
+      "text": "OPTIONS\nA — Ship\nB — Hold\nDefault if unanswered: B",
+      "excerpts": {
+        "options": "\nA — Ship\nB — Hold\nDefault if unanswered: B\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "last key on its own line without a label",
+      "text": "OPTIONS\nA — Ship\nB — Hold\nC\nREC: A",
+      "excerpts": {
+        "options": "\nA — Ship\nB — Hold\nC\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
       "name": "no REC",
       "text": "OPTIONS: A — Ship B — Hold C — Decline",
       "excerpts": {
