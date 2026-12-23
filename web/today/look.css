@@ -130,3 +130,8 @@ footer{color:var(--c-dim)}
 #app-settings{font-size:14px;color:var(--c-live);padding:6px 4px}
 #install-brief summary,#notification-settings summary{cursor:pointer;padding:10px 0}
 #install-brief button,#notification-settings button{min-height:44px}
+.ask-group{border-left:4px solid var(--c-ask);padding:0 0 0 8px;margin:0 0 8px;min-width:0}
+.ask-group h3,.ask-group>.note{margin:0 0 4px;overflow-wrap:anywhere}
+.controlled-decide{display:block;grid-column:1/-1;min-width:0}
+.controlled-status{margin:4px 0;font-size:.8125rem;overflow-wrap:anywhere}
+.controlled-decide a,.controlled-decide button{display:inline-flex;align-items:center;min-height:44px}
