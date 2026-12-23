@@ -34,6 +34,38 @@ test('first and next publication use one graph-confined conditional update', () 
   assert.deepEqual(publicationReadback(row(first), p), first);
 });
 
+test('a refused v5 permits fresh v6 only over the exact retained v4', () => {
+  const previous = {...ask, revision: 4};
+  const refused = {...ask, revision: 5, title: 'Refused payload'};
+  const next = {...ask, revision: 6, itemRevision: 9, title: 'Fresh payload'};
+  const refusal = {state: 'REFUSED', requestGraph: boundary.requestGraph, previous, next: refused};
+  const gap = {...input, previous, next, refusal};
+  const plan = publicationPlan(gap);
+  const [write, guard] = plan.query.split('WHERE');
+  assert.match(write, /DELETE .*currentRevision> "4"/);
+  assert.match(write, /INSERT .*currentRevision> "6"/);
+  assert(write.includes(revisionIri(next)));
+  assert(!write.includes(revisionIri(refused)));
+  assert(!plan.query.includes(refused.title));
+  assert(guard.includes('sameTerm(?otherHead, "4"'));
+  assert(guard.includes(JSON.stringify(row(previous).manifest)));
+  assert(guard.includes('sameTerm(?otherItemRevision, "9"'));
+  for (const r of [refused, next]) assert(guard.includes(`FILTER NOT EXISTS { GRAPH <${boundary.requestGraph}> { <${revisionIri(r)}> ?occupiedPredicate ?occupiedValue`));
+  assert.deepEqual(plan.refusal, refusal);
+  assert.equal(publicationReport(report(previous), plan), 'CHANGED');
+  assert.deepEqual(publicationReadback(row(next), plan), next);
+  assert.throws(() => publicationReadback(row(refused), plan));
+
+  for (const delta of [{state: 'UNKNOWN'}, {state: 'CONFIRMED'}, {requestGraph: boundary.answerGraph},
+    {previous: {...previous, title: 'Changed'}}, {next: {...refused, id: 'urn:other'}},
+    {next: {...refused, seed: boundary.itemPrefix + 'other'}}, {next}]) {
+    assert.throws(() => publicationPlan({...gap, refusal: {...refusal, ...delta}}));
+  }
+  for (const delta of [{refusal: undefined}, {previous: null}, {next: refused}, {next: {...next, revision: 7}}, {now: next.expiresAt}]) {
+    assert.throws(() => publicationPlan({...gap, ...delta}));
+  }
+});
+
 test('foreign, skipped, inexact, expired and reused revisions refuse before a send', () => {
   for (const delta of [{next: {...first, revision: 2}}, {next: {...first, expiresAt: 1}}, {next: {...first, revision: 3}, previous: first}, {next: {...first, revision: 2}, previous: {...first, id: 'urn:other'}}, {next: {...first, revision: 2}, previous: {...first, seed: boundary.itemPrefix + 'other'}}, {now: NaN}]) assert.throws(() => publicationPlan({...input, ...delta}));
 });

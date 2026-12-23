@@ -21,7 +21,19 @@ Background: [Signed decisions](../book/src/signed-decisions.md) and the
 | First | No current revision exists. The new revision is 1. |
 | Later | The exact previous head and manifest. The revision advances by exactly one. |
 
-Both forms also require:
+A caller with a definitive refusal may advance one extra revision. For
+example, with revision 4 still current, pass the refused revision 5 as
+`refusal: {state: 'REFUSED', requestGraph, previous: v4, next: v5}` alongside
+`previous: v4, next: v6`. The planner checks the graph, previous manifest,
+request identity and revision numbers. The same conditional update requires
+both revision subjects 5 and 6 to be vacant and writes only the new head
+and revision 6 manifest. The plan retains the refusal for custody.
+
+The caller must establish the refusal. The planner cannot authenticate it.
+An UNKNOWN custody record, timeout or missing manifest alone cannot establish
+a refusal.
+
+All forms also require:
 
 - the new revision subject, which never changes afterward, has no facts yet;
 - the work item is at the exact expected revision;
