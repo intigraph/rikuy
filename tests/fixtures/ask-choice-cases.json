@@ -1,0 +1,1188 @@
+{
+  "description": "Synthetic Ask texts, the excerpts both stored reads return for them, and the choices the shared parser must offer. A choice writer that reuses web/today/ask-choices.mjs must reproduce every case.",
+  "cases": [
+    {
+      "name": "spaced em dash markers with a keyed REC",
+      "text": "Sample question.\n\nOPTIONS: A — Ship B — Hold C — Decline\nREC: A for one-click play if public access is acceptable. No publication before approval.",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A for one-click play if public access is acceptable. No publication before approval.\n\n",
+        "rec": " A for one-click play if public access is acceptable. No publication before approval.\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship",
+        "why": [
+          "Recommended: for one-click play if public access is acceptable. No publication before approval."
+        ]
+      }
+    },
+    {
+      "name": "bare REC after a sentence",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline. REC A for one-click play if public access is acceptable. No publication before approval.",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline. REC A for one-click play if public access is acceptable. No publication before approval.\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline."
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "bare REC without a sentence end",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline REC B",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline REC B\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "bare OPTIONS heading with em dash lines",
+      "text": "OPTIONS\nA — Ship\nB — Hold\nC — Decline\n\nREC: C",
+      "excerpts": {
+        "options": "\nA — Ship\nB — Hold\nC — Decline\n\nREC: C\n\n",
+        "rec": " C\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Decline"
+      }
+    },
+    {
+      "name": "numbered em dash markers",
+      "text": "OPTIONS: 1 — Ship 2 — Hold 3 — Decline\nREC: 2",
+      "excerpts": {
+        "options": " 1 — Ship 2 — Hold 3 — Decline\nREC: 2\n\n",
+        "rec": " 2\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "punctuation inside em dash labels",
+      "text": "OPTIONS: A — Ship v1.2: phase 1. Then stop, e.g. at 5 — 6 pm B — Hold (see notes); keep/trim | wait C — Don't ship — ask \"why?\"\nREC: C",
+      "excerpts": {
+        "options": " A — Ship v1.2: phase 1. Then stop, e.g. at 5 — 6 pm B — Hold (see notes); keep/trim | wait C — Don't ship — ask \"why?\"\nREC: C\n\n",
+        "rec": " C\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship v1.2: phase 1. Then stop, e.g. at 5 — 6 pm",
+          "Hold (see notes); keep/trim | wait",
+          "Don't ship — ask \"why?\""
+        ],
+        "recommended": "Don't ship — ask \"why?\""
+      }
+    },
+    {
+      "name": "trailing separators between em dash labels",
+      "text": "OPTIONS: A — Ship; B — Hold, C — Decline\nREC: B",
+      "excerpts": {
+        "options": " A — Ship; B — Hold, C — Decline\nREC: B\n\n",
+        "rec": " B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "REC text stops at the next paragraph",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: B because it is reversible\n\nHold on, A was tested and C is ready.",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: B because it is reversible\n\nHold on, A was tested and C is ready.\n\n",
+        "rec": " B because it is reversible\n\nHold on, A was tested and C is ready.\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold",
+        "why": [
+          "Recommended: because it is reversible"
+        ]
+      }
+    },
+    {
+      "name": "REC text stops at the next field",
+      "text": "OPTIONS: A — Ship B — Hold\nREC: A\nDefault if unanswered: B",
+      "excerpts": {
+        "options": " A — Ship B — Hold\nREC: A\nDefault if unanswered: B\n\n",
+        "rec": " A\nDefault if unanswered: B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold"
+        ],
+        "recommended": "Ship",
+        "why": []
+      }
+    },
+    {
+      "name": "an empty REC never borrows the next paragraph",
+      "text": "OPTIONS: A — Ship B — Hold\nREC:\n\nA for now, said an older note.",
+      "excerpts": {
+        "options": " A — Ship B — Hold\nREC:\n\nA for now, said an older note.\n\n",
+        "rec": "\n\nA for now, said an older note.\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "letters inside line-by-line labels",
+      "text": "OPTIONS\nA. Keep plan B\nB. Move to C\nREC: B",
+      "excerpts": {
+        "options": "\nA. Keep plan B\nB. Move to C\nREC: B\n\n",
+        "rec": " B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Keep plan B",
+          "Move to C"
+        ],
+        "recommended": "Move to C"
+      }
+    },
+    {
+      "name": "last label stops at the next paragraph",
+      "text": "OPTIONS: A — Ship B — Hold\n\nMore context follows.",
+      "excerpts": {
+        "options": " A — Ship B — Hold\n\nMore context follows.\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "last label stops at the next field",
+      "text": "OPTIONS\nA — Ship\nB — Hold\nDefault if unanswered: B",
+      "excerpts": {
+        "options": "\nA — Ship\nB — Hold\nDefault if unanswered: B\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "last key on its own line without a label",
+      "text": "OPTIONS\nA — Ship\nB — Hold\nC\nREC: A",
+      "excerpts": {
+        "options": "\nA — Ship\nB — Hold\nC\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "no REC",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "list cut at the excerpt limit",
+      "text": "OPTIONS: A — Ship B — Hold and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now C — Decline\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every sample as it is now and keep every s",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "list cut inside its third label",
+      "text": "OPTIONS: A — ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss B — hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh C — dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd\nREC: A",
+      "excerpts": {
+        "options": " A — ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss B — hhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhhh C — ddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "marker out of sequence",
+      "text": "OPTIONS: A — Ship B — Hold D — Decline\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold D — Decline\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "sequence does not start at A",
+      "text": "OPTIONS: B — Hold C — Decline\nREC: B",
+      "excerpts": {
+        "options": " B — Hold C — Decline\nREC: B\n\n",
+        "rec": " B\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "one marker only",
+      "text": "OPTIONS: A — Ship\nREC: A",
+      "excerpts": {
+        "options": " A — Ship\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "empty last label",
+      "text": "OPTIONS: A — Ship B — Hold C —\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C —\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "key without its label",
+      "text": "OPTIONS: A — Ship B — Hold C\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "third choice in another style",
+      "text": "OPTIONS: A — Ship B — Hold C) Decline\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C) Decline\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "third choice with a hyphen",
+      "text": "OPTIONS: A — Ship B — Hold C - Decline\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C - Decline\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "third choice after a bare REC",
+      "text": "OPTIONS: A — Ship B — Hold REC A style C — Decline",
+      "excerpts": {
+        "options": " A — Ship B — Hold REC A style C — Decline\n\n",
+        "rec": ""
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "third choice on a line after REC",
+      "text": "OPTIONS\nA — Ship\nB — Hold\nREC: A\nC — Decline",
+      "excerpts": {
+        "options": "\nA — Ship\nB — Hold\nREC: A\nC — Decline\n\n",
+        "rec": " A\nC — Decline\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "prose before the first marker",
+      "text": "OPTIONS: pick one A — Ship B — Hold, C — Decline\nREC: A",
+      "excerpts": {
+        "options": " pick one A — Ship B — Hold, C — Decline\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "list ends in an ellipsis",
+      "text": "OPTIONS: A — Ship B — Hold and…\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold and…\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "keyed REC without a recorded list",
+      "text": "Sample question.\nREC: A for one-click play if public access is acceptable. No publication before approval.",
+      "excerpts": {
+        "options": "",
+        "rec": " A for one-click play if public access is acceptable. No publication before approval.\n\n"
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "genuine binary with an explicit label",
+      "text": "Approve the sample?\nREC: Yes, it is reversible.",
+      "excerpts": {
+        "options": "",
+        "rec": " Yes, it is reversible.\n\n"
+      },
+      "expected": {
+        "source": "fallback",
+        "choices": [
+          "Yes",
+          "No"
+        ],
+        "recommended": "Yes",
+        "why": [
+          "Recommended: Yes, it is reversible."
+        ]
+      }
+    },
+    {
+      "name": "genuine binary with prose that starts with No",
+      "text": "Approve the sample?\nREC: No publication before approval.",
+      "excerpts": {
+        "options": "",
+        "rec": " No publication before approval.\n\n"
+      },
+      "expected": {
+        "source": "fallback",
+        "choices": [
+          "Yes",
+          "No"
+        ],
+        "recommended": null,
+        "why": [
+          "Recommendation: No publication before approval."
+        ]
+      }
+    },
+    {
+      "name": "genuine binary without a REC",
+      "text": "Approve the sample?",
+      "excerpts": {
+        "options": "",
+        "rec": ""
+      },
+      "expected": {
+        "source": "fallback",
+        "choices": [
+          "Yes",
+          "No"
+        ],
+        "recommended": null,
+        "why": []
+      }
+    },
+    {
+      "name": "recorded binary",
+      "text": "OPTIONS: Yes | No\nREC: No",
+      "excerpts": {
+        "options": " Yes | No\nREC: No\n\n",
+        "rec": " No\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Yes",
+          "No"
+        ],
+        "recommended": "No"
+      }
+    },
+    {
+      "name": "REC A",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A\n\n",
+        "rec": " A\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "REC (b)",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (b)",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (b)\n\n",
+        "rec": " (b)\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "REC option C — it is safest",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: option C — it is safest",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: option C — it is safest\n\n",
+        "rec": " option C — it is safest\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Decline"
+      }
+    },
+    {
+      "name": "REC A, not B",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A, not B",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A, not B\n\n",
+        "rec": " A, not B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "REC (A) the evidence is already readable",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) the evidence is already readable",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) the evidence is already readable\n\n",
+        "rec": " (A) the evidence is already readable\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "REC B) it is reversible",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: B) it is reversible",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: B) it is reversible\n\n",
+        "rec": " B) it is reversible\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "REC (A) is not safe",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) is not safe",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) is not safe\n\n",
+        "rec": " (A) is not safe\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC (A) not until the audit",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) not until the audit",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) not until the audit\n\n",
+        "rec": " (A) not until the audit\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC (A) — never",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) — never",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) — never\n\n",
+        "rec": " (A) — never\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC (A) or (B)",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: (A) or (B)",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: (A) or (B)\n\n",
+        "rec": " (A) or (B)\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC B because A is slower",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: B because A is slower",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: B because A is slower\n\n",
+        "rec": " B because A is slower\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "REC A is recommended",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A is recommended",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A is recommended\n\n",
+        "rec": " A is recommended\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "REC A. B is the fallback.",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A. B is the fallback.",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A. B is the fallback.\n\n",
+        "rec": " A. B is the fallback.\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Ship"
+      }
+    },
+    {
+      "name": "REC Hold, until the audit",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Hold, until the audit",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Hold, until the audit\n\n",
+        "rec": " Hold, until the audit\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": "Hold"
+      }
+    },
+    {
+      "name": "REC D for speed",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: D for speed",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: D for speed\n\n",
+        "rec": " D for speed\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC 7",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: 7",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: 7\n\n",
+        "rec": " 7\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Not A",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Not A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Not A\n\n",
+        "rec": " Not A\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Do not choose A",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Do not choose A",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Do not choose A\n\n",
+        "rec": " Do not choose A\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A is not safe",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A is not safe",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A is not safe\n\n",
+        "rec": " A is not safe\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A — not until the audit",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A — not until the audit",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A — not until the audit\n\n",
+        "rec": " A — not until the audit\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC B: no, too risky",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: B: no, too risky",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: B: no, too risky\n\n",
+        "rec": " B: no, too risky\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A or B",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A or B",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A or B\n\n",
+        "rec": " A or B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A, B",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A, B",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A, B\n\n",
+        "rec": " A, B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A/B",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A/B",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A/B\n\n",
+        "rec": " A/B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A if public, otherwise B",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A if public, otherwise B",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A if public, otherwise B\n\n",
+        "rec": " A if public, otherwise B\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A — Hold",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A — Hold",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A — Hold\n\n",
+        "rec": " A — Hold\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A rollback is needed first",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A rollback is needed first",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A rollback is needed first\n\n",
+        "rec": " A rollback is needed first\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC A on hold",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: A on hold",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: A on hold\n\n",
+        "rec": " A on hold\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC We could Ship or wait",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: We could Ship or wait",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: We could Ship or wait\n\n",
+        "rec": " We could Ship or wait\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC I would not Hold",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: I would not Hold",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: I would not Hold\n\n",
+        "rec": " I would not Hold\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Shipping is easy",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Shipping is easy",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Shipping is easy\n\n",
+        "rec": " Shipping is easy\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Ship, or Hold",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Ship, or Hold",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Ship, or Hold\n\n",
+        "rec": " Ship, or Hold\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Ship — not yet",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Ship — not yet",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Ship — not yet\n\n",
+        "rec": " Ship — not yet\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Hold is not acceptable",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Hold is not acceptable",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Hold is not acceptable\n\n",
+        "rec": " Hold is not acceptable\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "REC Ship was rejected",
+      "text": "OPTIONS: A — Ship B — Hold C — Decline\nREC: Ship was rejected",
+      "excerpts": {
+        "options": " A — Ship B — Hold C — Decline\nREC: Ship was rejected\n\n",
+        "rec": " Ship was rejected\n\n"
+      },
+      "expected": {
+        "source": "options",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "em dash list in a title",
+      "title": "Pick one (A — Ship B — Hold C — Decline)",
+      "text": "Sample question.",
+      "excerpts": {
+        "options": "",
+        "rec": ""
+      },
+      "expected": {
+        "source": "title",
+        "choices": [
+          "Ship",
+          "Hold",
+          "Decline"
+        ],
+        "recommended": null
+      }
+    },
+    {
+      "name": "em dash list outside parentheses",
+      "title": "Pick A — Ship B — Hold C — Decline",
+      "text": "Sample question.",
+      "excerpts": {
+        "options": "",
+        "rec": ""
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null
+      }
+    },
+    {
+      "name": "title list cut before it closes",
+      "title": "Pick one (Ship / Hold / Dec",
+      "text": "Sample question.",
+      "excerpts": {
+        "options": "",
+        "rec": ""
+      },
+      "expected": {
+        "source": "unknown",
+        "choices": [],
+        "recommended": null
+      }
+    },
+    {
+      "name": "binary title with a dash",
+      "title": "Approve plan B — the small one?",
+      "text": "Sample question.",
+      "excerpts": {
+        "options": "",
+        "rec": ""
+      },
+      "expected": {
+        "source": "fallback",
+        "choices": [
+          "Yes",
+          "No"
+        ],
+        "recommended": null
+      }
+    }
+  ]
+}

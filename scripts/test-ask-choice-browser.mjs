@@ -92,6 +92,16 @@ try{
   await card().getByText(/Options UNKNOWN/).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
+  const dashed='OPTIONS: A — Ship B — Hold C — Decline\nREC: A for one-click play if public access is acceptable. No publication before approval.';
+  await renderText(dashed);
+  await card().locator('.decision-choice:enabled').first().waitFor();
+  assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Ship · Recommended','Hold','Decline','Later']);
+  for(const text of [dashed.slice(dashed.indexOf('REC:')),dashed.replace('Hold','Hold '+'x'.repeat(280))]){
+    await renderText(text);
+    await card().getByText(/Options UNKNOWN · The list is incomplete or ambiguous/).waitFor();
+    assert.equal(await card().locator('.decision-choice').count(),0);
+    assert.equal(await card().locator('.rec-badge').count(),0);
+  }
   await renderOptions('Yes | No');
   await card().locator('.decision-choice:enabled').first().waitFor();
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
