@@ -8,6 +8,8 @@ const root=document.getElementById('offline-content'),status=document.getElement
 try{
   if(!config.enabled){status.textContent='Source preview · offline decision admission is not enabled';}
   else{
+    const {privacy}=await import('../today/alternate-snapshots.mjs');
+    privacy.requireUnrestricted();
     const session=await connect();requireTransport(session.outbox.transport);
     await mount({...session,root,status});
     const dispose=attachSnapshot(document.getElementById('cached-graph'));window.addEventListener('pagehide',dispose,{once:true});

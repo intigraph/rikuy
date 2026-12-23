@@ -26,7 +26,7 @@ import {makeControlledAsks} from './controlled-asks.mjs';
 let todayRequests,outcome;
 // Redact designated sources as rows arrive, before any panel can hold them.
 let controlled,controlledError;
-try{controlled=makeControlledAsks(readerConfig.controlledAsks);setControlledAsks(controlled);}catch(error){controlledError=error;}
+try{controlled=makeControlledAsks(readerConfig.controlledAsks,readerConfig.quoteSources);setControlledAsks(controlled);}catch(error){controlledError=error;}
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
   readerOrigin:readerConfig.readerOrigin,
   onRecorded:(row,proof)=>outcome?.recorded(row,proof),

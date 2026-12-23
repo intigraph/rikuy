@@ -1,3 +1,4 @@
+import {snapshotPrivacy} from '../today/snapshot-privacy.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -91,4 +92,16 @@ test('render source text literally and name every panel query plus explicit unkn
   const doc={createElement:t=>new Node(t,doc),createDocumentFragment:()=>new Node('fragment',doc)},root=new Node('root',doc);
   renderView(root,{checkedAt:now,panels:{next:{state:'observed',rows:validatePanel('next',[row('demo-one',{title:'<script>hostile</script>'})],now)}},sourceVersion:'fixture',snapshotTx:null},definitions);
   const text=n=>[n.textContent,...n.children.map(text)].join(' ');assert.match(text(root),/<script>hostile<\/script>/);for(const k of ['next','asks','closes','dependencies','epics'])assert(text(root).includes(definitions[k].name));assert.match(text(root),/snapshot tx UNKNOWN/);assert.match(text(root),/typed event\/query\/producer coverage not yet attributed/);
+});
+
+test('knowledge excludes changed sources and quoting rows from retained views',async()=>{
+  for(const value of [row('demo-private',{revision:2}),row('demo-other',{reason:'See demo-private'})]){
+    const h=harness();
+    h.c.privacy=snapshotPrivacy([{item:row('demo-private').item,revision:3}]);
+    h.change({...value,title:'Synthetic-Violet-642'});
+    await h.c.start();
+    assert.deepEqual(h.c.last.panels.next.rows,[]);
+    assert.ok(!JSON.stringify(h.views).includes('Synthetic-Violet-642'));
+    h.c.pause();
+  }
 });

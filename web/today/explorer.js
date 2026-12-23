@@ -12,6 +12,8 @@ const iri = value => {
 };
 
 export async function attachExplorer(root, {controlled} = {}) {
+  const {privacy}=await import('../today/alternate-snapshots.mjs');
+  privacy.requireUnrestricted();
   root.classList.add('quipu-explorer');
   const heading = node('h3', 'Explore the brief');
   const status = node('p', 'Verifying the bundled graph…');

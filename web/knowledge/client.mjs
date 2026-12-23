@@ -5,9 +5,9 @@ import {GRAPH,Unknown,registryProof,queryRows,validatePanel,windowParams,summari
 // Uses the existing Brief transport, injected by app.mjs. This class only
 // calls /graphs and registered /ask names; no /query, writer or agent polling.
 export class KnowledgeClient {
-  constructor({config,definitions,request,render,status,now=()=>Date.now(),
+  constructor({privacy,config,definitions,request,render,status,now=()=>Date.now(),
     schedule=(fn,ms)=>setTimeout(fn,ms),cancel=id=>clearTimeout(id)}){
-    Object.assign(this,{config,definitions,request,render,status,now,schedule,cancel});
+    Object.assign(this,{privacy,config,definitions,request,render,status,now,schedule,cancel});
     this.active=false;this.generation=0;this.timer=null;this.controller=null;
     this.last=null;this.failures=0;this.busy=false;
   }
@@ -28,7 +28,8 @@ export class KnowledgeClient {
       const ask=async(panel,params={})=>{
         const def=this.definitions[panel];
         if(!def||def.graph!==GRAPH||def.name!=='daily_brief_'+panel+'_v2')throw new Unknown('Query manifest changed');
-        return validatePanel(panel,queryRows(await this.read('/ask',{name:def.name,params},ctl.signal),def,params),this.now(),params);
+        const rows=validatePanel(panel,queryRows(await this.read('/ask',{name:def.name,params},ctl.signal),def,params),this.now(),params);
+        return this.privacy?.publicRows(rows)??rows;
       };
       await ask('coverage'); // Empty board/wrong scope is UNKNOWN, never all zeros.
       const panels={};const names=['next','asks','dependencies','epics','closes'];
@@ -48,6 +49,7 @@ export class KnowledgeClient {
       const prFlow=await readPRFlow({config:this.config,request:(url,options)=>this.request(url,options),signal:ctl.signal,now:this.now()});
       if(this.config.prFlow?.enabled&&prFlow.state!=='observed')failed=true;
       if(!this.active||generation!==this.generation)return;
+      if(this.privacy?.references([watches,prFlow]))throw new Unknown('Private reference in supplementary evidence');
       const view={coverage,panels,watches,prFlow,checkedAt:this.now(),snapshotTx:null,
         sourceVersion:this.config.sourceVersion,
         summary:panels.closes.state==='observed'&&panels.epics.state==='observed'

@@ -144,6 +144,14 @@ try{
     assert.equal(await other.locator('.record-link').first().isEnabled(),true);
     await page.waitForFunction(selector=>document.querySelector(selector+' .decision-choice:enabled'),`.ask[data-item="${id('public')}"]`);
     await page.getByRole('tab',{name:/^Today/}).click();
+    // Both arbitrary-query explorers refuse before constructing a worker.
+    await page.evaluate(async()=>{
+      for(const path of ['/today/explorer.js','/legacy/explorer.js']){
+        const {attachExplorer}=await import(path);
+        try{await attachExplorer(null);}catch(error){if(error.message.includes('coverage UNKNOWN'))continue;}
+        throw Error('Expected private snapshot refusal');
+      }
+    });
     // A suspended page keeps its link past expiry. The tap checks again.
     await page.clock.setFixedTime(new Date('2099-01-01T00:00:01Z'));
     await card('one').getByRole('link').tap();

@@ -67,8 +67,9 @@ const provenance=el('p','Rows: daily_brief_rows_v1 · source-bound rows. Provena
 $('v-next').append(provenance);$('v-today').append(provenance.cloneNode(true));
 let client;
 try {
+  const {privacy}=await import('../today/alternate-snapshots.mjs');
   const definitions=await readJSON(new URL('./query-definitions.json',import.meta.url),{cap:32768});
-  client=new BriefClient({config,definitions,render,status});
+  client=new BriefClient({config,definitions,privacy,render,status});
   // No durable cursor/cache: /version identifies a binary, not a storage epoch.
   if(!document.hidden)await client.start();
   document.addEventListener('visibilitychange',()=>{

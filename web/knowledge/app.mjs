@@ -14,10 +14,11 @@ const request=(url,options={})=>readJSON(url,{...options,fetcher:(target,init)=>
 }});
 try{
 validateEndpoint(config.endpoint,location.origin);
+const {privacy}=await import('../today/alternate-snapshots.mjs');
 const definitions=await request(new URL('./query-definitions.json',import.meta.url),{cap:32768});
 let storage=null;try{storage=window.localStorage;}catch{}
 const previousWatchView=watchSeen(storage,Date.now());
-const client=new KnowledgeClient({config,definitions,request,
+const client=new KnowledgeClient({config,definitions,privacy,request,
   render:view=>{renderView(root,{...view,watchSeen:previousWatchView},definitions);rememberWatches(storage,view);},status:text=>{status.textContent=text;}});
 // Resolve the original worker/pendant relative paths from the original page
 // base, rather than creating a second engine or interpreting RDF in JS.

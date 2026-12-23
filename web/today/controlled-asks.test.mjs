@@ -106,3 +106,20 @@ test('a request may not outlive its Ask',()=>{
   assert.equal(linkExpiry(url(end),row()),end*1000);
   assert.equal(linkExpiry(url(end+1),row()),null);
 });
+
+test('cross-references with raw comments and unattributed quotations stay private across revisions',async()=>{
+  const source=item('demo-1'),quote=item('demo-quote');
+  const guard=makeControlledAsks([{item:source,revision:3}],[quote]);
+  const other=row('public',{title:'Public'});
+  for(const revision of [2,3,4]){
+    const rows=guard.view([row('demo-1',{revision}),row('demo-quote'),row('ref',{reason:'See demo-1'}),other]);
+    assert.deepEqual(rows.map(r=>r.title),[PRIVATE_LABEL,'Public']);
+    assert.equal(rows[1],other);
+    const read=guard.reader(async iri=>({iri,revision,title:SECRET,description:SECRET,default:SECRET,
+      comments:[{text:SECRET}],raw:{facts:[{value:source}],comments:[{text:SECRET}]}}));
+    await assert.rejects(read(quote),/private/);
+    const result=await read(item('ref'));
+    assert.match(result.coverage,/UNKNOWN/);
+    assert.ok(!JSON.stringify(result).includes(SECRET));
+  }
+});
