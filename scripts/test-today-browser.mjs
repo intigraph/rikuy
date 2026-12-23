@@ -196,7 +196,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
     const stats=await page.evaluate(async()=>(await import('/today/page-reads.mjs')).pageReads().stats());
     const measured=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,panels:[...document.querySelectorAll('[data-layout-panel]')].map(n=>n.dataset.layoutPanel)}));
     assert.deepEqual(measured.panels,panels);
-    const expected=['daily_brief_source_control_v3','daily_brief_asks_v6','daily_brief_ask_titles_v2','daily_brief_ask_items_v3',
+    const expected=['daily_brief_source_control_v3','daily_brief_asks_v6','daily_brief_ask_titles_v2','daily_brief_ask_items_v4',
       'daily_brief_priorities_v4','daily_brief_deploys_v1','daily_brief_watch_semweb_v1','daily_brief_later_v1',
       'daily_brief_recently_deferred_v1','daily_brief_held_head_v1','board','daily_brief_held_titles_v1','rikuy_layout_v1',
       ...Object.entries(sources).filter(([key])=>key!=='board'&&key!=='asks').map(([,source])=>source.definition.name),

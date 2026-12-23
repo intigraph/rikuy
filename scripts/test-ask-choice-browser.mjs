@@ -3,6 +3,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium,devices} from 'playwright';
+import {askExcerpts,headingAsk,headingLabels} from '../tests/ask-excerpts.mjs';
 const root=resolve('dist'),baseline=await readFile('tests/fixtures/today-asks-off.html','utf8');
 const server=createServer(async(req,res)=>{
   try{
@@ -38,17 +39,17 @@ const open=async()=>{await page.goto(origin+'/today/demo-choice/');await page.ge
 try{
   await open();
   const definition=JSON.parse(await readFile('web/today/asks/items.json','utf8'));
-  const renderOptions=async options=>{
+  const renderOptions=async(options,rec='')=>{
     await open();
-    await page.evaluate(async({definition,options})=>{
+    await page.evaluate(async({definition,options,rec})=>{
       const view=await import('/today/home-view.mjs');
       const {batchChoicesReader}=await import('/today/asks/model.mjs');
       const item=definition.graph.replace('/project/','/item/')+'-fixture';
       const row={id:item.split('/').at(-1),item,revision:3,title:'Approve?',status:'open',priority:1,gates:['ask-type']};
-      const request=async(_, {body})=>({query:body.name,sparql:definition.template,count:1,truncated:false,rows:[{...row,options,rec:''}]});
+      const request=async(_, {body})=>({query:body.name,sparql:definition.template,count:1,truncated:false,rows:[{...row,options,rec}]});
       view.setAskChoicesReader(batchChoicesReader({request,definition,endpoint:location.origin}));
       view.renderAsks({rows:[row],incomplete:false},null,Date.now());
-    },{definition,options});
+    },{definition,options,rec});
   };
   const labels=['Yes','No','Request changes','Later'];
   for(const [index,text] of labels.entries()){
@@ -64,6 +65,33 @@ try{
     assert.deepEqual((await sent).postDataJSON().option,{index,text});
     await page.getByText('Recorded: '+text,{exact:false}).waitFor();
   }
+  // From stored text through the shipped query, reader and card to the payload.
+  const renderText=desc=>{const {options,rec}=askExcerpts(definition.template,{desc});return renderOptions(options,rec);};
+  for(const [index,text] of [...headingLabels,'Later'].entries()){
+    await renderText(headingAsk);
+    const enabled=card().locator('.decision-choice:enabled');
+    await enabled.first().waitFor();
+    assert.deepEqual(await enabled.evaluateAll(nodes=>nodes.map(n=>n.dataset.choice)),['choose-1-merge-the-sample-change-after-it','choose-2-don-t-merge-the-sample-tests-the','choose-3-ask-for-changes','later']);
+    for(const [i,label] of [...headingLabels,'Later'].entries())assert.ok((await enabled.nth(i).textContent()).includes(label));
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'full labels fit the phone');
+    await enabled.nth(index).tap();
+    const sent=page.waitForRequest(origin+'/demo-choice');
+    await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
+    assert.deepEqual((await sent).postDataJSON().option,{index,text});
+    await page.getByText('Recorded: '+text,{exact:false}).waitFor();
+  }
+  if(process.env.RIKUY_CHOICE_SCREENSHOTS){
+    await mkdir(process.env.RIKUY_CHOICE_SCREENSHOTS,{recursive:true});await renderText(headingAsk);
+    await card().locator('.decision-choice:enabled').first().waitFor();
+    await page.screenshot({path:process.env.RIKUY_CHOICE_SCREENSHOTS+'/heading-phone.png',fullPage:true});
+  }
+  await renderText('Approve the sample?');
+  await card().locator('.decision-choice:enabled').first().waitFor();
+  assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
+  await renderText('Options (pick one)\nA. x\nB. y');
+  await card().getByText(/Options UNKNOWN/).waitFor();
+  assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+  assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
   await renderOptions('Yes | No');
   await card().locator('.decision-choice:enabled').first().waitFor();
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
@@ -71,7 +99,7 @@ try{
   await card().getByText(/Options UNKNOWN/).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
-  assert.equal(posts,4);
+  assert.equal(posts,8);
   posts=0;
   await open();
   const off=await page.evaluate(async()=>{
