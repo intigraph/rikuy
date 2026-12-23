@@ -11,7 +11,7 @@ const iri = value => {
   return `<${value}>`;
 };
 
-export async function attachExplorer(root) {
+export async function attachExplorer(root, {controlled} = {}) {
   root.classList.add('quipu-explorer');
   const heading = node('h3', 'Explore the brief');
   const status = node('p', 'Verifying the bundled graph…');
@@ -54,6 +54,8 @@ export async function attachExplorer(root) {
   const open = async (entity, title = entity) => {
     const current = ++selectionNumber;
     facts.replaceChildren(); selection.textContent = title; delete selection.dataset.entity;
+    const rule = controlled?.get(entity);
+    if (rule) {selection.textContent = rule.label;status.textContent = 'This record is private on Today.';return;}
     if (!verified) {status.textContent = 'The bundled graph is not ready yet.';return;}
     try {
       const query = `SELECT ?predicate ?value WHERE { ${iri(entity)} ?predicate ?value } ORDER BY ?predicate`;
@@ -102,7 +104,7 @@ export async function attachExplorer(root) {
       if (current !== selectionNumber) return;
       if (result.rows?.length !== snapshot.desk_count) throw new Error('Desk query count differs from generated coverage');
       for (const row of result.rows) {
-        const dd = node('dd'); const link = node('button', row.title);
+        const dd = node('dd'); const link = node('button', controlled?.get(row.item)?.label ?? row.title);
         link.onclick = () => open(row.item, row.title);
         dd.append(link); facts.append(node('dt', 'Desk'), dd);
       }

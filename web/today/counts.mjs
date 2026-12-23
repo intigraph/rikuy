@@ -28,7 +28,7 @@ export function evidenceRow(row,read,source){
   if(source==='changes')card.append(el('p','Closed '+row.closed));
   else card.append(el('p',`Created ${row.created||'UNKNOWN'} · updated ${row.modified||'UNKNOWN'}`));
   if(source==='asks'&&row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete','unavailable'));
-  if(read&&/^aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(row.id)){
+  if(read&&!read.withheld?.('https://seeds.local/item/'+row.id)&&/^aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(row.id)){
     const open=inspectButton('record-'+row.id,'Open record','record for '+row.id,async trigger=>{
       const dialog=detailsDialog(trigger,row.id,'Back to evidence');
       const root=el('section');

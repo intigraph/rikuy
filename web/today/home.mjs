@@ -20,9 +20,13 @@ import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
-import {configureTrends,setOutcome,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
+import {configureTrends,setOutcome,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setControlledAsks,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
 import {mountOutcome} from './outcome/view.mjs';
+import {makeControlledAsks} from './controlled-asks.mjs';
 let todayRequests,outcome;
+// Redact designated sources as rows arrive, before any panel can hold them.
+let controlled,controlledError;
+try{controlled=makeControlledAsks(readerConfig.controlledAsks);setControlledAsks(controlled);}catch(error){controlledError=error;}
 if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
   readerOrigin:readerConfig.readerOrigin,
   onRecorded:(row,proof)=>outcome?.recorded(row,proof),
@@ -176,7 +180,8 @@ async function watermark(endpoint,graph){
   if(!Array.isArray(page?.records)||page.records.length||!Number.isSafeInteger(page.watermark_tx))throw new Error('Feed watermark UNKNOWN');
   return {tx:page.watermark_tx,epoch:page.source?.log_epoch};
 }
-function update(key){return (value,{stale=false}={})=>{
+function update(key){return (raw,{stale=false}={})=>{
+  const value=controlled.view(raw);
   // Retain the already-rendered result, not a second cache or sync store.
   // Persisted reload recovery comes from the shared WASM replica.
   if(!stale&&(value!==null||state[key]==null)){state[key]=value;checked[key]=now();}
@@ -188,7 +193,7 @@ function status(key){return text=>{if(/^(UNKNOWN|STALE) · /.test(text)){reasons
 async function main(){
   render();
   const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin),def=path=>request(new URL(path,import.meta.url),{cap:16384});
-  const read=makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})});
+  const read=controlled.reader(makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})}));
   setRecordReader(read);
   if(endpoint===location.origin&&$('last-decision')){
     outcome=mountOutcome($('last-decision'),{read,lookup:readerConfig.outcomesEnabled===true?readerConfig.verifiedExecution:undefined});
@@ -236,6 +241,6 @@ configureTrends(readerConfig);
 const deadline=setTimeout(()=>{for(const key of ['asks','priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);
 document.addEventListener('visibilitychange',()=>{if(feed)document.hidden?feed.stop():feed.start();for(const client of clients)document.hidden?client.pause():client.start();});
 window.addEventListener('pagehide',()=>{ended=true;clearTimeout(deadline);feed?.stop();clients.forEach(client=>client.pause());reads.abortAll('navigation');},{once:true});
-(readerConfig.enabled===true?main():Promise.reject(new Error('Live readers await deployment admission'))).catch(error=>{for(const key of ['asks','priorities','deploys','stats']){reasons[key]='Source setup failed: '+error.message;state[key]=null;checked[key]=now();}render();});
+(controlledError?Promise.reject(controlledError):readerConfig.enabled===true?main():Promise.reject(new Error('Live readers await deployment admission'))).catch(error=>{for(const key of ['asks','priorities','deploys','stats']){reasons[key]='Source setup failed: '+error.message;state[key]=null;checked[key]=now();}render();});
 // Cost-gated sections are explicit even if every live source fails.
 for(const node of document.querySelectorAll('[data-cost-gate]')){node.append(el('time','Status checked '+stamp(now()),'source-time'));}

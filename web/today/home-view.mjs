@@ -12,6 +12,8 @@ import {askChoices} from './ask-choices.mjs';
 import {choiceReads} from './ask-choice-reads.mjs';
 import {NOT_ADMITTED} from './ask-decision-adapter.mjs';
 import {heldSummary} from './held/model.mjs';
+import {groupAsks} from './controlled-asks.mjs';
+import {mountControlledAsk} from './controlled-ask-view.mjs';
 // Presentation only. Decoded source data stays textContent, including titles.
 export const $=id=>document.getElementById(id);
 export const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
@@ -29,6 +31,8 @@ export function setOutcome(panel){outcome=panel;}
 export function setAskChoiceAdapter(adapter,check){plainChoiceAdapter=adapter;plainChoiceCheck=check;}
 let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads,requestBatch;
 const decisionCards=new Map();
+let controlledAsks;
+export function setControlledAsks(value){controlledAsks=value;decisionCards.clear();}
 export function setAskDecisionAdapter(adapter){if(adapter!==askDecisionAdapter)decisionCards.clear();askDecisionAdapter=adapter;}
 export function setAskChoicesReader(read,requests){requestBatch=requests;askChoicesReader=read;cardReads=read?choiceReads(read):undefined;}
 // Today supplies one revision-checked batch for OPTIONS/REC. Missing evidence
@@ -199,12 +203,17 @@ export function openExplorer(id,title){
       if(status)status.textContent='Unavailable: snapshot verification exceeded 4 seconds · '+stamp(Date.now());
       else unavailable(root,'snapshot module did not respond within 4 seconds');
     }},4000);
-    explorerPromise=import('./explorer.js').then(m=>m.attachExplorer(root)).finally(()=>clearTimeout(deadline));
+    explorerPromise=import('./explorer.js').then(m=>m.attachExplorer(root,{controlled:controlledAsks})).finally(()=>clearTimeout(deadline));
     explorerPromise.catch(()=>{unavailable(root,'bundled snapshot could not be verified');explorerPromise=undefined;});
   }
   return explorerPromise.then(api=>id?api.openItem(id,title):api).catch(()=>{});
 }
-export function recordButton(id,title){const button=el('button','Open record','record-link');button.type='button';button.setAttribute('aria-label','Open record: '+title);button.addEventListener('click',()=>openRecord(id,title).catch(()=>unavailable($('readable-record')||$('quipu-explorer'),'record view could not be loaded')));return button;}
+export function recordButton(id,title){
+  const button=el('button','Open record','record-link');button.type='button';
+  const rule=controlledAsks?.byId(id);
+  if(rule){button.textContent='Record private';button.disabled=true;button.setAttribute('aria-label','Record private: '+rule.label+' '+id);return button;}
+  button.setAttribute('aria-label','Open record: '+title);button.addEventListener('click',()=>openRecord(id,title).catch(()=>unavailable($('readable-record')||$('quipu-explorer'),'record view could not be loaded')));return button;
+}
 export function show(view,focus=false,load=true){
   const tabs=[...document.querySelectorAll('.tabs [role=tab]')];
   if(!tabs.some(tab=>tab.dataset.v===view))view='today';
@@ -240,9 +249,11 @@ export function renderAsks(view,reason,at,stale){
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
-  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Featured items are explicit asks; every other question and human gate follows in the same order.`;
+  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Featured items are explicit asks; every other question and human gate follows in the same order.`+
+    (view.rows.some(row=>row.controlled?.group)?' Related private decisions stay together at the place of the first one.':'');
   const cardFor=(row,index)=>{
-    const key=JSON.stringify(row),cached=decisionCards.get(row.item||row.id);
+    // A controlled card is checked again on every source read, never kept.
+    const key=JSON.stringify(row.controlled?[row,at,!!stale]:row),cached=decisionCards.get(row.item||row.id);
     if(cached?.key===key){
       cached.card.querySelector('.q').textContent=(index===undefined?'':(index+1)+'. ')+questionLabel(row.title);
       return cached.card;
@@ -256,6 +267,13 @@ export function renderAsks(view,reason,at,stale){
       const rank=el('span',row.rankLabel);
       rank.dataset.field='rank';
       meta.append(rank);
+    }
+    if(row.controlled){
+      card.append(meta);card.dataset.controlled='true';
+      card.setAttribute('aria-label',row.title+' '+row.id);
+      decisionCards.set(row.item,{key,card});
+      mountControlledAsk(card,row,{adapter:askDecisionAdapter,stale:!!stale,refresh:()=>requestBatch?.refresh()});
+      return card;
     }
     meta.append(clampToggle(card),recordButton(row.id,row.title));
     card.append(meta);
@@ -282,7 +300,7 @@ export function renderAsks(view,reason,at,stale){
       for(const[label,value]of [['If unanswered',row.default],['Reply by',row.expires]])metadata.append(el('dt',label),el('dd',value));
       details.append(metadata);
       const linked=row.unblocks.split('/').at(-1);
-      const linkedButton=recordButton(linked,'Work awaiting this decision');linkedButton.textContent='Open linked work';
+      const linkedButton=recordButton(linked,'Work awaiting this decision');if(!linkedButton.disabled)linkedButton.textContent='Open linked work';
       details.append(el('p','Unblocks '+linked),linkedButton);
     }
     details.addEventListener('toggle',()=>{details.open?opened.add(row.id):opened.delete(row.id);root.dataset.openIds=JSON.stringify([...opened]);if(details.open)loadChoices();});
@@ -292,8 +310,18 @@ export function renderAsks(view,reason,at,stale){
     decisionCards.set(row.item||row.id,{key,card});
     return card;
   };
-  for(const [index,row] of decisions.featured.entries())top.append(cardFor(row,index));
-  for(const row of decisions.remaining)root.append(cardFor(row));
+  let position=0;
+  const place=(parent,rows,numbered)=>{
+    for(const group of groupAsks(rows)){
+      const cards=group.rows.map(row=>cardFor(row,numbered?position++:undefined));
+      if(!group.key){parent.append(...cards);continue;}
+      const box=el('section',undefined,'ask-group'),label=group.label||'Related private decisions';
+      box.setAttribute('role','group');box.setAttribute('aria-label',label);
+      box.append(el('h3',label),el('p',cards.length+(cards.length===1?' decision':' separate decisions')+' here · an answer to one never answers another','note'),...cards);
+      parent.append(box);
+    }
+  };
+  place(top,decisions.featured,true);place(root,decisions.remaining,false);
   watchClamps();
   $('h-remaining').replaceChildren(inspect('remaining',decisions.remaining.length+' other decisions','Other decisions',decisions.remaining));
   const count=$('ask-rest-count');count.replaceChildren();
@@ -405,6 +433,8 @@ export function setHeldTitleReader(read){heldTitles=read;}
 // the reason; never a stand-in title.
 function showHeldTitle(node,button,row){
   const failed=(text,cls)=>{node.textContent=text;node.className='held-title '+cls;};
+  const rule=controlledAsks?.get(row.item)??controlledAsks?.byId(row.id);
+  if(rule){node.textContent=rule.label;node.className='held-title';return;}
   if(!heldTitles)return failed('title unavailable: no title reader is configured','missing');
   node.textContent='title loading…';
   heldTitles(row).then(title=>{node.textContent=title;node.className='held-title';button.setAttribute('aria-label','Open record: '+title);},

@@ -8,7 +8,7 @@ values.
 
 | File | Flags | What it controls |
 |---|---|---|
-| `web/today/reader-config.mjs` | `enabled`, `liveFeed`, `askDecisionsEnabled`, `heldTitleBatch`, `readerOrigin` | Today's live reads, its change feed, its answer buttons and batched held-work titles. `heldTitleBatch` stays off until `daily_brief_held_titles_v1` is registered. `readerOrigin` is the page's own origin. |
+| `web/today/reader-config.mjs` | `enabled`, `liveFeed`, `askDecisionsEnabled`, `controlledAsks`, `heldTitleBatch`, `readerOrigin` | Today's live reads, its change feed, its answer buttons and batched held-work titles. `heldTitleBatch` stays off until `daily_brief_held_titles_v1` is registered. `readerOrigin` is the page's own origin. |
 | `web/legacy/config.mjs` | `enabled`, `endpoint`, `graph`, `transport`, `registration` | The retained brief: the server, the graph and how it polls |
 | `web/knowledge/config.mjs` | `enabled`, `prFlow.enabled`, `watches.enabled`, plus a receipt for each | Knowledge, pull requests and watches |
 | `web/deck/config.mjs` | `enabled` | The decision card |
@@ -155,3 +155,55 @@ opt-in by restoring the previous reader config (in particular
 `askDecisionsEnabled: false` and no adapter); choices again show their existing
 disabled reasons. No production query registration or signing enrollment is
 performed by this source change.
+
+### Controlled Asks
+
+A deployment may list sources in `controlledAsks` that must stay private on Today
+and that only the signed path may answer. The public list is empty, which leaves
+every card as it was.
+
+```js
+export const controlledAsks = [{
+  item: 'https://example.test/item/sample', // exact item IRI
+  revision: 3,                              // the only revision that may be signed
+  label: 'Private approval',                // optional, shown instead of the title
+  group: 'release',                         // optional key for related cards
+  groupLabel: 'Release approvals',          // optional group heading
+  held: false                               // true keeps the card with no link
+}];
+```
+
+Labels are shown to anyone who can open Today, so keep them neutral. The item ID,
+owner, priority, status and age stay visible.
+
+- **Privacy.** Rows are redacted as they arrive. The title, options,
+  recommendation, default, recorded answer and close reason do not reach a panel,
+  dialog or accessible name. **Open record** is unavailable for the source, and
+  other records that link to it show the label. Redaction applies at every
+  revision, including after the item changes.
+- **Signing.** The card never shows Yes / No, recorded options or a plain choice.
+  It shows **Sign on the Deck** only when the existing adapter returns a verified
+  handoff. The source must also be the designated revision, a complete Ask, `open`
+  or `in_progress`, before its reply-by time, with an answer check that found no
+  earlier answer. The request may not outlive the Ask. Otherwise the card stays
+  visible and says why it is held or expired.
+- **Freshness.** Each source read checks the card again. A failed read withdraws
+  the link, and a tap checks the expiry once more.
+- **Groups.** Related cards sit together at the place of the first one. Each keeps
+  its own source, request and link. The most urgent three cards are still featured
+  separately, so a group can appear in both lists.
+- **Mistakes.** An entry with a bad field, or a source listed twice, stays private
+  and held. An entry with no usable item IRI stops Today from starting any reader.
+
+This setting grants nothing. It does not change the signer, the curator, the Deck
+or the server. In particular:
+
+- The choice endpoint still accepts a plain answer for these items if something
+  other than Today sends one. Refuse designated items there as well.
+- Free text in another record, such as a comment that repeats the title, is not
+  searched or redacted.
+- Explore runs any query you type over the bundled snapshot, and `/legacy/`,
+  `/knowledge/` and `/offline/` have their own data. Leave private sources out of
+  those snapshots.
+- Signing inside the card is refused for these sources, because it would print the
+  question on Today. Use a separate signing origin.
