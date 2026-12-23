@@ -53,12 +53,25 @@ test('fallback REC "yes" marks Yes; default becomes the second why line', () => 
   assert.deepEqual(r.why, ['Recommended: Yes, it is reversible', 'If unanswered: Keep the current setting']);
 });
 
-test('malformed OPTIONS fall through: one item, out-of-sequence markers, prose', () => {
-  assert.equal(askChoices({options: '(1) only one choice'}).source, 'fallback');
-  assert.equal(askChoices({options: '(2) starts late (3) then this'}).source, 'fallback');
-  assert.equal(askChoices({options: 'See the notes for details (none recorded)'}).source, 'fallback');
-  assert.equal(askChoices({options: 42, rec: {}, title: null}).source, 'fallback');
-  assert.equal(askChoices().source, 'fallback');
+test('compact, comma, marked and bulleted choices keep their labels and identifiers', () => {
+  for (const options of ['Yes/No/Request changes', 'Yes / No/Request changes', 'Yes, No, Request changes', 'A) Yes B) No C) Request changes', '\n- Yes\n- No\n- Request changes']) {
+    const parsed = askChoices({options});
+    assert.deepEqual(labels(parsed), ['Yes', 'No', 'Request changes']);
+    assert.deepEqual(parsed.choices.map(c => c.id), ['choose-1-yes', 'choose-2-no', 'choose-3-request-changes', 'later', 'comment']);
+  }
+  assert.deepEqual(labels(askChoices({options:'Approve/Reject/Request changes'})), ['Approve', 'Reject', 'Request changes']);
+  assert.deepEqual(labels(askChoices({title:'Approve? (Yes/No/Request changes)'})), ['Yes', 'No', 'Request changes']);
+});
+
+test('ambiguous evidence never falls through to a title list or a partial choice', () => {
+  for (const options of ['(1) only one choice', '(2) starts late (3) then this', 'A) Yes B) No D) Skip',
+    'See the notes for details (none recorded)', 42, '   ', 'Yes | | No', 'Yes | No | no', 'Yes | Later',
+    'Yes / No | Review', 'Yes / No /', 'x'.repeat(121) + ' | Short', ' Yes | No'.padEnd(280),
+    Array.from({length: 9}, (_, i) => 'opt' + i).join(' | ')]) {
+    const parsed = askChoices({options, title:'Approve? (Yes / No)'});
+    assert.equal(parsed.source, 'unknown', String(options));
+    assert.deepEqual(parsed.choices, []);
+  }
 });
 
 test('an ambiguous or unmatched REC marks nothing', () => {
@@ -76,17 +89,8 @@ test('REC maps to at most one choice and ids are deterministic', () => {
   assert.equal(new Set(r.choices.map(c => c.id)).size, r.choices.length);
 });
 
-test('labels and choice count are bounded; duplicates collapse', () => {
-  const long = 'x'.repeat(400);
-  const r = askChoices({options: `${long} | Short | short`});
-  assert.equal(labels(r)[0].length, 120);
-  assert.deepEqual(labels(r).slice(1), ['Short']);
-  const nine = Array.from({length: 9}, (_, i) => 'opt' + i).join(' | ');
-  assert.equal(askChoices({options: nine}).source, 'fallback');
-});
-
 test('unspaced slashes in a title parenthetical are not choices', () => {
-  for (const title of ['ASK Stiwi: fix the import (web/today/home.mjs)', 'ASK Stiwi: keep the rule (and/or)', 'ASK Stiwi: split the cards (3/3/2)']) {
+  for (const title of ['ASK Stiwi: fix the import (web/today/home.mjs)', 'Open (web/today/home)', 'ASK Stiwi: keep the rule (and/or)', 'ASK Stiwi: split the cards (3/3/2)']) {
     const r = askChoices({title});
     assert.equal(r.source, 'fallback', title);
     assert.deepEqual(labels(r), ['Yes', 'No'], title);

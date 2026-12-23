@@ -17,7 +17,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:process.env.RIKUY_HEADED!=='1',executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
-const context=await browser.newContext({...devices['Pixel 7']}),page=await context.newPage(),remote=[],errors=[];
+const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:390,height:844}}),page=await context.newPage(),remote=[],errors=[];
 let mode='recorded',posts=0,release;
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/*',async route=>{
@@ -36,6 +36,43 @@ await page.route('**/*',async route=>{
 const card=()=>page.locator('#ask-top .ask, #asks .ask');
 const open=async()=>{await page.goto(origin+'/today/demo-choice/');await page.getByRole('button',{name:'Verify',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.decision-choice').disabled);};
 try{
+  await open();
+  const definition=JSON.parse(await readFile('web/today/asks/items.json','utf8'));
+  const renderOptions=async options=>{
+    await open();
+    await page.evaluate(async({definition,options})=>{
+      const view=await import('/today/home-view.mjs');
+      const {batchChoicesReader}=await import('/today/asks/model.mjs');
+      const item=definition.graph.replace('/project/','/item/')+'-fixture';
+      const row={id:item.split('/').at(-1),item,revision:3,title:'Approve?',status:'open',priority:1,gates:['ask-type']};
+      const request=async(_, {body})=>({query:body.name,sparql:definition.template,count:1,truncated:false,rows:[{...row,options,rec:''}]});
+      view.setAskChoicesReader(batchChoicesReader({request,definition,endpoint:location.origin}));
+      view.renderAsks({rows:[row],incomplete:false},null,Date.now());
+    },{definition,options});
+  };
+  const labels=['Yes','No','Request changes','Later'];
+  for(const [index,text] of labels.entries()){
+    await renderOptions(' Yes/No/Request changes\nREC: No');
+    const enabled=card().locator('.decision-choice:enabled');
+    await enabled.first().waitFor();
+    assert.deepEqual(await enabled.allTextContents(),labels);
+    assert.deepEqual(await enabled.evaluateAll(nodes=>nodes.map(n=>n.dataset.choice)),['choose-1-yes','choose-2-no','choose-3-request-changes','later']);
+    await enabled.nth(index).tap();
+    assert.equal(await page.locator('dialog p').textContent(),text);
+    const sent=page.waitForRequest(origin+'/demo-choice');
+    await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
+    assert.deepEqual((await sent).postDataJSON().option,{index,text});
+    await page.getByText('Recorded: '+text,{exact:false}).waitFor();
+  }
+  await renderOptions('Yes | No');
+  await card().locator('.decision-choice:enabled').first().waitFor();
+  assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
+  await renderOptions('Yes | | No');
+  await card().getByText(/Options UNKNOWN/).waitFor();
+  assert.equal(await card().locator('.decision-choice:enabled').count(),0);
+  assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
+  assert.equal(posts,4);
+  posts=0;
   await open();
   const off=await page.evaluate(async()=>{
     const current=await import('/today/home-view.mjs');

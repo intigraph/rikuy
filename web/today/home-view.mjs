@@ -67,7 +67,7 @@ function decisionCard(card,row){
   let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision}:{state:'none'};
   const draw=reason=>{
     disposePlain?.();
-    const parsed=askChoices({title:questionLabel(row.title),default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
+    const parsed=askChoices({title:row.title,default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
     const why=el('div',undefined,'decision-why');for(const line of parsed.why)why.append(el('p',line,'decision-context'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
     const note=el('p',reason,'decision-status');note.title=reason;note.id='decision-reason-'+row.id;note.setAttribute('role','status');
@@ -89,6 +89,12 @@ function decisionCard(card,row){
       card.dataset.decided='true';card.classList.add('unclamped');
       note.textContent=note.title=choices.decision;
       if(plainChoiceAdapter)disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter,choices.decision);
+    }else if(parsed.source==='unknown'){
+      card.classList.add('unclamped');
+      note.textContent=note.title='Options UNKNOWN · The list is incomplete or ambiguous. Refresh before deciding.';
+      const refresh=el('button','Refresh','retry-choices');refresh.type='button';
+      refresh.addEventListener('click',()=>location.reload());
+      section.append(refresh);
     }else if(plain){
       const pending=choices.state==='loading'||choices.state==='failed';
       if(pending&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){

@@ -9,8 +9,15 @@ const text=v=>typeof v==='string'?v.trim():'';
 // A bad or clipped comment must never reveal an older choice or unlock a card.
 const writerChoices=new WeakSet();
 export const isWriterChoice=value=>writerChoices.has(value);
+// An empty list after OPTIONS and a potentially clipped excerpt must
+// remain distinguishable from a source with no OPTIONS field.
+function excerpt(value){
+  if(typeof value!=='string')return '';
+  if(value.length>=280)return value;
+  return value.trim()||value;
+}
 export function choiceEvidence(row){
-  const choices={options:text(row.options),rec:text(row.rec)};
+  const choices={options:excerpt(row.options),rec:text(row.rec)};
   if(!row.decided)return choices;
   choices.decision='Decided · details unavailable';
   const body=row.decision;
@@ -32,7 +39,7 @@ function cards(facts){
     let entry=seeds.get(r.item);
     if(!entry){entry={...r,gates:[],options:'',rec:''};seeds.set(r.item,entry);}
     for(const key of ['kind','unblocks','default','expires','askMetadata'])if(entry[key]!==r[key])throw new Unknown('Conflicting Ask metadata');
-    entry.gates.push(r.gate);entry.options||=text(r.options);entry.rec||=text(r.rec);
+    entry.gates.push(r.gate);entry.options||=excerpt(r.options);entry.rec||=text(r.rec);
   }
   return [...seeds.values()].sort((a,b)=>a.priority-b.priority||compareRank(a,b)||a.id.localeCompare(b.id));
 }
