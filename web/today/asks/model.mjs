@@ -9,8 +9,13 @@ const text=v=>typeof v==='string'?v.trim():'';
 // A bad or clipped comment must never reveal an older choice or unlock a card.
 const writerChoices=new WeakSet();
 export const isWriterChoice=value=>writerChoices.has(value);
-// Preserve the excerpt boundary even with leading spaces.
-const excerpt=value=>typeof value==='string'&&value.length>=280?value:text(value);
+// An empty list after OPTIONS and a potentially clipped excerpt must
+// remain distinguishable from a source with no OPTIONS field.
+function excerpt(value){
+  if(typeof value!=='string')return '';
+  if(value.length>=280)return value;
+  return value.trim()||value;
+}
 export function choiceEvidence(row){
   const choices={options:excerpt(row.options),rec:text(row.rec)};
   if(!row.decided)return choices;

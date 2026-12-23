@@ -35,23 +35,29 @@ function fromOptions(options) {
   const [body, rest] = options.split(/\b(?:REC|RECOMMENDATION)\s*:/i);
   if (rest === undefined && Array.from(options).length >= 280) return [];
   const text = body.trim();
-  if (text.startsWith("/") || text.endsWith("/")) return [];
   const marked = markedList(clean(text));
   if (marked) return marked;
   const lines = text.split(/\r?\n/);
   if (lines.every(line => /^\s*[-*•]\s+/.test(line))) return unmarked(lines.map(line => line.replace(/^\s*[-*•]\s+/, '')));
-  const separators = [/\|/, /;/, /\s+\/\s+/, /\n/].filter(re => re.test(text));
+  const separators = [/\|/, /;/, /\n/].filter(re => re.test(text));
   if (separators.length > 1) return [];
-  if (separators.length) return unmarked(text.split(separators[0]));
-  if (/^yes\s*\/\s*no\b/i.test(text)) return unmarked(text.split('/'));
-  if (text.includes('/')) return [];
+  if (separators.length) {
+    if (/\s\/|\/\s/.test(text)) return [];
+    return unmarked(text.split(separators[0]));
+  }
+  if (text.includes('/')) {
+    if (text.includes(',') || /:\/\/|\\|\.\w+\b/.test(text)) return [];
+    return unmarked(text.split('/'));
+  }
   return unmarked(text.split(','));
 }
 // Avoid interpreting a path, count or "and/or" as a list in a title.
 function fromTitle(title) {
   const lists = [];
   for (const [, body] of clean(title).matchAll(/\(([^()]*)\)/g)) {
-    if (/\s+\/\s+|\||\byes\s*[,/]\s*no\b/i.test(body)) lists.push(fromOptions(body));
+    const compact = body.split('/');
+    const namedList = compact.length >= 3 && /\s/.test(body) && compact.every(label => /^\p{L}[\p{L} -]*$/u.test(label.trim()));
+    if (namedList || /\s\/|\/\s|\||\byes\s*[,/]\s*no\b/i.test(body)) lists.push(fromOptions(body));
   }
   return lists.length > 1 ? [] : lists[0];
 }

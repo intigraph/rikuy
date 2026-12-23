@@ -54,17 +54,18 @@ test('fallback REC "yes" marks Yes; default becomes the second why line', () => 
 });
 
 test('compact, comma, marked and bulleted choices keep their labels and identifiers', () => {
-  for (const options of ['Yes/No/Request changes', 'Yes, No, Request changes', 'A) Yes B) No C) Request changes', '\n- Yes\n- No\n- Request changes']) {
+  for (const options of ['Yes/No/Request changes', 'Yes / No/Request changes', 'Yes, No, Request changes', 'A) Yes B) No C) Request changes', '\n- Yes\n- No\n- Request changes']) {
     const parsed = askChoices({options});
     assert.deepEqual(labels(parsed), ['Yes', 'No', 'Request changes']);
     assert.deepEqual(parsed.choices.map(c => c.id), ['choose-1-yes', 'choose-2-no', 'choose-3-request-changes', 'later', 'comment']);
   }
+  assert.deepEqual(labels(askChoices({options:'Approve/Reject/Request changes'})), ['Approve', 'Reject', 'Request changes']);
   assert.deepEqual(labels(askChoices({title:'Approve? (Yes/No/Request changes)'})), ['Yes', 'No', 'Request changes']);
 });
 
 test('ambiguous evidence never falls through to a title list or a partial choice', () => {
   for (const options of ['(1) only one choice', '(2) starts late (3) then this', 'A) Yes B) No D) Skip',
-    'See the notes for details (none recorded)', 42, 'Yes | | No', 'Yes | No | no', 'Yes | Later',
+    'See the notes for details (none recorded)', 42, '   ', 'Yes | | No', 'Yes | No | no', 'Yes | Later',
     'Yes / No | Review', 'Yes / No /', 'x'.repeat(121) + ' | Short', ' Yes | No'.padEnd(280),
     Array.from({length: 9}, (_, i) => 'opt' + i).join(' | ')]) {
     const parsed = askChoices({options, title:'Approve? (Yes / No)'});
@@ -89,7 +90,7 @@ test('REC maps to at most one choice and ids are deterministic', () => {
 });
 
 test('unspaced slashes in a title parenthetical are not choices', () => {
-  for (const title of ['ASK Stiwi: fix the import (web/today/home.mjs)', 'ASK Stiwi: keep the rule (and/or)', 'ASK Stiwi: split the cards (3/3/2)']) {
+  for (const title of ['ASK Stiwi: fix the import (web/today/home.mjs)', 'Open (web/today/home)', 'ASK Stiwi: keep the rule (and/or)', 'ASK Stiwi: split the cards (3/3/2)']) {
     const r = askChoices({title});
     assert.equal(r.source, 'fallback', title);
     assert.deepEqual(labels(r), ['Yes', 'No'], title);
