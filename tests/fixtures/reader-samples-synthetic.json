@@ -3,8 +3,8 @@
   "kind": "synthetic",
   "readers": [
     {
-      "name": "daily_brief_ask_item_v4",
-      "templateSha256": "128861ead2c355559dfa90e0d9a7c1b677848a485c5d2648e03d9e51c2ac8e2c",
+      "name": "daily_brief_ask_item_v5",
+      "templateSha256": "10670e7b624fc2731bfc97e78d67a5175a783fbe51c48209058df69a542319a3",
       "servedRevision": "0000000000000000000000000000000000000000",
       "measuredAt": "2000-01-01T00:00:00Z",
       "registration": {
@@ -26,8 +26,8 @@
       ]
     },
     {
-      "name": "daily_brief_ask_items_v3",
-      "templateSha256": "b582d9bd87b7539b8b90b7181e806a24688923c1c6b6a9cea3672c4275646f3f",
+      "name": "daily_brief_ask_items_v4",
+      "templateSha256": "60f8c84148457314d44ae0187b79d709142f8cb484a548a4043fa8607f5cdc79",
       "servedRevision": "0000000000000000000000000000000000000000",
       "measuredAt": "2000-01-01T00:00:00Z",
       "registration": {

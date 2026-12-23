@@ -53,7 +53,7 @@ function reply(body,{rows,requests,batch=true}){
   const {gate,kind,linkedResource,unblocks,default:_,expires,...plain}=secret;
   const found={
     daily_brief_asks_v6:rows,
-    daily_brief_ask_items_v3:batch?rows.map(detail):[],
+    daily_brief_ask_items_v4:batch?rows.map(detail):[],
     daily_brief_deck_requests_v1:requests,
     daily_brief_priorities_v4:[{...plain,kind:'item',priority:0}],
     daily_brief_later_v1:[plain],

@@ -28,17 +28,17 @@ until the list is updated.
 
 | Panel | Stored queries |
 | --- | --- |
-| Needs you | `daily_brief_asks_v6`, `daily_brief_ask_titles_v2`, `daily_brief_ask_item_v4`, `daily_brief_ask_items_v3`, `daily_brief_deck_requests_v1`, `daily_brief_source_control_v3` |
+| Needs you | `daily_brief_asks_v6`, `daily_brief_ask_titles_v2`, `daily_brief_ask_item_v5`, `daily_brief_ask_items_v4`, `daily_brief_deck_requests_v1`, `daily_brief_source_control_v3` |
 | Next | `daily_brief_priorities_v4` |
 | Later | `daily_brief_later_v1` |
 | Pace and deploy log | `daily_brief_deploys_v1` |
 | Recently closed work | `daily_brief_changes_v1` |
 | Recently deferred | `daily_brief_recently_deferred_v1`, `daily_brief_source_control_v3` |
-| Work held by stopped agents | `daily_brief_held_head_v1`, `daily_brief_held_titles_v1`, `daily_brief_ask_item_v4`, `daily_brief_source_control_v3` |
+| Work held by stopped agents | `daily_brief_held_head_v1`, `daily_brief_held_titles_v1`, `daily_brief_ask_item_v5`, `daily_brief_source_control_v3` |
 | Watches | `daily_brief_watch_semweb_v1` |
 
 Held titles come from `daily_brief_held_titles_v1` when `heldTitleBatch` is on,
-and from `daily_brief_ask_item_v4` otherwise. Both are required.
+and from `daily_brief_ask_item_v5` otherwise. Both are required.
 
 The packet does not cover:
 

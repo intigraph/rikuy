@@ -1,6 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {askChoices} from './ask-choices.mjs';
+import {choiceEvidence} from './asks/model.mjs';
+import {askExcerpts, headingAsk, headingLabels} from '../../tests/ask-excerpts.mjs';
 
 const labels = r => r.choices.filter(c => c.action === 'choose').map(c => c.label);
 const rec = r => r.choices.filter(c => c.recommended).map(c => c.label);
@@ -96,3 +99,27 @@ test('unspaced slashes in a title parenthetical are not choices', () => {
     assert.deepEqual(labels(r), ['Yes', 'No'], title);
   }
 });
+
+for (const file of ['items', 'item']) {
+  const {template} = JSON.parse(readFileSync(new URL(`./asks/${file}.json`, import.meta.url), 'utf8'));
+  const card = (desc, notes) => askChoices({title: 'Approve?', ...choiceEvidence(askExcerpts(template, {desc, notes}))});
+
+  test(`${file} query: a bare OPTIONS heading keeps every recorded choice`, () => {
+    for (const parsed of [card(headingAsk), card(undefined, headingAsk), card(headingAsk.slice(headingAsk.indexOf('OPTIONS'))),
+      card('Which options: see below.\n' + headingAsk), card(headingAsk.replace('OPTIONS\n', 'OPTIONS:\n'))]) {
+      assert.equal(parsed.source, 'options');
+      assert.deepEqual(labels(parsed), headingLabels);
+      assert.deepEqual(rec(parsed), headingLabels.slice(0, 1));
+      assert.deepEqual(parsed.choices.map(c => c.id), ['choose-1-merge-the-sample-change-after-it', 'choose-2-don-t-merge-the-sample-tests-the', 'choose-3-ask-for-changes', 'later', 'comment']);
+    }
+    assert.deepEqual(labels(card('OPTIONS: Yes | No | Request changes\nREC: No')), ['Yes', 'No', 'Request changes']);
+  });
+
+  test(`${file} query: only an Ask without an options field falls back to Yes / No`, () => {
+    assert.equal(card('Approve the sample? It is optional.').source, 'fallback');
+    assert.equal(card().source, 'fallback');
+    for (const text of ['OPTIONS', 'OPTIONS\n\nREC: A', 'Options (pick one)\nA. x\nB. y', 'OPTIONS\r\nA. x\r\nB. y', '## Options\nA. x\nB. y',
+      '**OPTIONS**\nA. x\nB. y', 'OPTIONS: Yes | No\nOPTIONS\nA. x\nB. y', 'OPTIONS\nA. x\nC. y', 'OPTIONS\nA. ' + 'x'.repeat(90) + '\nB. ' + 'y'.repeat(90) + '\nC. ' + 'z'.repeat(90)])
+      assert.equal(card(text).source, 'unknown', text);
+  });
+}

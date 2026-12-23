@@ -24,7 +24,7 @@ function inspect(trigger,point,key,label,read,current){
   dialog.append(status,el('p',definitions[key][1]));
   if(!metric){dialog.append(el('p','UNKNOWN · No verified sample for this day.'));return;}
   dialog.append(el('p',(metric.partial?'Partial · ':'')+format(key,metric.value)),
-    el('p','Needs you · daily_brief_asks_v6 + daily_brief_ask_titles_v2 + daily_brief_ask_items_v3 · checked '+new Date(point.at).toISOString(),'note'));
+    el('p','Needs you · daily_brief_asks_v6 + daily_brief_ask_titles_v2 + daily_brief_ask_items_v4 · checked '+new Date(point.at).toISOString(),'note'));
   if(metric.partial)dialog.append(el('p','Incomplete coverage. Additional contributors UNKNOWN.'));
   if(!metric.rows.length&&!metric.partial)dialog.append(el('p','No matching records.'));
   for(const row of metric.rows){
