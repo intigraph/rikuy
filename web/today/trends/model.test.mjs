@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GRAPH} from '../knowledge/model.mjs';
-import {observations,change,changeGap,dayState,captureDaily,dailySeries} from './model.mjs';
+import {observations,change,changeGap,comparison,dayState,captureDaily,dailySeries} from './model.mjs';
 
 const now=Date.parse('2026-01-02T12:00:00Z'),day=86400000;
 function row(n,extra={}){
@@ -34,7 +34,7 @@ test('zero needs complete coverage and missing checks affect only age',()=>{
     view(...Array.from({length:426},(_,n)=>row(n)))])assert.equal(today(bad).at,undefined);
 });
 
-test('seven UTC dates retain observed snapshots only and require an exact fresh baseline',()=>{
+test('seven UTC dates retain observed snapshots only and require a fresh baseline',()=>{
   const read=observations();
   const first=read(view(),now-day,false,now-day);
   assert.equal(first[0].day,'2025-12-26');
@@ -47,7 +47,7 @@ test('seven UTC dates retain observed snapshots only and require an exact fresh 
   const stale=read(view(row(1)),now,true,now+day);
   assert.equal(stale[5].stale,true);
   assert.equal(stale[6].age,undefined);
-  assert.equal(change(read(view(),now+1,false,now+1),'age'),null);
+  assert.equal(change(read(view(),now+1,false,now+1),'age'),0);
   assert.ok(read(null,now,true,now+7*day).every(p=>!p.age));
   assert.equal(read(view(),now+1,false,now).at(-1).at,undefined);
 });
@@ -81,7 +81,7 @@ test('partial snapshots never imply zero or a verified change',()=>{
   assert.equal(days[6].risk.value,0);
   assert.equal(change(days,'age'),null);
   assert.equal(change(days,'risk'),0);
-  assert.equal(change(reload(dailySeries([capture(now-day-1),partial],now)),'risk'),null);
+  assert.equal(change(reload(dailySeries([capture(now-day-1),partial],now)),'risk'),0);
 });
 
 test('invalid deployments fail closed and bad captures cannot be published',()=>{
@@ -116,12 +116,92 @@ test('each day is zero, complete, partial, stale or missing and an unknown chang
   const empty=observations()(view(),now,false,now);
   assert.equal(changeGap(empty,'age'),'no sample 2026-01-01');
   assert.equal(changeGap(observations()(view(),now,true,now),'risk'),'no sample 2026-01-01');
-  const jitter=observations();
-  jitter(view(),now-day-1,false,now-day-1);
-  const late=jitter(view(),now,false,now);
-  assert.equal(changeGap(late,'risk'),'samples not 24 h apart');
-  assert.equal(change(late,'risk'),null);
   const stale=observations();
   stale(view(),now-day,false,now-day);
   assert.equal(changeGap(stale(view(),now,true,now),'risk'),'2026-01-02 stale');
+});
+
+const minute=60000,hour=60*minute;
+const blocked=n=>row(n,{status:'blocked'});
+// Restore scheduled [time, rows, extra view fields] checks as a deployment would.
+const scheduled=(...checks)=>{
+  const at=checks.at(-1)[0];
+  const samples=checks.map(([when,rows,extra])=>captureDaily({...view(...rows),facts:rows.length,...extra},when,at));
+  return observations(dailySeries(samples,at))(null,at,true,at);
+};
+
+test('both graphs compare real captures 23 to 25 hours apart and report the checks used',()=>{
+  for(const gap of [day,day+7,day-7,23*hour,25*hour]){
+    const days=scheduled([now-gap,[]],[now,[row(1),blocked(2)]]);
+    assert.deepEqual(comparison(days,'age'),{from:now-gap,to:now,delta:84});
+    assert.deepEqual(comparison(days,'risk'),{from:now-gap,to:now,delta:1});
+  }
+});
+
+test('gaps outside 23 to 25 hours are UNKNOWN with the real gap',()=>{
+  for(const [gap,reason] of [[23*hour-minute,'samples 22 h 59 min apart, under 23 h'],[23*hour-1,'samples 22 h 59 min apart, under 23 h'],
+    [25*hour+minute,'samples 25 h 1 min apart, over 25 h'],[25*hour+1,'samples 25 h 0 min apart, over 25 h']]){
+    const days=scheduled([now-gap,[]],[now,[row(1),blocked(2)]]);
+    for(const key of ['age','risk']){
+      assert.deepEqual(comparison(days,key),{from:now-gap,to:now,gap:reason});
+      assert.equal(change(days,key),null);
+    }
+  }
+});
+
+test('the nearest complete sample wins when two UTC dates fall in range',()=>{
+  const midnight=Date.parse('2026-01-02T00:00:00Z');
+  const pair=(older,newer,extra)=>scheduled([midnight-day-older,[blocked(1)]],
+    [midnight-day+newer,[blocked(1),blocked(2)],extra],[midnight,[blocked(1),blocked(2),blocked(3)]]);
+  assert.deepEqual(comparison(pair(30*minute,20*minute),'risk'),{from:midnight-day+20*minute,to:midnight,delta:1});
+  assert.deepEqual(comparison(pair(20*minute,30*minute),'risk'),{from:midnight-day-20*minute,to:midnight,delta:2});
+  // An incomplete nearer sample is no baseline while a complete one is in range.
+  assert.deepEqual(comparison(pair(30*minute,20*minute,{incomplete:true}),'risk'),{from:midnight-day-30*minute,to:midnight,delta:2});
+});
+
+test('a partial, stale or missing endpoint keeps the change UNKNOWN',()=>{
+  const current=[now,[row(1),blocked(2)]];
+  const partial=scheduled([now-day-5,[],{incomplete:true}],current);
+  const missing=scheduled([now-2*day,[]],current);
+  const incomplete=scheduled([now-day-5,[]],[now,[],{incomplete:true}]);
+  for(const key of ['age','risk']){
+    assert.equal(changeGap(partial,key),'2026-01-01 partial');
+    assert.equal(changeGap(missing,key),'no sample 2026-01-01');
+    assert.equal(changeGap(incomplete,key),'2026-01-02 partial');
+    for(const days of [partial,missing,incomplete])assert.equal(change(days,key),null);
+  }
+  const page=observations();
+  page(view(),now-day-5,false,now-day-5);
+  page(view(),now-day-5,true,now-day);
+  assert.equal(changeGap(page(view(),now,false,now),'risk'),'2026-01-01 stale');
+  const waiting=observations(dailySeries([captureDaily({...view(),facts:0},now-day,now)],now))(null,now,true,now);
+  assert.deepEqual(comparison(waiting,'risk'),{gap:'no sample 2026-01-02'});
+});
+
+test('checks either side of UTC midnight compare by elapsed time, not by date',()=>{
+  const midnight=Date.parse('2026-01-02T00:00:00Z');
+  const crossed=scheduled([midnight-day-10,[]],[midnight+5,[blocked(1)]]);
+  assert.equal(crossed[5].at,undefined);
+  assert.deepEqual(comparison(crossed,'risk'),{from:midnight-day-10,to:midnight+5,delta:1});
+  const adjacent=scheduled([midnight-minute,[]],[midnight+minute,[blocked(1)]]);
+  assert.equal(changeGap(adjacent,'risk'),'samples 0 h 2 min apart, under 23 h');
+});
+
+test('daylight saving changes in the local zone do not alter the elapsed gap or UTC dates',()=>{
+  const zone=process.env.TZ;
+  process.env.TZ='America/New_York';
+  try{
+    for(const [before,after,offsets] of [['2026-03-08T00:00:00.004Z','2026-03-09T00:00:00.009Z',[300,240]],
+      ['2026-11-01T00:00:00.004Z','2026-11-02T00:00:00.009Z',[240,300]],
+      // Local midnights are 23 and 25 real hours apart, the ends of the range.
+      ['2026-03-08T05:00:00Z','2026-03-09T04:00:00Z',[300,240]],['2026-11-01T04:00:00Z','2026-11-02T05:00:00Z',[240,300]]]){
+      const from=Date.parse(before),to=Date.parse(after);
+      assert.deepEqual([from,to].map(at=>new Date(at).getTimezoneOffset()),offsets);
+      const days=scheduled([from,[]],[to,[blocked(1)]]);
+      assert.deepEqual(days.slice(-2).map(p=>p.day),[before.slice(0,10),after.slice(0,10)]);
+      assert.deepEqual(comparison(days,'risk'),{from,to,delta:1});
+    }
+  }finally{
+    if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone;
+  }
 });

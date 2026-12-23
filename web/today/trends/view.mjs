@@ -1,4 +1,4 @@
-import {observations,change,changeGap,dayState} from './model.mjs';
+import {observations,comparison,duration,dayState} from './model.mjs';
 import {element as el,inspectButton,detailsDialog} from '../evidence.mjs';
 import {evidenceRow} from '../counts.mjs';
 
@@ -39,16 +39,17 @@ const states=[['partial','partial'],['stale','stale'],['missing','no sample']];
 function chart(days,key,read,visitAt){
   const [title,definition]=definitions[key],root=el('section');
   const peak=Math.max(...days.map(p=>p[key]?.value??0));
-  const delta=change(days,key,visitAt);
+  const {delta,gap,from,to}=comparison(days,key,visitAt);
   const baseline=visitAt==null?'Last visit UNKNOWN · Last 24 hours':
     'Since last visit '+(Number.isSafeInteger(visitAt)&&days.some(p=>p.at===visitAt)?new Date(visitAt).toISOString():'');
   const plot=el('div',undefined,'trend-days');
   const count=state=>days.filter(p=>dayState(p,key)===state).length;
   const coverage=[(count('complete')+count('zero'))+'/7 complete',
     ...states.filter(([s])=>count(s)).map(([s,name])=>count(s)+' '+name)].join(' · ');
-  const result=delta==null?'UNKNOWN ('+changeGap(days,key,visitAt)+')':(delta>0?'+':'')+format(key,delta);
+  const result=delta==null?'UNKNOWN ('+gap+')':(delta>0?'+':'')+format(key,delta);
   root.append(el('h4',title),el('p',definition,'note'),plot,
     el('p',coverage+' · '+baseline+' '+result,'note'));
+  if(from!=null)root.append(el('p','Checks '+new Date(from).toISOString()+' and '+new Date(to).toISOString()+' · '+duration(to-from)+' apart','note'));
   for(const point of days){
     const metric=point[key],value=metric?.value;
     const state=(point.stale?'STALE ':'')+(metric?.partial?'Partial ':'');

@@ -10,7 +10,7 @@ export async function checkEvidence(browser,origin){
   const now=Date.parse('2026-01-07T12:00:00Z'),day=86400000;
   const id=GRAPH.split('/').at(-1)+'-sample';
   const samples=Array.from({length:7},(_,i)=>{
-    const at=now-(6-i)*day;
+    const at=now-(6-i)*day-(i===5?5:0);
     const rows=i===5?[]:[{id,item:new URL('/item/'+id,GRAPH).href,title:'Private title',
       revision:i+1,created:'2025-12-31T12:00:00Z',modified:new Date(at).toISOString(),
       status:'open',answerChecked:true,due:'2026-01-01'}];
@@ -52,6 +52,8 @@ export async function checkEvidence(browser,origin){
       assert.deepEqual(requests.splice(0).sort(),startup);
       assert.equal(await page.locator('#trends button').count(),14);
       assert.match(await page.locator('#trends').textContent(),/7\/7 complete · Last visit UNKNOWN · Last 24 hours \+168 h/);
+      assert.equal((await page.locator('#trends').textContent()).split('Checks 2026-01-06T11:59:59.995Z and 2026-01-07T12:00:00.000Z · 24 h 0 min apart').length,3);
+      await fits();
       if(attempt)await selected.press('Enter');
       else await selected.tap();
       assert.match(await dialog.textContent(),/Daily snapshot.*72 h.*checked 2026-01-03T12:00:00.000Z.*sample · revision 3/s);
@@ -73,6 +75,13 @@ export async function checkEvidence(browser,origin){
     await close();
     assert.deepEqual(requests.splice(0).sort(),startup);
     console.log('PASS 390x844 daily trends cold open and reload, same startup requests, touch and keyboard return');
+    const early=captureDaily({rows:[],incomplete:false,facts:0},now-25*3600000-60000,now);
+    deployment='\nexport const dailyTrends='+JSON.stringify(dailySeries([early,samples[6]],now))+';';
+    await page.reload();
+    const refused=await page.locator('#trends').textContent();
+    assert.equal(refused.split('UNKNOWN (samples 25 h 1 min apart, over 25 h)').length,3);
+    assert.equal(refused.split('Checks 2026-01-06T10:59:00.000Z and 2026-01-07T12:00:00.000Z · 25 h 1 min apart').length,3);
+    await fits();
     deployment='';
     await page.reload();
     await page.evaluate(async()=>{
