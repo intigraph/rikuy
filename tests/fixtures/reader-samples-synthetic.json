@@ -1,0 +1,328 @@
+{
+  "schema": "rikuy-reader-samples/v1",
+  "kind": "synthetic",
+  "readers": [
+    {
+      "name": "daily_brief_ask_item_v4",
+      "templateSha256": "128861ead2c355559dfa90e0d9a7c1b677848a485c5d2648e03d9e51c2ac8e2c",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.011, "truncated": false},
+        {"status": 200, "seconds": 0.012, "truncated": false},
+        {"status": 200, "seconds": 0.013, "truncated": false},
+        {"status": 200, "seconds": 0.014, "truncated": false},
+        {"status": 200, "seconds": 0.015, "truncated": false},
+        {"status": 200, "seconds": 0.016, "truncated": false},
+        {"status": 200, "seconds": 0.017, "truncated": false},
+        {"status": 200, "seconds": 0.018, "truncated": false},
+        {"status": 200, "seconds": 0.019, "truncated": false},
+        {"status": 200, "seconds": 0.02, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_ask_items_v3",
+      "templateSha256": "b582d9bd87b7539b8b90b7181e806a24688923c1c6b6a9cea3672c4275646f3f",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.021, "truncated": false},
+        {"status": 200, "seconds": 0.022, "truncated": false},
+        {"status": 200, "seconds": 0.023, "truncated": false},
+        {"status": 200, "seconds": 0.024, "truncated": false},
+        {"status": 200, "seconds": 0.025, "truncated": false},
+        {"status": 200, "seconds": 0.026, "truncated": false},
+        {"status": 200, "seconds": 0.027, "truncated": false},
+        {"status": 200, "seconds": 0.028, "truncated": false},
+        {"status": 200, "seconds": 0.029, "truncated": false},
+        {"status": 200, "seconds": 0.03, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_ask_titles_v2",
+      "templateSha256": "0339aadba964e201e6589311b7f7ce5200af36405a345098772764273df92781",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.031, "truncated": false},
+        {"status": 200, "seconds": 0.032, "truncated": false},
+        {"status": 200, "seconds": 0.033, "truncated": false},
+        {"status": 200, "seconds": 0.034, "truncated": false},
+        {"status": 200, "seconds": 0.035, "truncated": false},
+        {"status": 200, "seconds": 0.036, "truncated": false},
+        {"status": 200, "seconds": 0.037, "truncated": false},
+        {"status": 200, "seconds": 0.038, "truncated": false},
+        {"status": 200, "seconds": 0.039, "truncated": false},
+        {"status": 200, "seconds": 0.04, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_asks_v6",
+      "templateSha256": "62d999fa98f4e4bfec4fbf8fcd12a96f871df09d4e1e224c71b7e614fe962ff0",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.041, "truncated": false},
+        {"status": 200, "seconds": 0.042, "truncated": false},
+        {"status": 200, "seconds": 0.043, "truncated": false},
+        {"status": 200, "seconds": 0.044, "truncated": false},
+        {"status": 200, "seconds": 0.045, "truncated": false},
+        {"status": 200, "seconds": 0.046, "truncated": false},
+        {"status": 200, "seconds": 0.047, "truncated": false},
+        {"status": 200, "seconds": 0.048, "truncated": false},
+        {"status": 200, "seconds": 0.049, "truncated": false},
+        {"status": 200, "seconds": 0.05, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_changes_v1",
+      "templateSha256": "ccbcc8239d60e4386272e65961cb8a0efb50c986bcdf47e3a2b3b125a334702b",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.051, "truncated": false},
+        {"status": 200, "seconds": 0.052, "truncated": false},
+        {"status": 200, "seconds": 0.053, "truncated": false},
+        {"status": 200, "seconds": 0.054, "truncated": false},
+        {"status": 200, "seconds": 0.055, "truncated": false},
+        {"status": 200, "seconds": 0.056, "truncated": false},
+        {"status": 200, "seconds": 0.057, "truncated": false},
+        {"status": 200, "seconds": 0.058, "truncated": false},
+        {"status": 200, "seconds": 0.059, "truncated": false},
+        {"status": 200, "seconds": 0.06, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_deck_requests_v1",
+      "templateSha256": "7e6551b5e6109ace4e4b6029069d11dd66e666acef49920b92cd8f959eb47703",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.061, "truncated": false},
+        {"status": 200, "seconds": 0.062, "truncated": false},
+        {"status": 200, "seconds": 0.063, "truncated": false},
+        {"status": 200, "seconds": 0.064, "truncated": false},
+        {"status": 200, "seconds": 0.065, "truncated": false},
+        {"status": 200, "seconds": 0.066, "truncated": false},
+        {"status": 200, "seconds": 0.067, "truncated": false},
+        {"status": 200, "seconds": 0.068, "truncated": false},
+        {"status": 200, "seconds": 0.069, "truncated": false},
+        {"status": 200, "seconds": 0.07, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_deploys_v1",
+      "templateSha256": "c34c9a6f64e89bf69b42b92255950ceedef1cc8acfca4046ab985ef175d2f2b5",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.071, "truncated": false},
+        {"status": 200, "seconds": 0.072, "truncated": false},
+        {"status": 200, "seconds": 0.073, "truncated": false},
+        {"status": 200, "seconds": 0.074, "truncated": false},
+        {"status": 200, "seconds": 0.075, "truncated": false},
+        {"status": 200, "seconds": 0.076, "truncated": false},
+        {"status": 200, "seconds": 0.077, "truncated": false},
+        {"status": 200, "seconds": 0.078, "truncated": false},
+        {"status": 200, "seconds": 0.079, "truncated": false},
+        {"status": 200, "seconds": 0.08, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_held_head_v1",
+      "templateSha256": "efc471357579dcd5a1237d0f0be54dc7490ea2578b2aada3ab98e3673b999fbd",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.081, "truncated": false},
+        {"status": 200, "seconds": 0.082, "truncated": false},
+        {"status": 200, "seconds": 0.083, "truncated": false},
+        {"status": 200, "seconds": 0.084, "truncated": false},
+        {"status": 200, "seconds": 0.085, "truncated": false},
+        {"status": 200, "seconds": 0.086, "truncated": false},
+        {"status": 200, "seconds": 0.087, "truncated": false},
+        {"status": 200, "seconds": 0.088, "truncated": false},
+        {"status": 200, "seconds": 0.089, "truncated": false},
+        {"status": 200, "seconds": 0.09, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_held_titles_v1",
+      "templateSha256": "ccdd8a667b74a438c2d709d78476fe5e5eaea24eb8219d47767b654faab51eea",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.091, "truncated": false},
+        {"status": 200, "seconds": 0.092, "truncated": false},
+        {"status": 200, "seconds": 0.093, "truncated": false},
+        {"status": 200, "seconds": 0.094, "truncated": false},
+        {"status": 200, "seconds": 0.095, "truncated": false},
+        {"status": 200, "seconds": 0.096, "truncated": false},
+        {"status": 200, "seconds": 0.097, "truncated": false},
+        {"status": 200, "seconds": 0.098, "truncated": false},
+        {"status": 200, "seconds": 0.099, "truncated": false},
+        {"status": 200, "seconds": 0.1, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_later_v1",
+      "templateSha256": "f8979a611c33870dd6200e717ca0739accc4b78859665408ceb9977694f75616",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.101, "truncated": false},
+        {"status": 200, "seconds": 0.102, "truncated": false},
+        {"status": 200, "seconds": 0.103, "truncated": false},
+        {"status": 200, "seconds": 0.104, "truncated": false},
+        {"status": 200, "seconds": 0.105, "truncated": false},
+        {"status": 200, "seconds": 0.106, "truncated": false},
+        {"status": 200, "seconds": 0.107, "truncated": false},
+        {"status": 200, "seconds": 0.108, "truncated": false},
+        {"status": 200, "seconds": 0.109, "truncated": false},
+        {"status": 200, "seconds": 0.11, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_priorities_v4",
+      "templateSha256": "e23f3cae881f89b31d2a703b7ceef076898004aa20a7a793e1b677c73ab476f6",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.111, "truncated": false},
+        {"status": 200, "seconds": 0.112, "truncated": false},
+        {"status": 200, "seconds": 0.113, "truncated": false},
+        {"status": 200, "seconds": 0.114, "truncated": false},
+        {"status": 200, "seconds": 0.115, "truncated": false},
+        {"status": 200, "seconds": 0.116, "truncated": false},
+        {"status": 200, "seconds": 0.117, "truncated": false},
+        {"status": 200, "seconds": 0.118, "truncated": false},
+        {"status": 200, "seconds": 0.119, "truncated": false},
+        {"status": 200, "seconds": 0.12, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_recently_deferred_v1",
+      "templateSha256": "ba1016cdd7831a4bab079ffe27888e4e6aa596e32499f75d6f2b83b613dafeef",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.121, "truncated": false},
+        {"status": 200, "seconds": 0.122, "truncated": false},
+        {"status": 200, "seconds": 0.123, "truncated": false},
+        {"status": 200, "seconds": 0.124, "truncated": false},
+        {"status": 200, "seconds": 0.125, "truncated": false},
+        {"status": 200, "seconds": 0.126, "truncated": false},
+        {"status": 200, "seconds": 0.127, "truncated": false},
+        {"status": 200, "seconds": 0.128, "truncated": false},
+        {"status": 200, "seconds": 0.129, "truncated": false},
+        {"status": 200, "seconds": 0.13, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_source_control_v3",
+      "templateSha256": "90fcc7b352ac2d92854f593e156a90b9d5e0c4f609497c70c19776a059d9c691",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.131, "truncated": false},
+        {"status": 200, "seconds": 0.132, "truncated": false},
+        {"status": 200, "seconds": 0.133, "truncated": false},
+        {"status": 200, "seconds": 0.134, "truncated": false},
+        {"status": 200, "seconds": 0.135, "truncated": false},
+        {"status": 200, "seconds": 0.136, "truncated": false},
+        {"status": 200, "seconds": 0.137, "truncated": false},
+        {"status": 200, "seconds": 0.138, "truncated": false},
+        {"status": 200, "seconds": 0.139, "truncated": false},
+        {"status": 200, "seconds": 0.14, "truncated": false}
+      ]
+    },
+    {
+      "name": "daily_brief_watch_semweb_v1",
+      "templateSha256": "16efb3be5c8c04bd2ce7c2026bc65da99e0782fe2fb38b1e540d377cf67a5e16",
+      "servedRevision": "0000000000000000000000000000000000000000",
+      "measuredAt": "2000-01-01T00:00:00Z",
+      "registration": {
+        "tag": "synthetic-registry",
+        "sha": "0000000000000000000000000000000000000000"
+      },
+      "rollback": "synthetic rollback",
+      "samples": [
+        {"status": 200, "seconds": 0.141, "truncated": false},
+        {"status": 200, "seconds": 0.142, "truncated": false},
+        {"status": 200, "seconds": 0.143, "truncated": false},
+        {"status": 200, "seconds": 0.144, "truncated": false},
+        {"status": 200, "seconds": 0.145, "truncated": false},
+        {"status": 200, "seconds": 0.146, "truncated": false},
+        {"status": 200, "seconds": 0.147, "truncated": false},
+        {"status": 200, "seconds": 0.148, "truncated": false},
+        {"status": 200, "seconds": 0.149, "truncated": false},
+        {"status": 200, "seconds": 0.15, "truncated": false}
+      ]
+    }
+  ]
+}
