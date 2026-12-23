@@ -38,6 +38,7 @@ These live in `docs/` outside the book. Each opens with a short summary.
 | Document | What it covers |
 |---|---|
 | [Ephemeral job economics](https://github.com/intigraph/rikuy/blob/main/docs/ephemeral-economics.md) | The job-cost report and how its numbers are counted |
+| [Reader hold check](https://github.com/intigraph/rikuy/blob/main/docs/metrics/reader-hold.md) | Checking an exported day of reader probes for an unbroken 4/4 |
 | [Repository pendant](https://github.com/intigraph/rikuy/blob/main/docs/knowledge/README.md) | The Quipu share published with each release |
 
 ## Evidence
