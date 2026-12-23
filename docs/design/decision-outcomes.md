@@ -56,3 +56,30 @@ signatures or settlement, so none of them can stand in for execution.
 The public reader config keeps `outcomesEnabled` false. Enabling it needs the
 executor that records results, its authentication and the principal list to
 be admitted, and the projection read to be registered and authorized.
+
+## Offline plain-choice experiment
+
+Run `node --test tests/plain-execution.test.mjs` to exercise the separate
+projection in `tests/fixtures/plain-execution.mjs`. It stays outside the
+browser build. The test uses synthetic Deck receipt evidence and simulates
+an authenticated operator and a complete writer transaction. It performs
+no signature verification or live lookup.
+
+The signed seed is the target. Its item revision comes from the choice
+precondition. The request revision identifies a different object. The
+receipt nonce selects one DecisionExecution subject, with the exact
+predicate `https://schema.org/keywords`. The fixture checks the execution
+time against the receipt and snapshot, then expires the read at its
+deadline or five minutes, whichever comes first.
+
+| Explicit outcome | Required result revision |
+| --- | --- |
+| succeeded | Signed item revision plus one |
+| failed | Unchanged, with a definite refusal |
+| refused-stale-revision | Any higher revision |
+
+The transaction fixture models definite refusal separately from the
+record fields. A timeout cannot establish failure. Repeating the lookup
+returns the same result while fresh. Multiple records, missing evidence,
+settlements and inconsistent bindings return UNKNOWN. The deployed
+reader and its linked-work behavior remain unchanged.
