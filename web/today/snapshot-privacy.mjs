@@ -1,7 +1,7 @@
 // Snapshot exclusion is by source, never by the currently signable revision.
 // quoteSources are other records identified by the producer as containing
 // unattributed quotations. No private text belongs in client configuration.
-export const itemIri=value=>typeof value==='string'&&/^https:\/\/[^\s/?#]+\/item\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
+const itemIri=value=>typeof value==='string'&&/^https:\/\/[^\s/?#]+\/item\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
 
 export function snapshotPrivacy(controlledAsks=[],quoteSources=[]){
   if(!Array.isArray(controlledAsks)||controlledAsks.some(entry=>!itemIri(entry?.item))||

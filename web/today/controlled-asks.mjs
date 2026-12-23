@@ -64,6 +64,7 @@ export function makeControlledAsks(config=[],quoteSources=[]){
   };
   return Object.freeze({
     get,
+    references:privacy.references,
     byId:id=>[...designated].find(([item])=>idOf(item)===id)?.[1],
     view(value){
       if(!active||!value)return value;
@@ -72,8 +73,8 @@ export function makeControlledAsks(config=[],quoteSources=[]){
       const rows=projectRows(value.rows);
       return rows===value.rows?value:{...value,rows};
     },
-    // A designated record is not readable from Today. Another record may link to
-    // it, so its name is replaced there and in the raw technical details.
+    // Block designated records before reading. Withhold quoted material
+    // before the readable view or technical details can retain it.
     reader(read){
       if(!active)return read;
       const wrapped=async entity=>{

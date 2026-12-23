@@ -25,11 +25,14 @@ export class KnowledgeClient {
     try{
       const registry=await this.read('/graphs',undefined,ctl.signal);
       const coverage=registryProof(registry,this.config.registration);
+      const withheld=new Set();
       const ask=async(panel,params={})=>{
         const def=this.definitions[panel];
         if(!def||def.graph!==GRAPH||def.name!=='daily_brief_'+panel+'_v2')throw new Unknown('Query manifest changed');
         const rows=validatePanel(panel,queryRows(await this.read('/ask',{name:def.name,params},ctl.signal),def,params),this.now(),params);
-        return this.privacy?.publicRows(rows)??rows;
+        const visible=this.privacy?.publicRows(rows)??rows;
+        if(visible.length!==rows.length)withheld.add(panel);
+        return visible;
       };
       await ask('coverage'); // Empty board/wrong scope is UNKNOWN, never all zeros.
       const panels={};const names=['next','asks','dependencies','epics','closes'];
@@ -52,10 +55,11 @@ export class KnowledgeClient {
       if(this.privacy?.references([watches,prFlow]))throw new Unknown('Private reference in supplementary evidence');
       const view={coverage,panels,watches,prFlow,checkedAt:this.now(),snapshotTx:null,
         sourceVersion:this.config.sourceVersion,
-        summary:panels.closes.state==='observed'&&panels.epics.state==='observed'
+        summary:!withheld.has('closes')&&!withheld.has('epics')&&panels.closes.state==='observed'&&panels.epics.state==='observed'
           ?summarize(panels.closes.rows,panels.epics.rows):null};
+      for(const panel of withheld)if(panels[panel])panels[panel].withheld=true;
       this.render(view);this.last=view;
-      this.status(failed?'Partial · one or more source views are UNKNOWN':'Live · query views checked '+new Date(view.checkedAt).toISOString());
+      this.status(failed||withheld.size?'Partial · one or more source views are UNKNOWN':'Live · query views checked '+new Date(view.checkedAt).toISOString());
       if(!failed)this.failures=0;
     }catch(error){
       failed=true;

@@ -101,6 +101,7 @@ test('knowledge excludes changed sources and quoting rows from retained views',a
     h.change({...value,title:'Synthetic-Violet-642'});
     await h.c.start();
     assert.deepEqual(h.c.last.panels.next.rows,[]);
+    assert.equal(h.c.last.panels.next.withheld,true);
     assert.ok(!JSON.stringify(h.views).includes('Synthetic-Violet-642'));
     h.c.pause();
   }
