@@ -1,6 +1,6 @@
 // Pure: turn an Ask's text into the choices a decision card offers.
-// Sources, in order: the seed's OPTIONS excerpt, a spaced "(a / b / c)" title form,
-// then the fallback Yes / No. Later and Comment are always offered. A REC
+// Sources, in order: the seed's OPTIONS excerpt, a parenthesized title list,
+// then Yes / No only when no list was supplied. A REC
 // excerpt marks at most one choice; an ambiguous REC marks none.
 // Nothing here reads, writes or signs. Labels are plain text for textContent.
 
@@ -13,47 +13,56 @@ const slug = value => value.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/
 // Markers must run in sequence from the first (1, 2, 3 or a, b, c) so that
 // ordinary prose such as "(see below)" is not mistaken for a choice list.
 function markedList(text) {
-  const pattern = /(?:^|[\s;,])\(?([1-8]|[A-Ha-h])(?:\)|:|\.(?=\s))\s+/g, marks = [];
-  for (const m of text.matchAll(pattern)) marks.push({key: m[1].toLowerCase(), start: m.index + m[0].length, at: m.index});
-  const run = [];
-  for (const mark of marks) {
-    const expected = run.length ? String.fromCharCode(run[0].key.charCodeAt(0) + run.length) : null;
-    if (!run.length ? mark.key === '1' || mark.key === 'a' : mark.key === expected) run.push(mark);
+  const pattern = /(?:^|[\s;,])\(?(\d+|[a-z])(?:\)|:|\.(?=\s))(?=\s|$)/gi;
+  const marks = [...text.matchAll(pattern)];
+  if (!marks.length) return null;
+  const first = marks[0][1].toLowerCase();
+  if (!['1', 'a'].includes(first) || marks[0].index !== 0) return [];
+  const list = [];
+  for (const [i, mark] of marks.entries()) {
+    const key = mark[1].toLowerCase();
+    if (key !== String.fromCharCode(first.charCodeAt(0) + i)) return [];
+    const label = text.slice(mark.index + mark[0].length, marks[i + 1]?.index);
+    list.push({key, label: clean(label.replace(/[;,]\s*$/, ''))});
   }
-  if (run.length < 2) return null;
-  return run.map((mark, i) => ({key: mark.key, label: clean(text.slice(mark.start, run[i + 1]?.at ?? text.length).replace(/[;,.]\s*$/, ''))}));
+  return list;
 }
-function splitList(text) {
-  for (const separator of [/\s*\|\s*/, /\s+\/\s+/, /\s*;\s*/]) {
-    const parts = text.split(separator).map(clean).filter(Boolean);
-    if (parts.length >= 2) return parts.map(label => ({key: null, label}));
-  }
-  return null;
-}
+const unmarked = parts => parts.map(label => ({key: null, label: clean(label)}));
 function fromOptions(options) {
-  // The point read's excerpt may run on into the REC line or a later paragraph.
-  const text = clean(String(options || '').split(/\n\s*\n/)[0].split(/\b(?:REC|RECOMMENDATION)\s*:/i)[0]);
-  if (!text) return null;
-  return markedList(text) || splitList(text);
+  if (typeof options !== 'string') return [];
+  // Both stored reads stop at 280 characters. Without a terminator the
+  // last label or another option may be missing at that boundary.
+  const [body, rest] = options.split(/\b(?:REC|RECOMMENDATION)\s*:/i);
+  if (rest === undefined && Array.from(options).length >= 280) return [];
+  const text = body.trim();
+  const marked = markedList(clean(text));
+  if (marked) return marked;
+  const lines = text.split(/\r?\n/);
+  if (lines.every(line => /^\s*[-*•]\s+/.test(line))) return unmarked(lines.map(line => line.replace(/^\s*[-*•]\s+/, '')));
+  const separators = [/\|/, /;/, /\s+\/\s+/, /\n/].filter(re => re.test(text));
+  if (separators.length > 1) return [];
+  if (separators.length) return unmarked(text.split(separators[0]));
+  if (/^yes\s*\/\s*no\b/i.test(text)) return unmarked(text.split('/'));
+  if (text.includes('/')) return [];
+  return unmarked(text.split(','));
 }
-// Only a spaced " / " separates title choices: "(web/today/home.mjs)",
-// "(and/or)" and "(3/3/2)" are a path, a phrase and a count, not choices.
+// Avoid interpreting a path, count or "and/or" as a list in a title.
 function fromTitle(title) {
-  for (const m of clean(title).matchAll(/\(([^()]{3,240})\)/g)) {
-    const parts = m[1].split(/\s+\/\s+/).map(clean).filter(Boolean);
-    if (parts.length >= 2 && parts.length <= MAX_CHOICES && parts.every(p => p.length <= MAX_LABEL)) return parts.map(label => ({key: null, label}));
+  const lists = [];
+  for (const [, body] of clean(title).matchAll(/\(([^()]*)\)/g)) {
+    if (/\s+\/\s+|\||\byes\s*[,/]\s*no\b/i.test(body)) lists.push(fromOptions(body));
   }
-  return null;
+  return lists.length > 1 ? [] : lists[0];
 }
 function usable(list) {
-  if (!list) return null;
-  const seen = new Set(), result = [];
-  for (const {key, label} of list) {
-    const text = clip(label, MAX_LABEL), folded = text.toLowerCase();
-    if (!text || seen.has(folded)) continue;
-    seen.add(folded); result.push({key, label: text});
+  if (list.length < 2 || list.length > MAX_CHOICES) return false;
+  const seen = new Set(['later', 'comment']);
+  for (const {label} of list) {
+    const folded = label.toLowerCase();
+    if (!label || label.length > MAX_LABEL || seen.has(folded)) return false;
+    seen.add(folded);
   }
-  return result.length >= 2 && result.length <= MAX_CHOICES ? result : null;
+  return true;
 }
 // REC forms: "B", "(2)", "option A", "A — because…", or the start of a label.
 function recommend(rec, choices) {
@@ -77,9 +86,10 @@ function recommend(rec, choices) {
 }
 
 export function askChoices({title = '', options = '', rec = '', default: fallbackDefault = ''} = {}) {
-  let source = 'options', list = usable(fromOptions(options));
-  if (!list) {source = 'title'; list = usable(fromTitle(title));}
-  if (!list) {source = 'fallback'; list = [{key: null, label: 'Yes'}, {key: null, label: 'No'}];}
+  let source = options === '' ? 'title' : 'options';
+  let list = source === 'title' ? fromTitle(title) : fromOptions(options);
+  if (!list) {source = 'fallback'; list = unmarked(['Yes', 'No']);}
+  if (!usable(list)) return Object.freeze({source: 'unknown', choices: Object.freeze([]), recommended: null, why: Object.freeze([])});
   const {index, why} = recommend(rec, list);
   const choices = list.map((c, i) => Object.freeze({id: `choose-${i + 1}-${slug(c.label)}`, action: 'choose', label: c.label, recommended: i === index}));
   const reasons = [why && 'Recommended: ' + clip(why, MAX_WHY), clean(fallbackDefault) && 'If unanswered: ' + clip(clean(fallbackDefault), MAX_WHY)].filter(Boolean).slice(0, 2);
