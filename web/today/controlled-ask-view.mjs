@@ -13,19 +13,27 @@ export function mountControlledAsk(card,row,{adapter,stale,refresh}){
   let attempt=0,expiryTimer;
   const hold=(reason,retry=false)=>{
     clearTimeout(expiryTimer);
-    status.textContent=reason;area.replaceChildren();
-    if(!retry)return;
-    const button=el('button','Check again','retry-admission');
-    button.type='button';
-    button.setAttribute('aria-label','Check again: '+row.title+' '+row.id);
-    button.addEventListener('click',()=>{refresh?.();admit();},{once:true});
-    area.append(button);
+    status.textContent=reason;
+    if(!retry){area.replaceChildren();return;}
+    let button=area.querySelector('button');
+    if(!button){
+      button=el('button','Check again','retry-admission');
+      button.type='button';
+      button.setAttribute('aria-label','Check again: '+row.title+' '+row.id);
+      area.append(button);
+    }
+    // Keep the focused button mounted. The one-shot listener is rearmed only on refusal.
+    button.setAttribute('aria-disabled','false');
+    button.addEventListener('click',()=>{
+      button.setAttribute('aria-disabled','true');
+      refresh?.();admit();
+    },{once:true});
   };
   async function admit(){
     const current=++attempt,blocked=heldReason(row,stale);
     if(blocked)return hold(blocked);
     if(!adapter)return hold('Held · signing is not admitted on this deployment');
-    hold('Checking for a signed request…');
+    status.textContent='Checking for a signed request…';
     const pending=el('div');let timer;
     try{
       await Promise.race([
