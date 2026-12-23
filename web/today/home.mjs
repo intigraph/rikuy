@@ -1,3 +1,5 @@
+import {split} from './split.mjs';
+import {readBoard} from './split-board.mjs';
 import {inspectButton,detailsDialog} from './evidence.mjs';
 import {refreshNotice} from './counts.mjs';
 import {notificationSettings} from './push.mjs';
@@ -17,7 +19,7 @@ import {asks as decodeAsks,asksReader,batchChoicesReader,batchRequestReader,late
 import {deploys as decodeDeploys,paceParams} from './pace/model.mjs';
 import {changes as decodeChanges,changesParams,changesReader} from './changes/model.mjs';
 import {digest,logEntries,deployTotal,deployScope} from './home-model.mjs';
-import {StatsClient} from './projection-metrics.mjs';
+import {StatsClient,statsWindow} from './projection-metrics.mjs';
 import {heldReader,heldTitleReader,heldTitleBatchReader} from './held/model.mjs';
 import {coverageParams,recentlyDeferred,deferredReader} from './recently-deferred/model.mjs';
 import {configureTrends,setOutcome,$,el,controls,renderChanges,stamp,mark,unavailable,renderAsks,renderLater,renderPriorities,deployRows,tabs,renderOverview,setRecordReader,recordButton,cite,setControlledAsks,setAskDecisionAdapter,setAskChoiceAdapter,setAskChoicesReader,renderHeldPanel,setHeldTitleReader} from './home-view.mjs';
@@ -123,7 +125,7 @@ function renderStats(){
   for(const day of [...view.daily_work].reverse()){
     const row=el('tr');for(const value of [day.day,day.created,day.closed,day.closed_p0,day.closed_p1])row.append(el('td',String(value)));rows.append(row);
   }
-  mark(source).textContent=`Quipu board_items · inbox excluded from created/closed counts · ${view.validity_rows} source rows checked · tx ${view.tx} · checked ${stamp(checked.stats)}`;
+  mark(source).textContent=`Quipu board_items · inbox excluded from created/closed counts · ${view.validity_rows} source rows checked · tx ${view.tx??'UNKNOWN'} · checked ${stamp(checked.stats)}`;
   cite(source,'./projection-metrics.mjs','Projection read definitions');
 }
 function renderHeld(){
@@ -233,7 +235,9 @@ async function main(){
     boot('later',['./later/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_later_v1'),decode:decodeLater,status:status('later'),render:update('later'),read:plain,...seeds})),
     boot('priorities',['./priorities/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_priorities_v4'),status:status('priorities'),render:update('priorities'),read:plainPaint,...seeds})),
     boot('deploys',['./pace/query.json'],([definition])=>new PriorityClient({definition:expect(definition,'daily_brief_deploys_v1'),decode:decodeDeploys,deadlineMs:null,getParams:()=>paceParams(now(),definition),status:status('deploys'),render:update('deploys'),read:plainPaint})),
-    boot('stats',[],()=>new StatsClient({request:(body,signal)=>paint(endpoint+'/projections',{body,signal,cap:1048576}),status:status('stats'),render:update('stats')})),
+    boot('stats',[],()=>new StatsClient({
+      read:split?(send,{now,signal})=>readBoard(send,statsWindow(now),now,signal):undefined,
+      request:(body,signal)=>paint(endpoint+(split?'/ask':'/projections'),{body,signal,cap:1048576}),status:status('stats'),render:update('stats')})),
     boot('deferred',['./recently-deferred/query.json','./recently-deferred/coverage.json','./asks/control.json'],([definition,coverage,control])=>new PriorityClient({definition:expect(definition,'daily_brief_recently_deferred_v1'),decode:recentlyDeferred,getParams:()=>coverageParams(coverage,now()),status:status('deferred'),render:update('deferred'),read:deferredReader({request,endpoint,definition,coverage,control:expect(control,'daily_brief_source_control_v3')}),...seeds})),
     boot('held',['./held/head.json','./held/work.json','./asks/control.json','./asks/item.json','./held/titles.json'],([head,work,control,item,titles])=>(setHeldTitleReader(readerConfig.heldTitleBatch===true?heldTitleBatchReader({request,endpoint,definition:expect(titles,'daily_brief_held_titles_v1')}):heldTitleReader({request,endpoint,definition:expect(item,'daily_brief_ask_item_v4')})),new PriorityClient({definition:expect(head,'daily_brief_held_head_v1'),decode:body=>body,deadlineMs:10000,status:status('held'),render:update('held'),read:heldReader({request,endpoint,head,work:expect(work,'daily_brief_held_work_v1'),control:expect(control,'daily_brief_source_control_v3')})}))),
   ]);

@@ -72,3 +72,37 @@ test('deck request and item use distinct explicit graphs',async()=>{
   assert.ok(calls[0].body.query.includes('GRAPH <'+boundary.requestGraph+'>'));
   assert.ok(calls[1].body.query.includes('GRAPH <'+boundary.itemGraph+'>'));
 });
+
+import {readBoard,heldDefinition,heldParams} from '../web/today/split-board.mjs';
+import {statsWindow} from '../web/today/projection-metrics.mjs';
+import {makeRecordReader} from '../web/today/record-reader.mjs';
+const coverage=boardGraphs.map((g,i)=>({g,kind:'coverage',members:i?0:2,ids:i?0:2,valid:i?0:2,joined:i?0:2}));
+test('one explicit board read carries validity, active and daily totals',async()=>{
+  const rows=[...coverage,{g:boardGraphs[0],kind:'active',key:'open',n:1},
+    {g:boardGraphs[0],kind:'closed',key:'2026-01-01',priority:1,n:1}];
+  const {calls,post}=fixture(()=>result(rows));
+  const board=await readBoard(async body=>(await post(body)).json(),statsWindow(now),now);
+  assert.equal(board.active.open,1);
+  assert.equal(board.daily_work.at(-1).closed_p1,1);
+  assert.equal(calls.length,1);
+  for(const g of boardGraphs)assert.ok(calls[0].body.query.includes('GRAPH <'+g+'>'));
+  for(const invalid of [[],coverage.slice(1),[...coverage,coverage[0]],[{...coverage[0],valid:1},coverage[1]]]){
+    const bad=fixture(()=>result(invalid));
+    await assert.rejects(readBoard(async body=>(await bad.post(body)).json(),statsWindow(now),now));
+  }
+});
+test('held work can only bind a bounded list of principals',async()=>{
+  const work=load('held/work'),def=heldDefinition(work),owner=work.principalPrefix+'example';
+  const {calls,read}=fixture(q=>result(q===control.template?[populated]:[]));
+  assert.equal((await read(def,heldParams([owner]))).status,200);
+  assert.ok(calls[0].body.query.includes('<'+owner+'>'));
+  assert.throws(()=>heldParams(Array(101).fill(owner)));
+  assert.ok((await read(def,heldParams(['urn:other']))).status>=400);
+});
+test('point reads admit only canonical facts and comments',async()=>{
+  const {post,calls}=fixture(q=>result(q===control.template?[populated]:q.includes('?predicate')?[{predicate:'schema:name',value:'Sample'}]:[]));
+  const read=makeRecordReader({query:async query=>(await post({query},'/query')).json()});
+  assert.equal((await read(populated.item)).title,'Sample');
+  assert.equal(calls.length,3);
+  assert.equal((await post({query:calls[0].body.query+' # changed'},'/query')).status,400);
+});

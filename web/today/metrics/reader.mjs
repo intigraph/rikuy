@@ -1,3 +1,5 @@
+import {split} from '../split.mjs';
+import {boardDefinition} from '../split-board.mjs';
 import {validateEndpoint} from '../feed.mjs';
 import {requireLimited} from '../page-reads.mjs';
 import {QUERIES,ROW_LIMITS,metricsView,weeklyWindow} from './model.mjs';
@@ -22,7 +24,8 @@ export async function readMetrics({enabled=false,sources={},origin,request,now=n
       const send=key==='asks'?request.followAsks:request;
       const read=(path,body)=>send(new URL(path,endpoint).href,{body,cap:131072,deadlineMs:board?2000:5000});
       results[key]=board
-        ?await Promise.all(weeklyRequests(source.params).map(body=>read('/projections',body)))
+        ?split?await read('/ask',{name:boardDefinition(true).name,params:source.params})
+        :await Promise.all(weeklyRequests(source.params).map(body=>read('/projections',body)))
         :await read('/ask',{name:QUERIES[key],params:source.params});
     }
     catch{/* The corresponding panel remains UNKNOWN. */}

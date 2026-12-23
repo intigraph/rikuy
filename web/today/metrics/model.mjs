@@ -1,5 +1,6 @@
+import {split} from '../split.mjs';
 import {validateLayout,fallback,QUERY} from '../layout/model.mjs';
-import {weeklyProjection} from './weekly.mjs';
+import {weeklyProjection,weeklySplit} from './weekly.mjs';
 import {storedRows} from '../stored-query.mjs';
 export const PANELS=Object.freeze(['delivery','throughput','asks']);
 export const QUERIES=Object.freeze({deployments:'camayoc_dora_deployments',steps:'camayoc_dora_change_steps',delivered:'camayoc_dora_change_deployed',restore:'camayoc_dora_time_to_restore',board:'seeds_board_weekly_v2',asks:'daily_brief_asks_v6',layout:QUERY});
@@ -75,7 +76,7 @@ export function decodeSource(key,body,source){
   if(source?.definition?.name!==QUERIES[key]||source.coverageVerified!==true||!Number.isSafeInteger(source.definition.rowCap)||source.definition.rowCap<2||source.definition.rowCap>ROW_LIMITS[key]+1)throw Error('Source coverage or definition not admitted');
   if(key==='board'){
     if(source.definition.rowCap!==11||source.definition.projection!=='board_items')throw Error('Unexpected board contract');
-    return weeklyProjection(body,source.params);
+    return (split?weeklySplit:weeklyProjection)(body,source.params);
   }
   return storedRows(body,source.definition,source.params);
 }

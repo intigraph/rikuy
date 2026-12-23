@@ -1,6 +1,7 @@
 // RDF-to-view projection only. query is a read seam: current remote point reads,
 // then the shared in-page Quipu. No replication or transaction application.
 const S='https://schema.org/',SEEDS='https://seeds.local/ontology/',RDFS='http://www.w3.org/2000/01/rdf-schema#';
+export {SEEDS};
 const namespaces={schema:S,seeds:SEEDS,rdfs:RDFS};
 export const RECORD_GRAPH='https://seeds.local/project/aegis';
 const scalar=v=>v&&typeof v==='object'&&'value'in v?v.value:v;
