@@ -1,5 +1,4 @@
-// Deployment selects the matching server reader and static build together.
-export const split=false;
+export {split} from './reader-mode.mjs';
 
 export function explicitDataset(def,params){
   const graphs=def.graphPrefix?[params.monthNow,params.monthPrev]:def.graphs;

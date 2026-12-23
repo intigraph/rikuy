@@ -6,6 +6,13 @@ import {boardGraphs} from '../web/today/projection-metrics.mjs';
 import {activityParams} from '../web/today/pace/model.mjs';
 import {boundary,ask} from './deck-fixture.mjs';
 import {readerDefinitions,NATIVE_PROVENANCE_NS} from '../web/deck/reader.mjs';
+import {readBoard,heldDefinition,heldParams} from '../web/today/split-board.mjs';
+import {statsWindow} from '../web/today/projection-metrics.mjs';
+import {makeRecordReader} from '../web/today/record-reader.mjs';
+import {boardDefinition} from '../web/today/split-board.mjs';
+import {weeklySplit} from '../web/today/metrics/weekly.mjs';
+import {weeklyWindow} from '../web/today/metrics/model.mjs';
+import {paceParams} from '../web/today/pace/model.mjs';
 
 const load=file=>JSON.parse(readFileSync(new URL('../web/today/'+file+'.json',import.meta.url)));
 const control=load('asks/control'),later=load('later/query');
@@ -57,7 +64,7 @@ test('no generic query, projection, mutation, graph or tx pass-through',async()=
 test('pace binds exactly the approved datasets',async()=>{
   for(const file of ['closes','merges','releases']){
     const def=load('pace/'+file),params=activityParams(now,def);
-    const {calls,read}=fixture(()=>result([{record:'coverage'}]));
+    const {calls,read}=fixture(()=>result([{record:'event'}]));
     assert.equal((await read(def,params)).status,200);
     assert.deepEqual([...calls[0].body.query.matchAll(/FROM NAMED <([^>]+)>/g)].map(m=>m[1]),def.graphs??[params.monthNow,params.monthPrev]);
     assert.ok((await read(def,{...params,monthNow:'urn:foreign'})).status>=400);
@@ -73,9 +80,6 @@ test('deck request and item use distinct explicit graphs',async()=>{
   assert.ok(calls[1].body.query.includes('GRAPH <'+boundary.itemGraph+'>'));
 });
 
-import {readBoard,heldDefinition,heldParams} from '../web/today/split-board.mjs';
-import {statsWindow} from '../web/today/projection-metrics.mjs';
-import {makeRecordReader} from '../web/today/record-reader.mjs';
 const coverage=boardGraphs.map((g,i)=>({g,kind:'coverage',members:i?0:2,ids:i?0:2,valid:i?0:2,joined:i?0:2}));
 test('one explicit board read carries validity, active and daily totals',async()=>{
   const rows=[...coverage,{g:boardGraphs[0],kind:'active',key:'open',n:1},
@@ -105,4 +109,49 @@ test('point reads admit only canonical facts and comments',async()=>{
   assert.equal((await read(populated.item)).title,'Sample');
   assert.equal(calls.length,3);
   assert.equal((await post({query:calls[0].body.query+' # changed'},'/query')).status,400);
+});
+
+test('weekly evidence is one bounded statement and rejects ambiguous membership',async()=>{
+  const params=weeklyWindow(new Date(now)),def=boardDefinition(true);
+  const {calls,read}=fixture(()=>result([...coverage,{g:boardGraphs[0],kind:'created',key:'2026-01-01',n:'2'}]));
+  const reply=await (await read(def,params)).json();
+  const weeks=weeklySplit(reply,params);
+  assert.equal(weeks.at(-1).created,2);
+  assert.equal(weeks.at(-1).evidence.tx,null);
+  assert.equal(calls.length,1);
+  assert.throws(()=>weeklySplit({...reply,...result([coverage[0],{...coverage[0],g:boardGraphs[1]}])},params));
+});
+test('split catalog covers lists, batches, controls, ROOT metadata and deployment windows',async()=>{
+  const start=new Date(now-86400000).toISOString(),end=new Date(now).toISOString();
+  const cases={'asks/query':{},'asks/titles':{},'asks/items':{},'asks/item':{seed:populated.item},
+    'asks/requests':{},'priorities/query':{},'recently-deferred/query':{since:start},'changes/query':{start,end},
+    'held/head':{},'held/titles':Object.fromEntries(load('held/titles').params.map(p=>[p.name,populated.item])),
+    'pace/query':paceParams(now,load('pace/query'))};
+  for(const [file,params] of Object.entries(cases)){
+    const def=load(file),{calls,read}=fixture(()=>result([populated]));
+    const response=await read(def,params);
+    assert.equal(response.status,200,file);
+    const query=calls[0].body.query;
+    assert.equal((await response.json()).sparql,query);
+    if(def.graph)assert.ok(query.includes('GRAPH <'+def.graph+'>'));
+    else if(def.headIRI)assert.match(query,/FROM <urn:quipu:graph:root>/);
+    else assert.equal(query.match(/FROM NAMED/g).length,2);
+  }
+});
+test('knowledge and request coverage cannot borrow project evidence',async()=>{
+  const panels=JSON.parse(readFileSync(new URL('../web/knowledge/query-definitions.json',import.meta.url)));
+  for(const def of [panels.next,load('asks/requests')]){
+    const {calls,read}=fixture(q=>result(q===control.template?[populated]:[]));
+    assert.equal((await read(def)).status,502);
+    assert.ok(calls.every(c=>c.body.query.includes('GRAPH <'+def.graph+'>')));
+  }
+});
+test('nonempty partial rows, bad counts and query injection never reach the browser',async()=>{
+  for(const extra of [{partial:true},{state:'UNKNOWN'},{count:0},{warnings:['missing']},{errors:['refused']},{complete:false},{ok:false}]){
+    const {read}=fixture(()=>({...result([populated]),...extra}));
+    assert.equal((await read(later)).status,502,JSON.stringify(extra));
+  }
+  const {calls,read}=fixture(()=>result([]));
+  assert.equal((await read(load('asks/item'),{seed:populated.item+'> } UNION {'})).status,400);
+  assert.equal(calls.length,0);
 });

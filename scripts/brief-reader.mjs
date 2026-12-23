@@ -25,7 +25,7 @@ async function json(message,cap,signal){
   let size=0;
   const abort=()=>{void stream.cancel().catch(()=>{});};
   signal.throwIfAborted();
-  signal.addEventListener("abort",abort,{once:true});
+  signal.addEventListener('abort',abort,{once:true});
   try{
     for(;;){
       const {value,done}=await stream.read();
@@ -36,7 +36,7 @@ async function json(message,cap,signal){
       chunks.push(value);
     }
     return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(Buffer.concat(chunks)));
-  }finally{signal.removeEventListener("abort",abort);void stream.cancel().catch(()=>{});}
+  }finally{signal.removeEventListener('abort',abort);void stream.cancel().catch(()=>{});}
 }
 
 function render(def,params,now){
@@ -54,7 +54,11 @@ function render(def,params,now){
       check(value.startsWith(work.itemPrefix)&&/^[a-zA-Z0-9._-]{1,128}$/.test(value.slice(work.itemPrefix.length)));
     }else check(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,3})?Z$/.test(value)&&Number.isFinite(Date.parse(value)));
   }
-  if(params.start)check(Date.parse(params.start)<Date.parse(params.end)&&Date.parse(params.end)-Date.parse(params.start)<=(def===weekly?63:def===counts?31:def.name.includes("changes")?1:7)*86400000);
+  if(params.start){
+    const days=def===weekly?63:def===counts?31:def.name.includes('changes')?1:7;
+    const span=Date.parse(params.end)-Date.parse(params.start);
+    check(span>0&&span<=days*86400000);
+  }
   const query=renderStored(explicitDataset(def,params),params);
   check(def===counts||def===weekly||query.includes('GRAPH <'+def.graph+'>')||def.headIRI||def.graphPrefix||def.graphs);
   return query;
@@ -63,7 +67,12 @@ function render(def,params,now){
 export function briefReader({mode='legacy',origin,token,boundary,knowledge=load('knowledge/query-definitions'),fetcher=fetch,now=Date.now}={}){
   if(mode==='legacy')return null;
   check(mode==='split'&&new URL(origin).protocol==='https:'&&new URL(origin).origin===origin&&typeof token==='string'&&/^\S+$/.test(token));
-  const catalog=new Map([...definitions,...Object.values(knowledge)].map(d=>[d.name,d]));
+  const catalog=new Map(definitions.map(d=>[d.name,d]));
+  for(const panel of ['next','asks','dependencies','epics','closes','coverage']){
+    const def=knowledge[panel];
+    check(def.name==='daily_brief_'+panel+'_v2'&&def.graph===knowledge.coverage.graph);
+    catalog.set(def.name,def);
+  }
   const deck=boundary?readerDefinitions(boundary,NATIVE_PROVENANCE_NS):{};
   return async request=>{
     const signal=AbortSignal.any([request.signal,AbortSignal.timeout(6000)]);
@@ -86,11 +95,11 @@ export function briefReader({mode='legacy',origin,token,boundary,knowledge=load(
         if(def){
           query=render(def,body.params,now());
           cap=def.rowCap-1;
-          if(def.graphPrefix||def.name.includes('recently_deferred'))cap++;
+          if(def.graphPrefix&&!def.kind||def.name.includes('recently_deferred'))cap++;
         }else{
-          def=Object.values(deck).find(d=>d.name===body.name);
+          def=[deck.item,deck.request].find(d=>d?.name===body.name);
           check(def&&exact(body.params,Object.keys(def.params)));
-          if(body.params.seed)check(body.params.seed.startsWith(boundary.itemPrefix));
+          if(def===deck.item)check(body.params.seed.startsWith(boundary.itemPrefix));
           check(Object.values(body.params).every(v=>!String(v).includes('$')));
           query=renderReaderQuery(def,body.params);
           cap=def.cap-1;
@@ -104,20 +113,22 @@ export function briefReader({mode='legacy',origin,token,boundary,knowledge=load(
         check(response.status===200&&!response.redirected);
         const data=await json(response,262144,signal);
         check(data.truncated===false&&Array.isArray(data.rows)&&data.rows.every(object)&&data.rows.length===data.count&&data.count<=limit);
-        check(!data.error&&!data.partial&&!data.refused&&!data.unknown&&data.complete!==false&&!data.warnings?.length);
+        check(!data.error&&!data.partial&&!data.refused&&!data.unknown&&!data.incomplete);
+        for(const key of ['complete','ok','success'])check(!(key in data)||data[key]===true);
+        for(const key of ['warnings','errors'])check(!(key in data)||Array.isArray(data[key])&&!data[key].length);
         for(const key of ['status','state'])check(!(key in data)||['OK','COMPLETE'].includes(data[key]));
         return {rows:data.rows,count:data.count,truncated:false};
       }
       const result=await select(query,cap);
       if(def)Object.assign(result,{query:def.name,sparql:query});
       if(def===control)sourceControl(result,control);
-      if(!result.count){
-        check(def!==counts&&def!==weekly&&!def?.headIRI&&def!==knowledge.coverage&&(!def||!def.cap||def!==deck.item&&def!==deck.request));
-        if(def?.graph&&def.graph!==control.graph){
-          const proof=await select('SELECT ?s WHERE { GRAPH <'+def.graph+'> { ?s ?p ?o } } LIMIT 1',1);
+      // A graph-existence marker in pace is not evidence of a populated source.
+      if(!result.count||def?.kind&&result.rows.every(r=>r.record==='coverage')){
+        check(def!==counts&&def!==weekly&&!def?.headIRI&&def!==knowledge.coverage&&!def?.cap);
+        const graph=def?.graphPrefix?body.params.monthNow:def?.graph;
+        if(graph&&graph!==control.graph){
+          const proof=await select('SELECT ?s WHERE { GRAPH <'+graph+'> { ?s ?p ?o } } LIMIT 1',1);
           check(proof.count===1&&proof.rows[0].s);
-        }else if(def?.graphPrefix||def?.cap){
-          throw Error('Missing graph evidence');
         }else{
           const proof=await select(control.template,1);
           sourceControl({...proof,query:control.name,sparql:control.template},control);
