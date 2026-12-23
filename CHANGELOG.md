@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.13.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.12.1...rikuy-v0.13.0) (2026-12-23)
+
+
+### Features
+
+* **board:** verify projection validity across transaction changes ([#130](https://github.com/intigraph/rikuy/issues/130)) ([dcbb28c](https://github.com/intigraph/rikuy/commit/dcbb28c4d4ff097a5fdaf6b3adcd973985c9fbab))
+* **metrics:** check an exported 24-hour reader hold offline ([#136](https://github.com/intigraph/rikuy/issues/136)) ([a31972b](https://github.com/intigraph/rikuy/commit/a31972b178c6ed2ea99918833a4e937593e227a3))
+* **metrics:** check recorded Today reader timings offline ([#137](https://github.com/intigraph/rikuy/issues/137)) ([efaa4f1](https://github.com/intigraph/rikuy/commit/efaa4f107b13e1f38b778a80e8a407a8e66db0f6))
+* **today:** build verified execution lookups from a bounded projection ([#134](https://github.com/intigraph/rikuy/issues/134)) ([8cf2bb5](https://github.com/intigraph/rikuy/commit/8cf2bb59f862a89aac0f5d4f09efc2e8be9f88ec))
+* **today:** distinguish zero, partial, stale and missing trend days on the phone ([#135](https://github.com/intigraph/rikuy/issues/135)) ([f81b217](https://github.com/intigraph/rikuy/commit/f81b217a9ba9cd13e6dbef8379313ed94777c44a))
+* **today:** show designated Asks as private cards that only signing can answer ([#140](https://github.com/intigraph/rikuy/issues/140)) ([a60c81c](https://github.com/intigraph/rikuy/commit/a60c81c6f9bac2be5bef4a52e13f86690bfc98e0))
+
+
+### Bug Fixes
+
+* **brief:** exclude private decisions and references from alternate snapshots ([#141](https://github.com/intigraph/rikuy/issues/141)) ([64a850b](https://github.com/intigraph/rikuy/commit/64a850bbbbca51149e4d71a2bd2f89fe4c21dc2b))
+* **curator:** guard fresh publication across a refused revision ([#139](https://github.com/intigraph/rikuy/issues/139)) ([0cdeb56](https://github.com/intigraph/rikuy/commit/0cdeb56dcd3bdfe65ad65d25f1a839e265ce5932))
+* **today:** make each verified Deck link a prominent phone tap target ([#133](https://github.com/intigraph/rikuy/issues/133)) ([fedd528](https://github.com/intigraph/rikuy/commit/fedd52839559ef66d73e5d11813f9acb232b8ee7))
+* **today:** show full Ask failure reasons on phones ([#132](https://github.com/intigraph/rikuy/issues/132)) ([58fe3a1](https://github.com/intigraph/rikuy/commit/58fe3a1120d01630eccbc9184ddbc79e01a20c02))
+
 ## [0.12.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.12.0...rikuy-v0.12.1) (2026-12-17)
 
 
