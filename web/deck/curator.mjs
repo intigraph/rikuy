@@ -11,16 +11,26 @@ function unique(s, p, expected, variable) {
 
 // One existing /update operation, with writes confined to the request graph.
 // This builder neither registers a graph nor grants the caller write authority.
-export function publicationPlan({boundary, next, previous, now}) {
+export function publicationPlan({boundary, next, previous, now, refusal}) {
   const b = scope(boundary), r = request(next, b);
   if (!Number.isSafeInteger(now) || now < 0 || now >= r.expiresAt) throw new Unknown('Expired publication');
   const old = previous === null ? null : request(previous, b);
-  if (old ? old.id !== r.id || old.seed !== r.seed || old.revision === Number.MAX_SAFE_INTEGER || r.revision !== old.revision + 1 : r.revision !== 1) throw new Unknown('Publication must advance exactly one revision');
+  if (old && (old.id !== r.id || old.seed !== r.seed)) throw new Unknown('Foreign publication');
+  const advance = r.revision - (old?.revision ?? 0);
+  let skipped;
+  if (refusal !== undefined) {
+    exact(refusal, ['state', 'requestGraph', 'previous', 'next']);
+    if (!old || advance !== 2 || refusal.state !== 'REFUSED' || refusal.requestGraph !== b.requestGraph ||
+        JSON.stringify(request(refusal.previous, b)) !== JSON.stringify(old)) throw new Unknown('Unmatched publication refusal');
+    skipped = request(refusal.next, b);
+    if (skipped.id !== r.id || skipped.seed !== r.seed || skipped.revision !== old.revision + 1) throw new Unknown('Foreign refused revision');
+  } else if (advance !== 1) throw new Unknown('Publication must advance exactly one revision');
   const pub = requestPublication(r, b), current = NS + 'currentRevision', manifest = NS + 'requestManifest';
   const removed = old ? slot(r.id, current, number(old.revision)) : '';
   const head = old ? unique(r.id, current, number(old.revision), 'otherHead') : `FILTER NOT EXISTS { ${term(r.id)} ${term(current)} ?head . }`;
   const retained = old ? unique(revisionIri(old), manifest, literal(requestPublication(old, b).datums[1].o.value), 'otherManifest') : '';
   const inserted = `${slot(r.id, current, number(r.revision))}\n${slot(revisionIri(r), manifest, literal(pub.datums[1].o.value))}`;
+  const vacant = revision => `FILTER NOT EXISTS { GRAPH ${term(b.requestGraph)} { ${term(revisionIri(revision))} ?occupiedPredicate ?occupiedValue . } }`;
   const query = `DELETE { GRAPH ${term(b.requestGraph)} { ${removed} } }
 INSERT { GRAPH ${term(b.requestGraph)} { ${inserted} } }
 WHERE {
@@ -30,10 +40,10 @@ WHERE {
     ${r.settlement ? unique(r.settlement.target, b.revisionPredicate, number(r.settlement.targetRevision), 'otherTargetRevision') : ''}
   }
   ${old ? `GRAPH ${term(b.requestGraph)} { ${head} ${retained} }` : `FILTER NOT EXISTS { GRAPH ${term(b.requestGraph)} { ${term(r.id)} ${term(current)} ?head . } }`}
-  FILTER NOT EXISTS { GRAPH ${term(b.requestGraph)} { ${term(revisionIri(r))} ?occupiedPredicate ?occupiedValue . } }
+  ${skipped ? vacant(skipped) + '\n  ' : ''}${vacant(r)}
 }`;
   if (utf8(query).length > 65536) throw new Unknown('Publication update too large');
-  return {boundary: b, next: r, previous: old, query};
+  return {boundary: b, next: r, previous: old, ...(skipped && {refusal: {state: 'REFUSED', requestGraph: b.requestGraph, previous: old, next: skipped}}), query};
 }
 
 export function publicationReport(value, plan) {
