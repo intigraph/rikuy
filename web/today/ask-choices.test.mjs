@@ -5,6 +5,7 @@ import {askChoices} from './ask-choices.mjs';
 import {choiceEvidence} from './asks/model.mjs';
 import {askExcerpts, headingAsk, headingLabels} from '../../tests/ask-excerpts.mjs';
 
+const {cases: shared} = JSON.parse(readFileSync(new URL('../../tests/fixtures/ask-choice-cases.json', import.meta.url), 'utf8'));
 const labels = r => r.choices.filter(c => c.action === 'choose').map(c => c.label);
 const rec = r => r.choices.filter(c => c.recommended).map(c => c.label);
 
@@ -92,6 +93,16 @@ test('REC maps to at most one choice and ids are deterministic', () => {
   assert.equal(new Set(r.choices.map(c => c.id)).size, r.choices.length);
 });
 
+test('dashes inside separated labels do not start a marked list', () => {
+  assert.deepEqual(labels(askChoices({options: 'Plan A — go | Plan B — stop'})), ['Plan A — go', 'Plan B — stop']);
+  assert.deepEqual(labels(askChoices({options: 'Plan B — go, Plan C — stop'})), ['Plan B — go', 'Plan C — stop']);
+});
+
+test('two RECs that name different choices mark nothing', () => {
+  assert.deepEqual(rec(askChoices({options: 'A — Ship B — Hold\nREC: B', rec: 'A'})), []);
+  assert.deepEqual(rec(askChoices({options: 'A — Ship B — Hold\nREC: B', rec: 'B'})), ['Hold']);
+});
+
 test('unspaced slashes in a title parenthetical are not choices', () => {
   for (const title of ['ASK Stiwi: fix the import (web/today/home.mjs)', 'Open (web/today/home)', 'ASK Stiwi: keep the rule (and/or)', 'ASK Stiwi: split the cards (3/3/2)']) {
     const r = askChoices({title});
@@ -103,6 +114,23 @@ test('unspaced slashes in a title parenthetical are not choices', () => {
 for (const file of ['items', 'item']) {
   const {template} = JSON.parse(readFileSync(new URL(`./asks/${file}.json`, import.meta.url), 'utf8'));
   const card = (desc, notes) => askChoices({title: 'Approve?', ...choiceEvidence(askExcerpts(template, {desc, notes}))});
+
+  test(`${file} query: every shared case yields its recorded excerpts and choices`, () => {
+    for (const {name, title = 'Approve?', text, excerpts, expected} of shared) {
+      for (const source of [{desc: text}, {notes: text}]) {
+        const found = askExcerpts(template, source);
+        if (source.desc) assert.deepEqual(found, excerpts, name);
+        const parsed = askChoices({title, ...choiceEvidence(found)});
+        assert.equal(parsed.source, expected.source, name);
+        assert.deepEqual(labels(parsed), expected.choices, name);
+        assert.deepEqual(rec(parsed), expected.recommended === null ? [] : [expected.recommended], name);
+        assert.equal(parsed.choices.length, expected.choices.length && expected.choices.length + 2, name);
+        if (expected.why) assert.deepEqual(parsed.why, expected.why, name);
+        // A writer may pass the raw excerpts without the reader's trimming.
+        assert.deepEqual(askChoices({title, ...found}), parsed, name);
+      }
+    }
+  });
 
   test(`${file} query: a bare OPTIONS heading keeps every recorded choice`, () => {
     for (const parsed of [card(headingAsk), card(undefined, headingAsk), card(headingAsk.slice(headingAsk.indexOf('OPTIONS'))),

@@ -12,6 +12,10 @@ retain UNKNOWN card choices; unavailable registration never starts point reads.
 `OPTIONS:` and a line holding only `OPTIONS` both start the list. Any other line
 opening with "options", or both forms together, returns a blank excerpt so the
 card shows UNKNOWN with Refresh instead of a guessed Yes / No.
+`ask-choices.mjs` is the only parser of those excerpts. A clipped, incomplete or
+ambiguous list offers no choices, and REC marks a choice only by its explicit key
+or label. A choice writer must use the same parser bytes and excerpt expressions
+and pass `tests/fixtures/ask-choice-cases.json` before this version is activated.
 The overflow sentinel is included in the query LIMIT and refused by the decoder.
 
 `asks/requests.json` (`daily_brief_deck_requests_v1`) supplies current request
