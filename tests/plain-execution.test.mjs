@@ -44,6 +44,8 @@ test('signed plain choice targets the seed and replays without changing the resu
 test('missing, unadmitted, competing, deferred and settlement choices cannot prove execution', async () => {
   for (const answers of [[], [{...answer}], [answer, answer],
     [await admit(ask, {action: {...action, action: 'later', optionLabel: null}})]]) unknown({answers});
+  const competing = await admit(ask, {action: {...action, operationId: 'c'.repeat(64), optionLabel: 'No'}});
+  unknown({answers: [answer, competing]});
   unknown({request: {...ask, itemRevision: 8}});
   const request = {...ask, settlement: {target: boundary.itemPrefix + 'work', targetRevision: 12}};
   const freshTarget = {graph: boundary.itemGraph, seed: request.settlement.target, revision: 12};
@@ -65,13 +67,14 @@ test('reject foreign, ambiguous, incomplete or unauthenticated provenance', () =
 
 test('require the canonical subject, exact typed facts, chronology and outcome-specific revisions', () => {
   for (const field of Object.keys(record)) unknown({fact: {[field]: undefined}});
-  for (const fact of [{subject: record.subject + '0'}, {type: 'Receipt'}, {decisionReceipt: 'other'},
+  for (const fact of [{subject: record.subject.replace(answer.nonce, 'c'.repeat(64))}, {type: 'Receipt'}, {decisionReceipt: 'other'},
     {decisionItem: boundary.itemPrefix + 'work'}, {decisionItemRevision: ask.revision}, {target: 'other'},
     {targetPredicate: boundary.statusPredicate}, {executionOutcome: 'pending'}, {executionOutcome: 'closed'},
     {executedAt: iso(now)}, {executedAt: iso(now - 100000)}, {executedAt: '2030-02-30T00:00:00Z'},
     {resultItemRevision: '8'}, {resultItemRevision: 7}, {resultItemRevision: 9},
     {executionOutcome: 'refused-stale-revision', resultItemRevision: 7},
     {executionOutcome: 'failed', resultItemRevision: 7}]) unknown({fact});
+  unknown({fact: {executionOutcome: 'failed', resultItemRevision: 7}, transaction: {definiteRefusal: undefined}});
   unknown({transaction: {definiteRefusal: true}});
   unknown({fact: {executionOutcome: 'failed'}, transaction: {definiteRefusal: true}});
 });
