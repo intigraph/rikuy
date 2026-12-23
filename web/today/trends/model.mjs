@@ -1,6 +1,6 @@
 import {GRAPH,item} from '../knowledge/model.mjs';
 
-const DAY=86400000;
+const HOUR=3600000,DAY=24*HOUR;
 const date=at=>new Date(at).toISOString().slice(0,10);
 
 function instant(value){
@@ -148,24 +148,43 @@ export function observations(series){
   };
 }
 
+export const duration=ms=>Math.floor(ms/HOUR)+' h '+Math.floor(ms%HOUR/60000)+' min';
+
+// Real captures are never exactly a day apart. Use the complete sample
+// nearest to 24 hours earlier, within an hour. It can fall two UTC dates back
+// when checks straddle midnight. Without one, return the sample that explains why.
+function dayEarlier(days,key){
+  const current=days.at(-1),miss=p=>Math.abs(current.at-p.at-DAY);
+  const near=days.slice(0,-1).filter(p=>miss(p)<=HOUR).sort((a,b)=>miss(a)-miss(b));
+  return near.find(p=>['complete','zero'].includes(dayState(p,key)))??near[0]??days.at(-2);
+}
+
 // A change needs two fresh, complete samples. Otherwise name the first gap
 // so the reader can tell a missing sample from stale or partial evidence.
-function compare(days,key,visitAt){
+// Both check times are returned whenever two samples were considered.
+export function comparison(days,key,visitAt){
   const current=days.at(-1);
-  const before=visitAt==null?days.at(-2):days.find(p=>p.at===visitAt);
+  const before=visitAt==null?dayEarlier(days,key):days.find(p=>p.at===visitAt);
   if(!before)return {gap:'no sample at last visit'};
+  const checks=before.at<current.at?{from:before.at,to:current.at}:{};
+  return {...checks,...outcome(before,current,key,visitAt)};
+}
+
+function outcome(before,current,key,visitAt){
   for(const p of [before,current]){
     if(!p[key])return {gap:'no sample '+p.day};
     if(p.stale)return {gap:p.day+' stale'};
     if(p[key].partial||p[key].value==null)return {gap:p.day+' partial'};
   }
   if(!(before.at<current.at))return {gap:'last visit not before latest sample'};
-  if(visitAt==null&&current.at-before.at!==DAY)return {gap:'samples not 24 h apart'};
+  const apart=current.at-before.at;
+  if(visitAt==null&&Math.abs(apart-DAY)>HOUR)
+    return {gap:'samples '+duration(apart)+' apart, '+(apart<DAY?'under 23 h':'over 25 h')};
   return {delta:current[key].value-before[key].value};
 }
 
-export const change=(days,key,visitAt)=>compare(days,key,visitAt).delta??null;
-export const changeGap=(days,key,visitAt)=>compare(days,key,visitAt).gap??null;
+export const change=(days,key,visitAt)=>comparison(days,key,visitAt).delta??null;
+export const changeGap=(days,key,visitAt)=>comparison(days,key,visitAt).gap??null;
 
 // Each day is exactly one of these, so zero never stands in for a gap.
 export function dayState(point,key){

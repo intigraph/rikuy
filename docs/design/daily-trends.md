@@ -58,7 +58,7 @@ Each day on the phone has exactly one state: complete (solid bar), zero
 sample (dashed baseline and `?`, no bar). A key explains the marks, and
 the coverage line counts partial, stale and missing days. When change is
 UNKNOWN, the line names the first gap, such as `no sample 2026-01-06`,
-`2026-01-07 stale` or `samples not 24 h apart`.
+`2026-01-07 stale` or `samples 25 h 1 min apart, over 25 h`.
 
 A scheduled point takes precedence over page reads on its date, keeping
 the daily comparison and its inspectable evidence aligned. A page read
@@ -68,6 +68,11 @@ shows the last actual observation, which may predate the current cards.
 Only an individually scoped server response with a verified previous
 load time may also export `previousVisitAt` in Unix milliseconds. Omit it
 in shared static deployments. A supplied visit needs a matching earlier
-sample or change is UNKNOWN. Without a visit, Last 24 hours requires two
-complete, fresh points exactly 86,400,000 ms apart ending today. Scheduler
-jitter can therefore leave change UNKNOWN even with seven visible points.
+sample or change is UNKNOWN. Without a visit, Last 24 hours compares today's
+complete, fresh point with the complete point nearest to 24 hours earlier.
+The real gap must be from 23 to 25 hours, both ends included. Elapsed time
+decides, not the date, so checks either side of UTC midnight can use a point
+two dates back. Each graph chooses its own baseline and shows both check
+times and the real gap. If no complete point is in range, or today's is
+partial, stale or missing, change is UNKNOWN with the reason. Values are
+never interpolated or scaled to 24 hours.

@@ -63,10 +63,12 @@ show today's available evidence and explain why comparison is UNKNOWN.
 Share the existing comparison gate between numbers and membership.
 For each metric independently require fresh, complete endpoints ending
 today. Use the exact earlier server-supplied `previousVisitAt` sample
-when present. Otherwise label “Last 24 hours” and require yesterday's
-sample exactly 86,400,000 ms earlier. A supplied but unmatched visit
-gives UNKNOWN. Never silently substitute yesterday. Show the specific
-gap reason, suppress unsupported movement and keep valid points inspectable.
+when present. Otherwise label “Last 24 hours” and use the complete sample
+nearest to 24 hours earlier, if the gap is from 23 to 25 hours. Show both
+check times and the real gap. A supplied but unmatched visit gives
+UNKNOWN. Never silently substitute another sample for a visit. Show the
+specific gap reason, suppress unsupported movement and keep valid points
+inspectable.
 
 * Age is elapsed hours since creation of the earliest open item with
   checked, absent answer. Compare unrounded maxima, render to the existing
@@ -99,7 +101,7 @@ Also verify the following independent variations.
 | Variation | Expected result |
 | --- | --- |
 | Jan 5 noon is the verified previous visit | Since last visit, 0 to 36 h and 0 to 2, new B and D |
-| Visit has no matching point, or no visit and Jan 6 is one second late | UNKNOWN with the relevant reason, no difference lists |
+| Visit has no matching point, or no visit and Jan 6 is 61 minutes early or late | UNKNOWN with the relevant reason, no difference lists |
 | Remove Jan 6, then repeat with a complete empty Jan 6 | Missing baseline gives UNKNOWN, empty gives two entries |
 | Age coverage partial today, risk complete | Age change UNKNOWN, risk movement still visible |
 | No scheduled point today and stale page read | Stale evidence labelled, both changes UNKNOWN |
