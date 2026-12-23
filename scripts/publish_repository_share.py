@@ -15,6 +15,20 @@ import tempfile
 from pathlib import Path
 
 REPOSITORY = "scbrown/rikuy"
+FORGE = "github"
+
+_spec = importlib.util.spec_from_file_location(
+    "forge_releases", Path(__file__).with_name("forge") / "releases.py"
+)
+forge_releases = importlib.util.module_from_spec(_spec)
+_previous_bytecode = sys.dont_write_bytecode
+try:
+    # The release checkout must stay clean.
+    sys.dont_write_bytecode = True
+    _spec.loader.exec_module(forge_releases)
+finally:
+    sys.dont_write_bytecode = _previous_bytecode
+
 MEMBERS = {
     "export.nt",
     "export.ttl",
@@ -111,13 +125,14 @@ def held():
     return True
 
 
-def publish(tag, revision, output):
+def publish(tag, revision, output, forge=FORGE):
     if held():
         raise ValueError("publication held before any lookup/build")
     if not re.fullmatch(r"(?:rikuy-)?v\d+\.\d+\.\d+(?:[.-][A-Za-z0-9.-]+)?", tag):
         raise ValueError("unexpected Rikuy release tag")
     if not re.fullmatch("[0-9a-f]{40}", revision):
         raise ValueError("invalid release revision")
+    provider = forge_releases.releases(forge)
     source = Path(__file__).resolve().parents[1]
     if (
         command(["git", "-C", source, "rev-parse", "HEAD"]).strip() != revision
@@ -188,9 +203,7 @@ def publish(tag, revision, output):
         if held():
             raise ValueError("publication held after preparation")
         available = json.loads(
-            command(
-                ["gh", "release", "view", tag, "--repo", REPOSITORY, "--json", "assets"]
-            )
+            command(provider.assets_command(REPOSITORY, tag))
         )
         present = {a["name"] for a in available["assets"]} & set(names)
         if present and present != set(names):
@@ -202,31 +215,13 @@ def publish(tag, revision, output):
             if held():
                 raise ValueError("publication held immediately before upload")
             command(
-                [
-                    "gh",
-                    "release",
-                    "upload",
-                    tag,
-                    "--repo",
-                    REPOSITORY,
-                    *(output / name for name in names),
-                ]
+                provider.upload_command(
+                    REPOSITORY, tag, [output / name for name in names]
+                )
             )
         downloaded = private / "downloaded"
         downloaded.mkdir()
-        command(
-            [
-                "gh",
-                "release",
-                "download",
-                tag,
-                "--repo",
-                REPOSITORY,
-                "--dir",
-                downloaded,
-                *(arg for name in names for arg in ("--pattern", name)),
-            ]
-        )
+        command(provider.download_command(REPOSITORY, tag, downloaded, names))
         for name in names:
             if (downloaded / name).read_bytes() != (output / name).read_bytes():
                 raise ValueError(

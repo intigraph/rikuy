@@ -3,11 +3,13 @@ import {readFile, mkdir, writeFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {execFileSync} from 'node:child_process';
 import {resolve} from 'node:path';
+import {releases} from './forge/releases.mjs';
 const manifest = JSON.parse(await readFile(new URL('../docs/replica/source-assets.json', import.meta.url)));
+const forge = releases(manifest.forge);
 const dest = resolve('artifacts/replica-release');
 await mkdir(dest, {recursive: true});
 for (const [name, sha] of Object.entries(manifest.archives)) {
-  const url = `https://github.com/${manifest.repository}/releases/download/${manifest.tag}/${name}`;
+  const url = forge.assetUrl(manifest.repository, manifest.tag, name);
   const sidecar = await fetch(url + '.sha256');
   if (!sidecar.ok || (await sidecar.text()).trim().split(/\s+/)[0] !== sha) throw Error('Release sidecar differs from pinned digest: ' + name);
   const response = await fetch(url);
