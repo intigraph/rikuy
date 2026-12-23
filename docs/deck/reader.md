@@ -173,3 +173,19 @@ PLAYWRIGHT_MODULE=/path/to/playwright node scripts/qualify-deck-reader-browser.c
 
 No production adapter is selected by any of this, and the disabled page
 behaves exactly as before.
+
+## Offline page policy check
+
+Run `node scripts/test-deck-csp-browser.mjs` with Playwright and Chromium
+provisioned. Both fixtures load the Deck entry page with a valid selection.
+The shipped preview keeps `connect-src 'none'` and the disabled configuration.
+The second fixture models an explicitly configured deployment in memory. It
+replaces only that directive with `connect-src 'self'` and supplies a synthetic
+`config.mjs`. Changing the adapter alone cannot override the page policy.
+Any additional response CSP must also allow the intended connections.
+
+The browser enforces the origin boundary. Route selection belongs to the
+adapter. The check intercepts every request, expects only a synthetic read
+and unsigned challenge and receipt probes, and verifies CSP violations for
+foreign destinations. A missing receipt stays UNKNOWN. No signing, query
+registration or deployment is exercised.
