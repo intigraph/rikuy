@@ -3,7 +3,7 @@ import {resolve} from 'node:path';
 import {execFileSync} from 'node:child_process';
 const root=resolve(import.meta.dirname,'..'),out=resolve(root,'dist');
 await rm(out,{recursive:true,force:true});await mkdir(out,{recursive:true});
-const filter=p=>!p.endsWith('.test.mjs')&&!p.includes('/fixtures')&&!p.endsWith('/demo.mjs');
+const filter=p=>!p.endsWith('/pendant.json')&&!p.endsWith('/snapshot-assets.json')&&!p.endsWith('.test.mjs')&&!p.includes('/fixtures')&&!p.endsWith('/demo.mjs');
 await cp(resolve(root,'web/legacy'),out,{recursive:true,filter});
 await cp(resolve(root,'web/legacy'),resolve(out,'legacy'),{recursive:true,filter});
 for(const name of ['knowledge','offline','enroll','deck','today','economics'])await cp(resolve(root,'web',name),resolve(out,name),{recursive:true,filter});

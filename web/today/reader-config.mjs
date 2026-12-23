@@ -12,6 +12,8 @@ export const askDecisionsEnabled=false;
 // Exact sources shown as private cards that only the signed path can answer.
 // See controlled-asks.mjs for the entry shape. Never commit real entries here.
 export const controlledAsks=[];
+// Item IRIs of records known to quote private text without attribution.
+export const quoteSources=[];
 
 // Push enrollment is separately admitted; only a public VAPID key belongs here.
 export const notificationsEnabled=false;

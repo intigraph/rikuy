@@ -80,6 +80,7 @@ async function open(options){
         environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{throw Error('batch only');}});
       export const controlledAsks=${JSON.stringify(rules)};`});
     if(url.pathname==='/today/recently-deferred/coverage.json')return route.fulfill({json:{contract:'seeds-deferral-coverage/v1',since:'2026-01-01T00:00:00Z',installationReceipt:'synthetic'}});
+    if(url.pathname==='/offline/config.mjs')return route.fulfill({contentType:'text/javascript',body:'export const config={enabled:true,installCache:true};'});
     if(request.method()==='POST'){
       posts.push(url.pathname);
       if(url.pathname==='/ask')return route.fulfill({json:reply(request.postDataJSON(),options)});
@@ -144,12 +145,23 @@ try{
     assert.equal(await other.locator('.record-link').first().isEnabled(),true);
     await page.waitForFunction(selector=>document.querySelector(selector+' .decision-choice:enabled'),`.ask[data-item="${id('public')}"]`);
     await page.getByRole('tab',{name:/^Today/}).click();
+    // Both arbitrary-query explorers refuse before constructing a worker.
+    await page.evaluate(async()=>{
+      for(const path of ['/today/explorer.js','/legacy/explorer.js']){
+        const {attachExplorer}=await import(path);
+        try{await attachExplorer(null);}catch(error){if(error.message.includes('coverage UNKNOWN'))continue;}
+        throw Error('Expected private snapshot refusal');
+      }
+    });
     // A suspended page keeps its link past expiry. The tap checks again.
     await page.clock.setFixedTime(new Date('2099-01-01T00:00:01Z'));
     await card('one').getByRole('link').tap();
     await status(card('one'),/^Expired/);
     assert.equal(await card('one').getByRole('link').count(),0);
     assert.equal(page.url().startsWith(origin),true);
+    await page.goto(origin+'/offline/');
+    await page.locator('#offline-status').filter({hasText:'Snapshot coverage UNKNOWN'}).waitFor();
+    assert.equal(await page.locator('#install-cache').isDisabled(),true);
     await finish();
   }
   // Each refusal keeps the card visible and private, with nothing to tap.

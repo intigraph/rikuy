@@ -24,7 +24,8 @@ export function renderView(root,view,definitions){
     const section=m('section'),def=definitions[key],panel=view.panels[key];section.append(m('h2',title));
     section.append(m('p','Query '+def.name+' · graph '+GRAPH+' · '+def.scope));
     if(!panel||panel.state!=='observed'){section.append(m('p','UNKNOWN · '+(panel?.reason??'Source query unavailable')));fragment.append(section);continue;}
-    if(!panel.rows.length)section.append(m('p','No matching facts in this selection/window. This is not a whole-board absence claim.'));
+    if(panel.withheld)section.append(m('p','Private rows withheld · coverage UNKNOWN'));
+    else if(!panel.rows.length)section.append(m('p','No matching facts in this selection/window. This is not a whole-board absence claim.'));
     if(key==='dependencies'&&panel.rows.length)section.append(dependencyDiagram(doc,panel.rows));
     const list=m('ul');
     for(const r of panel.rows){

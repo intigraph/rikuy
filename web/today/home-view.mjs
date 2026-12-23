@@ -437,7 +437,9 @@ function showHeldTitle(node,button,row){
   if(rule){node.textContent=rule.label;node.className='held-title';return;}
   if(!heldTitles)return failed('title unavailable: no title reader is configured','missing');
   node.textContent='title loading…';
-  heldTitles(row).then(title=>{node.textContent=title;node.className='held-title';button.setAttribute('aria-label','Open record: '+title);},
+  heldTitles(row).then(title=>{
+    if(controlledAsks?.references(title))return failed('title unavailable · private reference','missing');
+    node.textContent=title;node.className='held-title';button.setAttribute('aria-label','Open record: '+title);},
     error=>error?.notLoaded?failed('title not loaded (open to load)','not-loaded'):failed('title unavailable: '+(error?.message||'the title read failed'),'missing'));
 }
 // Held work for owners with stopped, ceiling or expired lifecycle evidence.

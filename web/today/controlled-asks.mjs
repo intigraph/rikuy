@@ -1,3 +1,4 @@
+import {snapshotPrivacy} from './snapshot-privacy.mjs';
 import {readSelection} from '../deck/handoff.mjs';
 
 // Opt-in projection for sources a deployment designates as controlled. It
@@ -18,7 +19,6 @@ const fields=new Set(['item','revision','label','group','groupLabel','held']);
 // An allow list: a column added to a query later stays private by default.
 const visible=['item','id','revision','modified','created','closed','due','status','priority','rank','rankLabel','owner',
   'kind','unblocks','expires','askMetadata','answerChecked','deferredAt','deferredBy','graph'];
-const itemIri=value=>typeof value==='string'&&/^https:\/\/[^\s/?#]+\/item\/[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/.test(value);
 const text=(value,max)=>value===undefined||(typeof value==='string'&&!!value.trim()&&value.length<=max);
 const idOf=item=>item.split('/').at(-1);
 
@@ -33,14 +33,11 @@ function designation(entry){
     group:entry.group??null,groupLabel:entry.groupLabel?.trim()??null,held:entry.held===true});
 }
 
-export function makeControlledAsks(config){
+export function makeControlledAsks(config=[],quoteSources=[]){
+  const privacy=snapshotPrivacy(config,quoteSources);
   const designated=new Map();
-  if(config!==undefined){
-    // A source that cannot be identified cannot be redacted. Refuse the whole
-    // configuration, so the page starts no reader. Never echo an entry.
-    if(!Array.isArray(config)||config.some(entry=>!itemIri(entry?.item)))throw Error('Controlled Ask configuration is invalid');
-    for(const entry of config)designated.set(entry.item,designation(designated.has(entry.item)?{}:entry));
-  }
+  for(const entry of config)designated.set(entry.item,designation(designated.has(entry.item)?{}:entry));
+  const active=designated.size||quoteSources.length;
   const get=item=>designated.get(item);
   const project=row=>{
     const rule=get(row?.item);
@@ -54,46 +51,53 @@ export function makeControlledAsks(config){
     return result;
   };
   const projectRows=rows=>{
-    if(!rows.some(row=>get(row?.item)))return rows;
+    if(!active||!rows.some(row=>get(row?.item)||privacy.references(row)))return rows;
     // Panel arrays also carry coverage flags as named properties.
-    const result=Object.assign([],rows);
-    for(const [index,row] of rows.entries())result[index]=project(row);
+    const result=[];
+    for(const row of rows){
+      if(get(row?.item))result.push(project(row));
+      else if(!privacy.references(row))result.push(row);
+    }
+    for(const [key,value] of Object.entries(rows))
+      if(!/^\d+$/.test(key)&&!privacy.references(value))result[key]=value;
     return result;
   };
   return Object.freeze({
     get,
+    references:privacy.references,
     byId:id=>[...designated].find(([item])=>idOf(item)===id)?.[1],
     view(value){
-      if(!designated.size||!value)return value;
+      if(!active||!value)return value;
       if(Array.isArray(value))return projectRows(value);
       if(!Array.isArray(value.rows))return value;
       const rows=projectRows(value.rows);
       return rows===value.rows?value:{...value,rows};
     },
-    // A designated record is not readable from Today. Another record may link to
-    // it, so its name is replaced there and in the raw technical details.
+    // Block designated records before reading. Withhold quoted material
+    // before the readable view or technical details can retain it.
     reader(read){
-      if(!designated.size)return read;
+      if(!active)return read;
       const wrapped=async entity=>{
-        if(get(entity))throw Error('This record is private on Today');
-        return redactLinks(await read(entity),get);
+        if(privacy.references(entity))throw Error('This record is private on Today');
+        const record=await read(entity);
+        return privacy.references(record)?privateRecord(entity,record,get,privacy):record;
       };
-      wrapped.withheld=item=>!!get(item);
+      wrapped.withheld=privacy.references;
       return wrapped;
     }
   });
 }
 
-const edgeRule=(edge,get)=>get(edge?.object)??get(edge?.subject)??get(edge?.value)??get(edge?.iri);
-const relabel=(edges,get)=>edges.map(edge=>{const rule=edgeRule(edge,get);return rule?{...edge,label:rule.label}:edge;});
-function redactLinks(record,get){
-  if(!Array.isArray(record?.links))return record;
-  const result={...record,links:relabel(record.links,get)};
-  if(record.raw){
-    result.raw={...record.raw};
-    for(const key of ['facts','rows'])if(Array.isArray(record.raw[key]))result.raw[key]=relabel(record.raw[key],get);
+// A link can explain a quotation anywhere in the record, including an
+// unlabelled literal or a raw comment. Do not carry the original record along.
+function privateRecord(iri,record,get,privacy){
+  const links=[];
+  for(const edge of record.links??[]){
+    const rule=get(edge.iri)??get(edge.object)??get(edge.subject);
+    if(rule)links.push({iri:edge.iri,label:rule.label,relation:'Private reference'});
+    else if(!privacy.references(edge))links.push(edge);
   }
-  return result;
+  return {iri,title:'Private reference',links,comments:[],coverage:'UNKNOWN · private references withheld'};
 }
 
 // Why this exact row may not be offered for signing now, or null if it may be.

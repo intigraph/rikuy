@@ -200,10 +200,19 @@ or the server. In particular:
 
 - The choice endpoint still accepts a plain answer for these items if something
   other than Today sends one. Refuse designated items there as well.
-- Free text in another record, such as a comment that repeats the title, is not
-  searched or redacted.
-- Explore runs any query you type over the bundled snapshot, and `/legacy/`,
-  `/knowledge/` and `/offline/` have their own data. Leave private sources out of
-  those snapshots.
+- Today withholds the body, comments and technical details of records that
+  reference a designated item. Legacy and Knowledge exclude matching rows
+  after validation and before retaining the view. These checks match complete
+  board IDs in nested values, including links and prose, across revisions.
+- A quotation without a source ID needs producer review. List the quoting
+  record's item IRI in `quoteSources` in the same reader configuration. This
+  list defaults to empty. Never put the quoted text in client configuration.
+- Either list blocks both arbitrary-query explorers and the offline application
+  before graph import, cache installation or opening prior decisions. The build
+  omits deployment pendant and snapshot metadata files.
+- Browser checks cannot protect a directly served file, a query response or an
+  older installed cache. Before enabling a deployment, exclude the sources,
+  comments and quoting records from generated data, verify the staged files
+  and retire unsafe cached copies. Unidentified quotations remain UNKNOWN.
 - Signing inside the card is refused for these sources, because it would print the
   question on Today. Use a separate signing origin.

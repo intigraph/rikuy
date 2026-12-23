@@ -44,10 +44,10 @@ export async function readJSON(url, {body, cap, signal, fetcher=fetch}={}) {
 }
 
 export class BriefClient {
-  constructor({config,inventory,definitions,render,status,request=readJSON,
+  constructor({privacy,config,inventory,definitions,render,status,request=readJSON,
     eventSource=globalThis.EventSource,pageOrigin=globalThis.location?.origin,now=()=>Date.now(),
     schedule=(fn,ms)=>globalThis.setTimeout(fn,ms),cancel=timer=>globalThis.clearTimeout(timer),random=Math.random}) {
-    Object.assign(this,{config,inventory,definitions,render,status,request,eventSource,pageOrigin,now,schedule,cancel,random});
+    Object.assign(this,{privacy,config,inventory,definitions,render,status,request,eventSource,pageOrigin,now,schedule,cancel,random});
     this.state=null;this.timer=null;this.stream=null;this.alive=false;this.busy=false;
     this.failures=0;this.lastRefresh=-Infinity;this.lastPoll=-Infinity;this.generation=0;
   }
@@ -73,7 +73,8 @@ export class BriefClient {
     const rows=validateRows(await ask(ROW_QUERY));
     let stats=null;
     try {stats=validateStats(await ask(STATS_QUERY),this.now());} catch { /* Rows-first: explicit UNKNOWN stats is a valid view. */ }
-    return {rows,stats};
+    const visible=this.privacy?.publicRows(rows)??rows;
+    return {rows:visible,stats,withheld:visible.length!==rows.length};
   }
   start() {
     this.desired=true;
@@ -112,7 +113,7 @@ export class BriefClient {
     try {this.render(next);} // A failed render must replay from the old applied cursor.
     catch {throw new TransportError('Brief could not render');}
     this.state=next;this.lastRefresh=this.now();this.failures=0;
-    this.status('Live · refreshed '+new Date(next.appliedAt).toLocaleTimeString());
+    this.status(view.withheld?'Partial · private rows withheld · coverage UNKNOWN':'Live · refreshed '+new Date(next.appliedAt).toLocaleTimeString());
   }
   closeStream(){if(this.stream){this.stream.close();this.stream=null;}}
   later(delay,callback){this.cancel(this.timer);this.timer=this.schedule(()=>{this.timer=null;if(this.alive)callback();},delay);}
