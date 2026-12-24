@@ -6,6 +6,7 @@ import {readFileSync} from 'node:fs';
 import {asks,batchChoicesReader} from '../web/today/asks/model.mjs';
 import {askChoices} from '../web/today/ask-choices.mjs';
 import {makeAskChoiceAdapter} from '../web/today/ask-choice-adapter.mjs';
+import {choiceStore} from './choice-store-fixture.mjs';
 import {askExcerpts} from './ask-excerpts.mjs';
 
 const load=name=>JSON.parse(readFileSync(new URL('../web/today/asks/'+name,import.meta.url)));
@@ -43,7 +44,7 @@ async function cards(list,order=list.map((_,i)=>i)){
 // The card submits the position and label of the button that carries this ID.
 async function submit({row,parsed},id){
   let sent;
-  const adapter=makeAskChoiceAdapter({endpoint:origin+'/choice'},{readerOrigin:origin,now:()=>'2026-10-22T17:00:00Z',fetcher:async(_,init)=>{
+  const adapter=makeAskChoiceAdapter({endpoint:origin+'/choice'},{readerOrigin:origin,openStore:choiceStore,now:()=>'2026-10-22T17:00:00Z',fetcher:async(_,init)=>{
     sent=JSON.parse(init.body);
     return Response.json({recorded:{item:sent.item,itemRevision:sent.itemRevision,option:sent.option,at:sent.clientTime,by:'https://example.test/actor/demo',record:'sample'}});
   }});
@@ -65,7 +66,7 @@ test('three options keep their IDs, labels and submissions in every batch order'
       // Tap in reverse so that a submission cannot pass by following tap order.
       for(const [index,label] of [...labels,'Later'].entries().toArray().reverse()){
         const id=[...ids(labels),'later'][index];
-        const {clientTime,...sent}=await submit(card,id);
+        const {clientTime,choiceId,...sent}=await submit(card,id);
         assert.deepEqual(sent,{item:prefix+sources[at].name,itemRevision:at+2,option:{index,text:label}},id);
       }
     }

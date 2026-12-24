@@ -29,11 +29,16 @@ let todayRequests,outcome;
 // Redact designated sources as rows arrive, before any panel can hold them.
 let controlled,controlledError;
 try{controlled=makeControlledAsks(readerConfig.controlledAsks,readerConfig.quoteSources);setControlledAsks(controlled);}catch(error){controlledError=error;}
-if(readerConfig.askChoice)setAskChoiceAdapter(makeAskChoiceAdapter(readerConfig.askChoice,{
-  readerOrigin:readerConfig.readerOrigin,
-  onRecorded:(row,proof)=>outcome?.recorded(row,proof),
-  reload:()=>{const client=clients.find(c=>c.definition?.name==='daily_brief_asks_v6');client?.kick('reload');}
-}),async row=>{if(!todayRequests)throw Error('Request batch unavailable');return hasCuratedRequest(await todayRequests(),row);});
+if(readerConfig.askChoice){
+  const choices=makeAskChoiceAdapter(readerConfig.askChoice,{
+    readerOrigin:readerConfig.readerOrigin,
+    onRecorded:(row,proof)=>outcome?.recorded(row,proof),
+    reload:()=>{const client=clients.find(c=>c.definition?.name==='daily_brief_asks_v6');client?.kick('reload');}
+  });
+  setAskChoiceAdapter(choices,async row=>{if(!todayRequests)throw Error('Request batch unavailable');return hasCuratedRequest(await todayRequests(),row);});
+  // Saved choices do not wait for the live readers.
+  choices.start();
+}
 if(readerConfig.askDecisionsEnabled===true&&typeof readerConfig.askDecisionAdapter==='function')setAskDecisionAdapter(row=>readerConfig.askDecisionAdapter(row,{requests:()=>{if(!todayRequests)throw new Error('Request batch unavailable');return todayRequests();}}));
 const state={asks:undefined,later:undefined,priorities:undefined,deploys:undefined,stats:undefined,held:undefined,deferred:undefined,watches:undefined,changes:undefined},checked={},reasons={};
 const now=()=>Date.now();

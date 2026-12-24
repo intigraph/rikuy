@@ -191,12 +191,34 @@ Today can optionally record ordinary Ask choices. A deployment may export
 No export keeps the existing disabled cards. A complete curated-request read
 must establish that no request exists before plain choices become available;
 curated requests retain their signing handoff. Tapping a choice or Later opens
-an explicit confirmation before the adapter sends a revision-bound POST with
-same-origin credentials. Refusals show the source reason and Retry; stale
-revisions reload before another choice can be recorded. There is no enrollment
-or signing on this path. Endpoint deployment and admission remain separate.
+an explicit confirmation. The choice is then saved in the browser first, and
+the adapter sends it as a revision-bound POST with same-origin credentials.
+There is no enrollment or signing on this path. Endpoint deployment and
+admission remain separate.
+
+A saved choice survives a reload and a closed browser. Today sends the same
+bytes, with the same `choiceId` and `clientTime`, when the page opens, the
+connection returns or the page becomes visible, on Retry, and with pauses that
+grow from 5 seconds to 5 minutes. Nothing is sent while Today is closed. The
+HTTP status decides what happens next:
+
+| Answer | Result |
+| --- | --- |
+| `200` with a receipt for the same item, revision and option | Recorded; the saved copy is removed |
+| `409` | The card changed. The old choice is not sent again; Today shows both cards and asks once |
+| `422` | The card is closed, or no longer offers the option. Today keeps the text until you remove it |
+| Any other answer, a timeout or no connection | Keeps waiting and shows the reason; `Retry-After` is respected |
+
+An endpoint must return the first receipt again when it gets the same choice
+again. If a reply was lost, a matching decision that the card reads back also
+ends the saved choice. If the browser cannot save a choice, Today says so and
+sends nothing. The saved copy holds the question, its options and the choice in
+that browser's own storage. Loading Today itself still needs a connection.
 
 Run `just demo` and open `/today/demo-choice/` for the synthetic mock endpoint.
 The phone flow is shown in [tap](docs/demos/plain-choice/tap-phone.png),
-[confirm](docs/demos/plain-choice/confirm-phone.png), and
+[confirm](docs/demos/plain-choice/confirm-phone.png),
+[waiting](docs/demos/plain-choice/waiting-phone.png),
+[saved without a card](docs/demos/plain-choice/saved-list-phone.png),
+[changed](docs/demos/plain-choice/changed-phone.png), and
 [recorded](docs/demos/plain-choice/recorded-phone.png) screenshots.
