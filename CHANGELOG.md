@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.16.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.15.0...rikuy-v0.16.0) (2026-12-24)
+
+
+### Features
+
+* **theme:** add a gallery and a starter page for the shared theme ([#166](https://github.com/intigraph/rikuy/issues/166)) ([1b62019](https://github.com/intigraph/rikuy/commit/1b6201974642037647697e68d36f44262e94950e))
+* **theme:** build and verify offline theme releases ([#168](https://github.com/intigraph/rikuy/issues/168)) ([a23c177](https://github.com/intigraph/rikuy/commit/a23c177376e96a0a07e2fc16745b62134e02dc03))
+
+
+### Bug Fixes
+
+* **theme:** keep sheet answers visible and the current tab distinct ([#170](https://github.com/intigraph/rikuy/issues/170)) ([3d44aff](https://github.com/intigraph/rikuy/commit/3d44affc9202129efc493f5ac40a6c96e55c687f))
+* **today:** say the remaining decision count once in Needs you ([#171](https://github.com/intigraph/rikuy/issues/171)) ([746acc6](https://github.com/intigraph/rikuy/commit/746acc602a0f99023300923cbe12279070cedb0a))
+
 ## [0.15.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.14.1...rikuy-v0.15.0) (2026-12-24)
 
 
