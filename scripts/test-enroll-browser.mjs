@@ -194,7 +194,7 @@ try {
   const style = rule => ({'/enroll/style.css': css + rule});
   const fixtures = [
     ['wide heading', style('h1 { width: 60rem; }'), ['scroll:document', 'clip:h1']],
-    ['clipping hidden by overflow', style('main { overflow-x: hidden; } h1 { white-space: nowrap; letter-spacing: 2rem; }'), ['clip:main', 'clip:h1']],
+    ['clipping hidden by overflow', style('main { overflow-x: hidden; } .rk-cord > h1 { white-space: nowrap; letter-spacing: 2rem; }'), ['clip:main', 'clip:h1']],
     ['missing theme', {'/enroll/theme.css': null}, ['stylesheet']],
     ['missing tokens', {'/enroll/tokens.css': null}, ['stylesheet']],
     ['missing stylesheet', {'/enroll/style.css': null}, ['stylesheet']],
