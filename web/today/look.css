@@ -49,6 +49,9 @@ footer{color:var(--c-dim)}
 .ask .ask-meta>span{min-width:0;overflow-wrap:anywhere}
 .ask-meta [data-field=expires]{font-weight:700;color:var(--ink)}
 .ask-meta [data-field=expires][data-passed=true]{color:var(--c-ask)}
+/* Keep the linked record beside the disclosure when both fit. */
+.ask .waiting-work{margin:0 12px 0 0;max-width:calc(100% - 12px);vertical-align:middle;overflow-wrap:anywhere;text-decoration:underline;text-underline-offset:3px}
+.waiting-work+.ask-details:not([open]){display:inline-block;vertical-align:middle;max-width:100%;overflow-wrap:anywhere}
 .ask-details .ask-metadata{display:grid;gap:2px;margin:8px 0;overflow-wrap:anywhere}
 .ask-details .ask-metadata dd{margin:0 0 6px;padding-left:10px;border-left:4px solid var(--c-hatch);color:var(--c-cord)}
 .ask-decide .decision-choice:disabled{background:none;border:2px solid var(--c-dim);color:var(--c-cord)}
@@ -118,6 +121,7 @@ footer{color:var(--c-dim)}
   .ask-decide .decision-status{font-size:.6875rem;line-height:1.3;padding:1px 6px;margin:2px 0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .ask-decide:has(.retry-admission) .decision-status{white-space:normal;overflow-wrap:anywhere;overflow:visible}
   .ask-details{display:block;margin:0}
+  .ask .waiting-work{min-height:24px}
   .ask .ask-details summary{min-height:24px;padding:1px 0;font-size:.75rem}
 }
 @keyframes grow{from{transform:scaleY(0)}}

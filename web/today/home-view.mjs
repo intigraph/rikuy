@@ -329,7 +329,7 @@ export function renderAsks(view,reason,at,stale){
     card.append(meta);
     if(row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete · Open record to check the linked work, default and reply-by date. Refresh after correction.','unavailable ask-metadata-incomplete'));
     const details=el('details',undefined,'ask-details');details.open=opened.has(row.id);
-    details.append(el('summary','Recorded options and linked work'));
+    details.append(el('summary',row.kind==='ask'?'Reply details':'Recorded options and linked work'));
     const choices=el('div',undefined,'ask-choices');details.append(choices);
     const showChoices=({options,rec})=>{
       choices.replaceChildren();
@@ -345,6 +345,7 @@ export function renderAsks(view,reason,at,stale){
       askChoicesReader(row.item,row.revision).then(showChoices,()=>{loading=false;choices.replaceChildren(el('p','Choices unavailable · the item read did not verify. Close and reopen to retry.','unavailable'));});
     };
     if(row.options||row.rec||!askChoicesReader)showChoices(row);
+    let work;
     if(row.kind==='ask'){
       const metadata=el('dl',undefined,'ask-metadata');
       const reply=el('time',stamp(row.expires));
@@ -353,12 +354,17 @@ export function renderAsks(view,reason,at,stale){
       metadata.append(el('dt','If unanswered'),el('dd',row.default),el('dt','Reply by'),deadline);
       details.append(metadata);
       const linked=row.unblocks.split('/').at(-1);
-      const linkedButton=recordButton(linked,'Work awaiting this decision');if(!linkedButton.disabled)linkedButton.textContent='Open linked work';
-      details.append(el('p','Unblocks '+linked),linkedButton);
+      work=recordButton(linked,'Work awaiting this decision');
+      work.classList.add('waiting-work');
+      if(!work.disabled){
+        work.textContent='Linked work: '+linked;
+        work.setAttribute('aria-label',work.textContent);
+      }
     }
     details.addEventListener('toggle',()=>{details.open?opened.add(row.id):opened.delete(row.id);root.dataset.openIds=JSON.stringify([...opened]);if(details.open)loadChoices();});
     if(details.open)loadChoices();
     decisionCard(card,row);
+    if(work)card.append(work);
     card.append(details);
     decisionCards.set(row.item||row.id,{key,card});
     return card;

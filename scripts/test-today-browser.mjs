@@ -531,6 +531,10 @@ async function explicitAskRecord(){
     assert.equal(await page.locator('#ask-top .ask').count(),1,'explicit Ask is featured without a legacy title');
     assert.match(await page.locator('#ask-top .ask-metadata').textContent(),/Keep <script>current<\/script>/);
     assert.equal(await page.locator('#ask-top script').count(),0);
+    await page.getByRole('button',{name:/^Linked work: aegis-linked$/}).press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Work awaiting the decision');
+    assert.equal(await page.locator('.record-description').textContent(),'Prepare the palette.');
+    await page.evaluate(async()=>{(await import('./home-view.mjs')).show('today');});
     await page.getByRole('button',{name:'Open record: Choose a color',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Color decision');
     assert.match(await page.locator('.record-description').textContent(),/readable synthetic/);
