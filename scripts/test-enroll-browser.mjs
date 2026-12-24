@@ -36,19 +36,8 @@ const states = {
   default: {disabled: true, status: 'Enrollment is not enabled for this origin.', tabs: ['textarea']},
   unavailable: {disabled: true, status: 'WebAuthn is unavailable in this browser.', tabs: ['textarea'],
     files: {'/enroll/model.mjs': admittedModel}, withoutWebAuthn: true},
-  enabled: {disabled: false, tabs: ['button', 'textarea'], files: {'/enroll/model.mjs': admittedModel}}
+  enabled: {disabled: false, status: 'Ready to create a credential.', tabs: ['button', 'textarea'], files: {'/enroll/model.mjs': admittedModel}}
 };
-
-// Failures the page already has. The limits stay the same for them: they are
-// printed on every run, and any problem that is not listed here fails the check.
-// The page uses the system font. This list was measured with Noto Sans; a wider
-// font such as DejaVu Sans also clips the second heading at 200% text and fails.
-const knownFailures = [
-  {when: (state, view) => view.font === '200%', problems: ['scroll:document', 'clip:h1'],
-    why: 'the heading word "credential" is wider than a 320 px screen at 200% text'},
-  {when: state => state === 'enabled', problems: ['state:status'],
-    why: 'the status still says "Enrollment is not enabled." beside an enabled button'}
-];
 
 const mime = {'.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css'};
 let files = {};
@@ -134,7 +123,7 @@ async function stateProblems(page, state) {
   const packet = page.getByRole('textbox', {name: 'Public registration packet', exact: true});
   if (await button.count() !== 1 || await button.isDisabled() !== state.disabled) problems.push('state:button');
   const status = await page.locator('[role="status"]').textContent();
-  if (state.disabled ? status !== state.status : /not enabled|unavailable/i.test(status)) problems.push('state:status');
+  if (status !== state.status) problems.push('state:status');
   if (await packet.count() !== 1 || await packet.isEditable() || await packet.inputValue() !== '') problems.push('state:packet');
   if (await page.locator('#fingerprint').textContent() !== '') problems.push('state:fingerprint');
   return problems;
@@ -189,15 +178,8 @@ try {
     const problems = await inspect(opened, state);
     if (shots) await opened.page.screenshot({fullPage: true,
       path: resolve(shots, `enroll-${name}-${view.width}x${view.height}-${parseInt(view.font)}pct.png`)});
-    const known = knownFailures.filter(entry => entry.when(name, view));
-    const fresh = problems.filter(problem => !known.some(entry => entry.problems.includes(problem)));
-    for (const entry of known) {
-      const seen = entry.problems.filter(problem => problems.includes(problem));
-      console.log(seen.length ? `PRE-EXISTING FAILURE ${label}: ${seen.join(', ')} (${entry.why})`
-        : `NO LONGER FAILS ${label}: remove the known failure ${entry.problems.join(', ')}`);
-    }
-    if (fresh.length) unexpected.push(`${label}: ${fresh.join(', ')}`);
-    console.log(`${fresh.length ? 'FAIL' : known.length ? 'no new problem' : 'PASS'} ${label}${fresh.length ? ': ' + fresh.join(', ') : ''}`);
+    if (problems.length) unexpected.push(`${label}: ${problems.join(', ')}`);
+    console.log(`${problems.length ? 'FAIL' : 'PASS'} ${label}`);
     await assertQuiet(opened);
     await opened.context.close();
   }
@@ -212,10 +194,12 @@ try {
   const fixtures = [
     ['wide heading', style('h1 { width: 60rem; }'), ['scroll:document', 'clip:h1']],
     ['clipping hidden by overflow', style('main { overflow-x: hidden; } h1 { white-space: nowrap; }'), ['clip:main', 'clip:h1']],
+    ['missing theme', {'/theme/theme.css': null}, ['stylesheet']],
+    ['missing tokens', {'/theme/tokens.css': null}, ['stylesheet']],
     ['missing stylesheet', {'/enroll/style.css': null}, ['stylesheet']],
     ['empty stylesheet', {'/enroll/style.css': ''}, ['stylesheet']],
     ['no focus mark', style('textarea:focus { outline: none; }'), ['focus:textarea']],
-    ['small button', style('button { padding: 0; }'), ['control:button']],
+    ['small button', style('button.rk-choice { min-height: 0; padding: 0; }'), ['control:button']],
     ['covered packet', style('main::after { content: ""; position: fixed; inset: 0; } button { position: relative; z-index: 1; }'), ['control:textarea']],
     ['enabled button without admission', {'/enroll/app.mjs': replaced(app, 'button.disabled = !enabled;', 'button.disabled = false;')},
       ['state:button', 'focus-order:textarea']],
