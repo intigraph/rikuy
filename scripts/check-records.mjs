@@ -14,12 +14,16 @@ export async function checkRecords(browser,origin){
     return route.continue();
   });
   try{
+    await page.clock.install();
     await page.goto(origin+'/today/');
     await page.evaluate(async()=>{
       const {makeRelationshipReader}=await import('./record-reader.mjs');
       const {mountRecord}=await import('./record-view.mjs');
       const root=document.createElement('section');
       root.className='card';
+      // Today's startup deadlines write to its own nodes. End that page the way
+      // leaving it does before those nodes go, so no deadline outlives them.
+      window.dispatchEvent(new Event('pagehide'));
       document.body.replaceChildren(root);
       const ids={Item:'https://seeds.local/item/demo'};
       for(const kind of ['Decision','Service','Host','Crew','Owner'])ids[kind]='urn:record:'+kind.toLowerCase()+':demo';
@@ -38,6 +42,9 @@ export async function checkRecords(browser,origin){
       window.startAt=kind=>panel.open(ids[kind]);
       await window.startAt('Decision');
     });
+    // Pass every startup deadline on each run, not only on a slow host. One that is
+    // still armed throws here.
+    await page.clock.fastForward(60000);
     const graph=page.locator('.record-graph');
     const fits=async()=>assert.ok(await page.evaluate(()=>[document.documentElement,...document.querySelectorAll('dialog[open]')].every(n=>n.scrollWidth<=n.clientWidth)));
     for(const mode of ['Graph','List']){

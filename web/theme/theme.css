@@ -33,7 +33,7 @@ footer.rk-rail{margin-top:4px;border-bottom-left-radius:22px;color:var(--c-dim);
 
 /* Panel: a numbered rail whose tone is the state, and content on the field. */
 .rk-panel{position:relative;min-width:0;margin:4px 0 0;padding:6px 0 16px calc(var(--rk-rail) + 12px);background:var(--rk-paint) left/var(--rk-rail) 100% no-repeat;counter-increment:rk-panel}
-.rk-panel::before{content:counter(rk-panel,decimal-leading-zero);content:counter(rk-panel,decimal-leading-zero)/"";position:absolute;left:0;bottom:0;width:var(--rk-rail);padding:4px 5px 6px 0;color:var(--c-field);font:700 1.0625rem/1 var(--display);text-align:right}
+.rk-panel::before{content:counter(rk-panel,decimal-leading-zero);content:counter(rk-panel,decimal-leading-zero)/"";position:absolute;left:0;bottom:0;box-sizing:border-box;width:var(--rk-rail);padding:4px 5px 6px 0;color:var(--c-field);font:700 1.0625rem/1 var(--display);text-align:right}
 .rk-panel[data-state="unknown"]::before{background:var(--c-field);color:var(--c-cord)}
 .rk-panel::after{content:"";position:absolute;left:calc(var(--rk-rail)*.35);top:14px;width:calc(var(--rk-rail)*.3);aspect-ratio:1;border-radius:50%;background:var(--c-field)}
 .rk-panel>header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;margin:0 0 8px}
@@ -57,7 +57,7 @@ footer.rk-rail{margin-top:4px;border-bottom-left-radius:22px;color:var(--c-dim);
 .rk-metric[data-state="unknown"]>dt+dd:empty::before{content:"Unknown"}
 
 /* Status: the state in words, with a mark whose shape also differs. */
-.rk-status{display:inline-flex;align-items:baseline;gap:8px;max-width:100%;margin:0;padding:2px 8px;border-radius:4px 10px 10px 4px;background:var(--c-panel);color:var(--rk-tone);font:600 .875rem/1.4 var(--body);overflow-wrap:anywhere}
+.rk-status{display:inline-flex;align-items:baseline;gap:8px;max-width:100%;margin:0;padding:2px 8px;border-radius:4px 10px 10px 4px;background:var(--c-panel);color:var(--rk-tone);font:600 .875rem/1.4 var(--body);overflow-wrap:break-word}
 .rk-status::before{content:"";flex:none;box-sizing:border-box;width:10px;height:10px;border:2px solid currentColor;border-radius:50%}
 .rk-status[data-state="ready"]::before{background:currentColor}
 .rk-status[data-state="failed"]::before{border-radius:0;background:currentColor;transform:rotate(45deg) scale(.85)}
@@ -117,7 +117,7 @@ footer.rk-rail{margin-top:4px;border-bottom-left-radius:22px;color:var(--c-dim);
 .rk-tabs b{padding:2px 6px;border-radius:10px;background:var(--c-hatch);color:var(--c-cord);font-size:.8125rem;letter-spacing:0}
 
 /* Table: the class goes on a wrapper that scrolls, so the page never does. */
-.rk-table{max-width:100%;overflow-x:auto}
+.rk-table{max-width:100%;margin:0 0 12px;overflow-x:auto}
 .rk-table table{width:100%;border-collapse:collapse;font-size:.875rem;text-align:left}
 .rk-table caption{padding:0 0 6px;color:var(--c-dim);font-size:.8125rem;text-align:left}
 .rk-table :is(th,td){padding:10px 12px;border-bottom:1px solid var(--c-hatch);vertical-align:top}

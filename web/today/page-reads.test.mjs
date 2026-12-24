@@ -234,6 +234,20 @@ test('startup Metrics enforces its own byte cap on the exact home read, includin
   assert.equal(page.stats().totals.issued,1);
 });
 
+test('startup Metrics shares the home Ask list for 1500 ms, then reads on its own',async t=>{
+  t.mock.timers.enable({apis:['setTimeout']});
+  for(const [wait,issued] of [[1499,1],[1500,2]]){
+    const page=createPageReads(),fetcher=async()=>new Response('{"count":1}');
+    page.expectAsks();
+    const metrics=page.request.followAsks(origin+'/ask',{body:askList,cap:16,deadlineMs:5000,fetcher});
+    t.mock.timers.tick(wait);
+    const home=page.request(origin+'/ask',{body:askList,refresh:false,cap:32,fetcher});
+    assert.deepEqual(await Promise.all([metrics,home]),[{count:1},{count:1}]);
+    const {totals,aborts}=page.stats();
+    assert.deepEqual([totals.issued,totals.coalesced,aborts],[issued,2-issued,[]],`home starts ${wait} ms after Metrics`);
+  }
+});
+
 test('startup Metrics timeout detaches without cancelling home',async t=>{
   t.mock.timers.enable({apis:['setTimeout']});
   const page=createPageReads(),quipu=heldQuipu();
