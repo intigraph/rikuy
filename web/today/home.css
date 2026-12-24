@@ -55,21 +55,38 @@ html:has(.evidence[open]){overflow:hidden}
 #last-decision summary,#last-decision button{min-height:44px;padding:10px 0;font-weight:600;color:var(--accent)}
 #last-decision button{max-width:100%;white-space:normal;overflow-wrap:anywhere;padding-inline:10px}
 #last-decision p{margin:6px 0}
-#trends{margin:16px 0;border-block:1px solid var(--line);padding:12px 0}
-#trends h3,#trends h4,#trends p{margin:4px 0;overflow-wrap:anywhere}
-#trends section{margin-top:14px}
-.trend-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch}
-.trend-days .inspect{display:flex;flex-direction:column;align-items:center;justify-content:end;gap:4px;min-height:80px;font:inherit;font-size:.75rem;text-align:center;padding:4px 1px;text-decoration:none;border-bottom:1px solid currentColor}
+#trends{margin:10px 0;border-block:1px solid var(--line);padding:8px 0}
+#trends h3,#trends h4,#trends h5,#trends p{margin:0;overflow-wrap:anywhere}
+#trends .note{font-size:.75rem;line-height:1.4}
+#trends h4{font-size:.875rem;line-height:1.4;font-weight:600}
+#trends h5{margin-top:10px;font-size:.8125rem}
+.trend-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));align-items:end;gap:10px 20px;margin-top:6px}
+.trend-value{margin-left:4px;font-size:1.125rem;font-variant-numeric:tabular-nums}
+.trend-word{font-size:.6875rem;color:var(--muted)}
+#trends h4 .trend-word{white-space:nowrap}
+.trend-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch;margin-top:4px}
+.trend-days .inspect{display:flex;flex-direction:column;align-items:center;justify-content:end;gap:2px;min-height:64px;font:inherit;font-size:.75rem;line-height:1.2;text-align:center;padding:3px 1px;text-decoration:none;border-bottom:1px solid currentColor}
 .trend-days .inspect span{max-width:100%}
 .trend-days .inspect:hover,.trend-days .inspect:focus-visible{background:var(--accent-soft)}
 .trend-bar{width:55%;background:currentColor;border-radius:3px 3px 0 0}
-.trend-days .inspect[data-state=missing]{border-bottom-style:dashed;color:var(--muted)}
+.trend-days .inspect[data-state=missing]{border-bottom-style:dashed;color:var(--muted);background:repeating-linear-gradient(135deg,var(--c-panel) 0 6px,var(--c-hatch) 6px 12px)}
+.trend-days .inspect[data-state=stale],.trend-value[data-state=stale]{color:var(--c-quiet)}
+.trend-value[data-state=missing]{font-size:.875rem;color:var(--muted)}
 .trend-days [data-state=partial] .trend-bar{background:none;border:2px solid currentColor;border-bottom:0}
 .trend-days [data-state=stale] .trend-bar,.trend-key [data-state=stale] .trend-swatch{background:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 5px)}
+.trend-owners{margin-top:8px}
+.trend-owners>.inspect{display:block;width:100%;min-height:44px;padding:4px 0;font-size:.8125rem;line-height:1.4;color:var(--ink);text-decoration:none}
+.trend-owners>.inspect:hover{background:var(--accent-soft)}
+.trend-owners b{margin-right:4px;font-size:.8125rem;font-weight:600}
+.trend-owners span{font-size:.8125rem;overflow-wrap:anywhere}
+.trend-owners>.inspect>span:not(.note){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.trend-owners .note{display:block}
+.trend-owners[data-state=missing]{padding:8px;color:var(--muted);background:repeating-linear-gradient(135deg,var(--c-panel) 0 6px,var(--c-hatch) 6px 12px)}
+#trends summary{min-height:44px;padding:12px 0;font-size:.8125rem;color:var(--accent)}
 .trend-key{display:flex;flex-wrap:wrap;gap:4px 12px}
 .trend-key span{display:inline-flex;align-items:center;gap:4px}
 .trend-swatch{display:inline-block;width:10px;height:10px;background:var(--accent)}
 .trend-key [data-state=zero] .trend-swatch{height:2px}
 .trend-key [data-state=partial] .trend-swatch{background:none;border:2px solid var(--accent)}
-.trend-key [data-state=stale] .trend-swatch{color:var(--accent)}
+.trend-key [data-state=stale] .trend-swatch{color:var(--c-quiet)}
 .trend-key [data-state=missing] .trend-swatch{background:none;border-bottom:2px dashed var(--muted)}

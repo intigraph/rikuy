@@ -21,7 +21,7 @@ function sample(view,at){
     if(ids.has(id)||!['open','blocked','in_progress','hooked','deferred'].includes(status)||
        !(instant(modified)<=at))return;
     ids.add(id);
-    const proof={id,title,revision,modified,created,status,due};
+    const proof={id,title,revision,modified,created,status,due,owner:row.owner};
     const deadline=instant(due?.length===10?due+'T00:00:00Z':due);
     if(status==='blocked'||deadline<at)risk.rows.push(proof);
     else if(due!=null&&!Number.isFinite(deadline))risk.partial=true;
@@ -193,4 +193,26 @@ export function dayState(point,key){
   if(point.stale)return 'stale';
   if(metric.partial)return 'partial';
   return metric.value===0?'zero':'complete';
+}
+
+// Who holds the at-risk work. Daily samples carry no owner, so only the current
+// read can answer, at its own check time. An owner the source did not record is
+// unassigned; one that cannot be read is UNKNOWN. Neither is a person.
+export function riskOwners(view,at,stale,now=Date.now()){
+  let point;
+  if(view&&Number.isSafeInteger(at)&&at<=now)try{point=sample(view,at);}catch{/* Invalid evidence names no owner. */}
+  if(!point)return {state:'missing'};
+  const {risk}=point,groups=new Map();
+  for(const row of risk.rows){
+    const last=typeof row.owner==='string'?row.owner.trim().split('/').at(-1):'';
+    const kind=row.owner==null?'none':last?'named':'unknown';
+    const key=kind==='named'?'named '+row.owner.trim():kind;
+    if(!groups.has(key))groups.set(key,{kind,name:{none:'unassigned',unknown:'owner UNKNOWN'}[kind]??last,rows:[]});
+    groups.get(key).rows.push(row);
+  }
+  // Work without a known owner comes first, then the owner holding most of it.
+  const order=['none','unknown','named'];
+  const owners=[...groups.values()].sort((a,b)=>order.indexOf(a.kind)-order.indexOf(b.kind)||b.rows.length-a.rows.length||a.name.localeCompare(b.name));
+  return {at,partial:risk.partial,owners,rows:owners.flatMap(o=>o.rows),
+    state:dayState({risk,stale:!!stale||at<now-DAY},'risk')};
 }

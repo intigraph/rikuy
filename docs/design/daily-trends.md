@@ -53,12 +53,25 @@ An invalid series, including a repeated UTC date or an expired entry,
 is discarded as a unit. Missing days remain UNKNOWN. Complete empty
 results are zero. Partial counts and stale page reads cannot establish change.
 
-Each day on the phone has exactly one state: complete (solid bar), zero
-(flat mark and `0`), partial (outlined bar), stale (striped bar) or no
-sample (dashed baseline and `?`, no bar). A key explains the marks, and
-the coverage line counts partial, stale and missing days. When change is
+The panel sits directly below the featured questions. Each graph leads with
+today's value, its change and its coverage. Each day has exactly one state:
+complete (solid bar), zero (flat mark and `0`), partial (outlined bar and the
+word), stale (striped bar and the word) or no sample (hatched column and `?`,
+no bar). A partial or stale headline carries the same word. When change is
 UNKNOWN, the line names the first gap, such as `no sample 2026-01-06`,
-`2026-01-07 stale` or `samples 25 h 1 min apart, over 25 h`.
+`2026-01-07 stale` or `samples 25 h 1 min apart, over 25 h`. The key,
+definitions, full coverage counts and exact check times are in one disclosure.
+
+## Risk owners
+
+One line below the risk graph names who holds the at-risk work, with a count
+each. Selecting it lists the items. It uses only the current Needs you read:
+daily samples carry no owner, and none is added to them. The line always shows
+its own check time, because that read can be newer than today's sample. Items
+with no recorded assignee are `unassigned` and come first. An assignee that
+cannot be read is `owner UNKNOWN`. A partial or stale read says so, a complete
+read with nothing at risk says `none, nothing at risk`, and without a verified
+read the owners are UNKNOWN. An earlier owner is never carried forward.
 
 A scheduled point takes precedence over page reads on its date, keeping
 the daily comparison and its inspectable evidence aligned. A page read
