@@ -58,13 +58,14 @@ try{
     const look=await page.evaluate(()=>{const css=getComputedStyle(document.documentElement),body=getComputedStyle(document.body);
       
       return {field:css.getPropertyValue('--c-field').trim(),bodyBg:body.backgroundColor,fail:getComputedStyle(document.querySelector('.unavailable')).borderLeftColor,
-        frame:['.cord-top .elbow','.cord-top .bar i','.cap'].map(s=>document.querySelectorAll(s).length),
+        bar:getComputedStyle(document.querySelector(".cord-top"),"::before").backgroundImage,frame:['.cord-top .rk-elbow','.cord-top.rk-cord','.cap'].map(s=>document.querySelectorAll(s).length),
         heldTone:getComputedStyle(document.querySelector('#h-held').closest('.card'),'::before').backgroundColor,
         askTone:getComputedStyle(document.querySelector('.needs-you'),'::before').backgroundColor,
         askCards:document.querySelectorAll('#ask-top .ask').length,enabled:document.querySelectorAll('.ask-decide button:not(:disabled)').length};});
     assert.equal(look.field,'#0e1822','Today reads the copied console tokens');
     assert.equal(look.bodyBg,'rgb(14, 24, 34)','Today page is the console field');
-    assert.deepEqual(look.frame,[1,3,1],'cord frame: elbow, three bar segments, cap');
+    assert.deepEqual(look.frame,[1,1,1],'shared cord, elbow and cap');
+    assert.match(look.bar,/linear-gradient/);
     assert.equal(look.fail,'rgb(233, 113, 95)','an Unavailable read wears the fail token');
     assert.equal(look.heldTone,'rgb(233, 113, 95)','a failed panel rail is coral, not blank');
     assert.equal(look.askTone,'rgb(240, 169, 74)','Needs-you rail is the ask tone');
@@ -139,7 +140,7 @@ try{
   {
     const {context,page,failures}=await open({reducedMotion:'reduce'});
     await page.goto(origin+'/today/');await ready(page);
-    const first=await page.evaluate(()=>({animations:document.getAnimations().length,names:[...document.querySelectorAll('.elbow,.bar i,.cap')].map(n=>getComputedStyle(n).animationName).concat([...document.querySelectorAll('.card,.brief-panel')].map(n=>getComputedStyle(n,'::before').animationName))}));
+    const first=await page.evaluate(()=>({animations:document.getAnimations().length,names:[...document.querySelectorAll('.rk-elbow,.cap')].map(n=>getComputedStyle(n).animationName).concat([...document.querySelectorAll('.card,.brief-panel')].map(n=>getComputedStyle(n,'::before').animationName))}));
     await page.waitForTimeout(400);
     const later=await page.evaluate(()=>document.getAnimations().length);
     console.log(`Today reduced motion: ${first.animations} animations, ${first.names.length} animated parts resolve to none`);

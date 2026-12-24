@@ -1,5 +1,5 @@
-/* Console look on Today. Colours come only from tokens.css (copied from
-   web/console at build time); scripts/check-contrast.mjs fails CI on any raw
+/* Console look on Today. Colours come only from tokens.css (from
+   web/theme); scripts/check-contrast.mjs fails CI on any raw
    colour here or in home.css, and on any Today token pair under WCAG AA.
    Presentation only: no panel loses its data, reader, error or UNKNOWN text. */
 body{font:15px/1.5 var(--body);-webkit-font-smoothing:antialiased;counter-reset:panel}
@@ -7,14 +7,7 @@ h1,h2,.tabs button,.tile .k,.tile .v{font-family:var(--display)}
 .wrap{max-width:1264px}
 /* Cord frame: elbow and bar over the header, one rail per panel, a cap below. */
 .top{position:relative}
-.cord-top{display:grid;grid-template-columns:calc(var(--rail) + 30px) 1fr;height:58px;margin-bottom:-42px}
-.elbow{position:relative;background:var(--c-cord);border-top-left-radius:36px;transform-origin:top left;animation:grow .7s var(--ease) both}
-.elbow::after{content:"";position:absolute;right:0;bottom:0;width:30px;height:42px;background:var(--c-field);border-top-left-radius:18px}
-.bar{display:flex;gap:4px;height:16px;padding-left:4px}
-.bar i{display:block;height:100%;transform-origin:left;animation:sweep .7s var(--ease) both}
-.bar i:nth-child(1){flex:1;background:var(--c-cord);animation-delay:.1s}
-.bar i:nth-child(2){width:46px;background:var(--c-live);animation-delay:.2s}
-.bar i:nth-child(3){width:22px;background:var(--c-ask);border-radius:0 8px 8px 0;animation-delay:.3s}
+.cord-top{height:58px;margin-bottom:-42px}
 .titlerow{padding-left:calc(var(--rail) + 42px);align-items:flex-end;min-height:42px}
 .eyebrow{color:var(--c-dim);letter-spacing:.15em}
 h1{font-weight:700;letter-spacing:.06em;text-transform:uppercase}
@@ -75,10 +68,7 @@ footer{color:var(--c-dim)}
 @media(max-width:600px){
   :root{--rail:24px}
   .wrap{padding:10px 16px 16px}
-  .cord-top{grid-template-columns:calc(var(--rail) + 22px) 1fr;height:40px;margin-bottom:-28px}
-  .elbow{border-top-left-radius:24px}
-  .elbow::after{width:22px;height:28px;border-top-left-radius:12px}
-  .bar{height:12px}
+  .cord-top{height:40px;margin-bottom:-28px}
   .titlerow{padding-left:calc(var(--rail) + 28px);min-height:28px;gap:8px;align-items:center}
   .eyebrow{display:none}
   h1{font-size:24px}
@@ -127,7 +117,6 @@ footer{color:var(--c-dim)}
   .ask .ask-details summary{min-height:24px;padding:1px 0;font-size:.75rem}
 }
 @keyframes grow{from{transform:scaleY(0)}}
-@keyframes sweep{from{transform:scaleX(0)}}
 /* Reduced motion: every state still shows, nothing moves. */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* Plain choices. The question is the largest text. Options are outlined tiles,
