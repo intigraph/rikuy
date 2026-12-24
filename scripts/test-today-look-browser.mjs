@@ -89,7 +89,7 @@ try{
     await context.close();
   }
   // 3. Phone first screen at 412x915: all seven tabs reachable without clipping,
-  // three asks with their choices and the P0 count above the fold, the page
+  // one featured question, the remaining count and the P0 count above the fold, the page
   // status on one line, and no horizontal overflow. The same check runs again
   // with the root font at 112.5%, the way a phone with a larger system font
   // grows the text, and the Ask text must actually grow there.
@@ -111,14 +111,17 @@ try{
         p0:document.querySelector('#p0-count').textContent,p0Visible:document.querySelector('#p0-count').getBoundingClientRect().bottom<=H&&!document.querySelector('#p0-count').hidden,
         statusOneLine:conn.getBoundingClientRect().height<2.2*parseFloat(getComputedStyle(conn).lineHeight),
         qSize:parseFloat(getComputedStyle(document.querySelector('#ask-top .ask .q')).fontSize),
-        layout:['.top','#connection','#asks-status',...[1,2,3].map(n=>`#ask-top .ask:nth-child(${n}) .decision-actions`)].map(q=>{const r=document.querySelector(q)?.getBoundingClientRect();return r?Math.round(r.top)+'-'+Math.round(r.bottom):'none';}).join(' ')+' fonts '+getComputedStyle(document.querySelector('.decision-choice')).fontFamily.slice(0,40)+' / '+getComputedStyle(document.body).fontFamily.slice(0,40)};});
+        layout:['.top','#connection','#asks-status','#ask-top .decision-actions','#trends'].map(q=>{const r=document.querySelector(q)?.getBoundingClientRect();return r?Math.round(r.top)+'-'+Math.round(r.bottom):'none';}).join(' ')+' fonts '+getComputedStyle(document.querySelector('.decision-choice')).fontFamily.slice(0,40)+' / '+getComputedStyle(document.body).fontFamily.slice(0,40)};});
     console.log(`Today phone first screen at 412x915, root font ${scale}:`,JSON.stringify(m));
     if(shots)await mkdir(shots,{recursive:true}),await page.screenshot({path:resolve(shots,`today-412x915-font-${scale.replace('%','pct')}.png`)});
     phoneSizes[scale]=m.qSize;
     assert.equal(m.tabs,7);
     assert.deepEqual(m.clipped,[],`all seven tabs are reachable without clipping at 412 px (font ${scale})`);
     assert.ok(m.scrollWidth<=412,`no horizontal overflow at 412 px (font ${scale}, scrollWidth ${m.scrollWidth})`);
-    assert.ok(m.asks>=3,`at least three asks with their choices on the first screen (font ${scale}, saw ${m.asks})`);
+    assert.equal(m.asks,1,'one featured question with choices above the fold');
+    assert.equal(await page.locator('#ask-top .ask').count(),1);
+    assert.equal(await page.locator('#asks .ask').count(),3);
+    assert.equal(await page.getByRole('link',{name:'3 more decisions'}).isVisible(),true);
     assert.equal(m.p0,'3 P0');assert.ok(m.p0Visible,`the P0 count is on the first screen (font ${scale})`);
     assert.ok(m.statusOneLine,`the page status line is one line on a phone (font ${scale})`);
     // A long signing reason is cut to one line on a phone. More must appear and

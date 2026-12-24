@@ -1,6 +1,6 @@
 # The line under each question
 
-The shipped Today markup with 85 synthetic Asks, 49 of them with long values, in
+An earlier version of Today with 85 synthetic Asks, 49 of them with long values, in
 Chrome with reduced motion. The pictures come from
 `tests/today-ask-metadata.test.mjs`, which writes them to the folder named in
 `RIKUY_ASK_METADATA_SCREENSHOTS`. No request leaves the page.
@@ -23,4 +23,4 @@ Chrome with reduced motion. The pictures come from
 - The line wraps. Priority, reply-by time, age and owner are always in sight.
 - On a phone, **More** adds the status and item ID, and shows the question and what happens if nobody answers in full.
 - The words say when the time has passed; the amber only repeats it.
-- Three Asks with their choices still fit on the first 412x915 screen, also at a 112.5% root font.
+- These earlier pictures show three featured questions. Today now shows one, with the full consequence of leaving it unanswered and a link to the remaining decisions.

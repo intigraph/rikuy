@@ -90,8 +90,8 @@ describe('Needs you summary on a phone',{skip},()=>{
     {name:'one gate',rows:gates(1),status:'1 ask · questions and work waiting for you',heading:'1 other decision',notes:[NONE+'Go to the decision ↓'],links:['Go to the decision ↓']},
     {name:'many gates',rows:gates(8),status:'8 asks · questions and work waiting for you',heading:'8 other decisions',notes:[NONE+'Go to the decisions ↓'],links:['Go to the decisions ↓']},
     {name:'one question',rows:asks(1),status:'1 ask · 1 featured · questions and work waiting for you',heading:'No other decisions',notes:[],links:[]},
-    {name:'questions and one gate',rows:[...gates(1),...asks(2)],status:'3 asks · 2 featured · questions and work waiting for you',heading:'1 other decision',notes:[],links:['Go to the other decision ↓']},
-    {name:'questions and many more',rows:[...gates(6),...asks(5)],status:'11 asks · 3 featured · questions and work waiting for you',heading:'8 other decisions',notes:[],links:['Go to the other decisions ↓']}
+    {name:'questions and one gate',rows:[...gates(1),...asks(2)],status:'3 asks · 1 featured · 2 more ↓ · questions and work waiting for you',heading:'2 other decisions',notes:[],links:['2 more ↓']},
+    {name:'questions and many more',rows:[...gates(6),...asks(5)],status:'11 asks · 1 featured · 10 more ↓ · questions and work waiting for you',heading:'10 other decisions',notes:[],links:['10 more ↓']}
   ];
   for(const size of SIZES){
     const at=size.join('x');
@@ -105,26 +105,26 @@ describe('Needs you summary on a phone',{skip},()=>{
       assert.deepEqual(seen.links,links,'at most one link to the remaining section');
       assert.equal(seen.counts.length,/^\d/.test(heading)?1:0,'the remaining count is shown once');
       assert.deepEqual(seen.inspect,['asks',...(featured.length?['featured']:[]),'remaining']);
-      assert.deepEqual(seen.featured,featured.slice(0,3));
-      assert.deepEqual(seen.remaining,[...featured.slice(3),...gated],'every other row stays listed, in order');
+      assert.deepEqual(seen.featured,featured.slice(0,1));
+      assert.deepEqual(seen.remaining,[...featured.slice(1),...gated],'every other row stays listed, in order');
       assert.equal(seen.wide,false,'no horizontal scroll');
       await done();
     });
 
     test('the keyboard reaches the section, its evidence and back at '+at,async()=>{
       const {page,done}=await open(size,[...gates(6),...asks(3)]);
-      const link=page.getByRole('link',{name:'Go to the other decisions'});
+      const link=page.getByRole('link',{name:'8 more decisions'});
       await link.focus();
       assert.ok(await link.evaluate(n=>{const s=getComputedStyle(n);return s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2;}),'focus ring on the link');
       await page.keyboard.press('Enter');
       const top=await page.locator('#remaining-decisions').evaluate(n=>n.getBoundingClientRect().top);
       assert.ok(top>=-1&&top<size[1]/2,'the section is in view, top '+top);
       await page.keyboard.press('Tab');
-      const count=page.getByRole('button',{name:'6 other decisions · Inspect Other decisions'});
+      const count=page.getByRole('button',{name:'8 other decisions · Inspect Other decisions'});
       assert.ok(await count.evaluate(n=>n===document.activeElement),'the next stop is the section count');
       await page.keyboard.press('Enter');
       const proof=page.locator('dialog.evidence');
-      assert.deepEqual(await proof.locator('article h3').allTextContents(),gates(6).map(r=>r.title));
+      assert.deepEqual(await proof.locator('article h3').allTextContents(),[...asks(3).slice(1),...gates(6)].map(r=>r.title));
       await page.keyboard.press('Escape');
       assert.ok(await count.evaluate(n=>n===document.activeElement),'focus returns to the count');
       await done();

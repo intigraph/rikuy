@@ -124,8 +124,12 @@ describe('Change and risk below the urgent question',{skip},()=>{
   });
 
   test('one question, both trends and the owners share the first phone screen',async()=>{
-    const {page,draw,done}=await open(PHONE);
-    await draw('complete');
+    const {page,draw,shot,done}=await open(PHONE);
+    await draw('several');
+    await shot('several');
+    assert.equal(await page.locator('#ask-top .ask').count(),1);
+    assert.equal(await page.locator('#asks .ask').count(),5);
+    assert.equal(await page.getByRole('link',{name:'5 more decisions'}).isVisible(),true);
     // The system font, then a wide one where installed: wrapped lines must not
     // push the owners off the screen on a machine with other fonts.
     for(const wide of [false,true]){
