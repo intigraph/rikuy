@@ -6,7 +6,7 @@ export async function decodePendant(encoded){
   const bytes=Uint8Array.from(raw,c=>c.charCodeAt(0));if(await digest(bytes)!==encoded.sha256)throw new Refused('Pendant transport hash mismatch');return bytes;
 }
 export function attachSnapshot(root){
-  const doc=root.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);n.textContent=text;return n;};
+  const doc=root.ownerDocument,make=(tag,text)=>{const n=doc.createElement(tag);if(tag==='button')n.className='rk-choice';n.textContent=text;return n;};
   const status=make('p','Read-only cached graph; separate from the admitted decision ask snapshot.'),load=make('button','Open retained graph snapshot'),input=make('textarea',''),run=make('button','Query cached graph'),output=make('pre','');input.value='SELECT ?s ?p ?o WHERE { ?s ?p ?o } LIMIT 10';run.disabled=true;root.append(status,load,input,run,output);
   let worker,sequence=0;const pending=new Map();
   const call=data=>new Promise((resolve,reject)=>{const id=++sequence,timer=setTimeout(()=>{pending.delete(id);reject(Error('Native explorer deadline'));},30000);pending.set(id,{resolve,reject,timer});worker.postMessage({id,...data});});

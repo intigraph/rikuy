@@ -12,6 +12,8 @@ await cp(resolve(root,'web/today/home.html'),resolve(out,'today/index.html'));
 await mkdir(resolve(out,'theme'),{recursive:true});
 for(const file of ['tokens.css','theme.css']){
   await cp(resolve(root,'web/theme',file),resolve(out,'theme',file));
+  // Offline cache entries must stay flat within the worker's own scope.
+  await cp(resolve(root,'web/theme',file),resolve(out,'offline',file));
 }
 // One token source: Today wears the console tokens proved on the demo.
 await cp(resolve(root,'web/console/tokens.css'),resolve(out,'today/tokens.css'));
