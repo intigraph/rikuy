@@ -230,6 +230,16 @@ export function verifyRelease(path,pin){
   return release;
 }
 
+function writeRelease(directory,release){
+  const fonts=join(directory,'fonts');
+  mkdirSync(directory);chmodSync(directory,0o755);
+  for(const [path,bytes] of release.files){
+    if(path.startsWith('fonts/')&&!stat(fonts)){mkdirSync(fonts);chmodSync(fonts,0o755);}
+    writeFileSync(join(directory,path),bytes,{flag:'wx'});
+    chmodSync(join(directory,path),0o644);
+  }
+}
+
 /** Write <out>/<version>-<digest>/ and its archive. Never changes a release that exists. */
 export function buildRelease({source,out,version}){
   const release=compose(version,readSource(source)),archive=encodeArchive(release);
@@ -247,13 +257,8 @@ export function buildRelease({source,out,version}){
   const staging=mkdtempSync(join(out,'.theme-'));
   try{
     if(!haveDirectory){
-      const next=join(staging,release.name),fonts=join(next,'fonts');
-      mkdirSync(next);chmodSync(next,0o755);
-      for(const [path,bytes] of release.files){
-        if(path.startsWith('fonts/')&&!stat(fonts)){mkdirSync(fonts);chmodSync(fonts,0o755);}
-        writeFileSync(join(next,path),bytes,{flag:'wx'});
-        chmodSync(join(next,path),0o644);
-      }
+      const next=join(staging,release.name);
+      writeRelease(next,release);
       verifyRelease(next,pin);
       renameSync(next,directory);
     }
@@ -272,6 +277,9 @@ export function readLock(path){
   let lock;
   try{lock=JSON.parse(text(readRegular(path),'lock'));}
   catch(error){if(error instanceof ThemeError)throw error;refuse('lock is not JSON');}
+  return validateLock(lock);
+}
+function validateLock(lock){
   need(hasKeys(lock,['schema','tag','commit','version','bundle','previous']),'lock has missing or unknown fields');
   need(lock.schema==='rikuy-theme-lock/1','lock is not a rikuy-theme-lock/1 file');
   need(typeof lock.tag==='string'&&lock.tag.startsWith('rikuy-v')&&VERSION.test(lock.tag.slice(7)),'lock tag must be rikuy-vX.Y.Z');
@@ -299,14 +307,39 @@ export function rollbackTarget({lock:path,theme}){
   return verifyRelease(join(theme,releaseName(previous.version,previous.bundle)),previous);
 }
 
+/** Make a first page only. Updates to an existing page need its own review. */
+export function createStarter({release:path,version,bundle,tag,commit,out}){
+  const pin=validateLock({schema:'rikuy-theme-lock/1',tag,commit,version,bundle,previous:null});
+  const release=verifyRelease(path,pin);
+  const template=readFileSync(new URL('../web/starter.html',import.meta.url),'utf8');
+  const link='<link rel="stylesheet" href="theme/theme.css">';
+  need(template.split(link).length===2,'expected one theme link in starter.html');
+  const prefix=`./theme/${release.name}/`;
+  const links=release.manifest.styles.map(file=>`<link rel="stylesheet" href="${prefix}${file}">`);
+  const html=template.replace(link,links.join('\n')).replace('href="theme/tokens-alt.css"',`href="${prefix}tokens-alt.css"`);
+  const theme=join(out,'theme'),lock=join(out,'theme.lock.json'),page=join(out,'index.html');
+  // Exclusive creation keeps an existing page (including an empty folder) intact.
+  mkdirSync(out);
+  try{
+    mkdirSync(theme);
+    writeRelease(join(theme,release.name),release);
+    writeFileSync(lock,JSON.stringify(pin,null,2)+'\n',{flag:'wx'});
+    verifyLock({lock,theme});
+    writeFileSync(page,html,{flag:'wx'});
+  }catch(error){rmSync(out,{recursive:true,force:true});throw error;}
+  return {page,lock,styles:release.manifest.styles.map(file=>prefix+file)};
+}
+
 // ---- command line --------------------------------------------------------------
 const USAGE=`usage:
   node scripts/package-theme.mjs build --source DIR --out DIR --version X.Y.Z
   node scripts/package-theme.mjs verify --release DIR|TAR --version X.Y.Z --bundle SHA256 [--source DIR]
+  node scripts/package-theme.mjs starter --release DIR|TAR --version X.Y.Z --bundle SHA256 --tag TAG --commit SHA --out NEW_DIR
   node scripts/package-theme.mjs verify-lock --lock FILE --theme DIR
   node scripts/package-theme.mjs rollback --lock FILE --theme DIR`;
 const summary=({name,manifest:{version,bundle,styles}})=>({release:name,version,bundle,styles});
 const COMMANDS={
+  starter:{needs:['release','version','bundle','tag','commit','out'],run:createStarter},
   build:{needs:['source','out','version'],run(options){
     const {release,directory,archive,archiveSha256}=buildRelease(options);
     return {...summary(release),directory,archive,archiveSha256};

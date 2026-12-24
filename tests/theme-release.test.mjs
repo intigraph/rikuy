@@ -321,3 +321,34 @@ test('the theme in this repository can be packaged',{skip:existsSync(join(realTh
   const release=compose('0.0.0',readSource(realTheme));
   verifyFiles(release.name,release.files,pinOf(release));
 });
+
+test('starter copies verified bytes, ordered local styles and a first lock from either input',t=>{
+  const {root,directory,archive,release,pin}=setup(t,{...PLAIN,...FONTS});
+  const commit='b'.repeat(40),tag='rikuy-v2.0.0';
+  for(const [name,input] of [['folder',directory],['tar',archive]]){
+    const out=join(root,name),theme=join(out,'theme'),lock=join(out,'theme.lock.json');
+    const args=['starter','--release',input,'--out',out,'--version',pin.version,'--bundle',pin.bundle,'--tag',tag,'--commit',commit];
+    const result=run(...args);
+    assert.equal(result.status,0,result.stderr);
+    const html=readFileSync(join(out,'index.html'),'utf8'),prefix='./theme/'+release.name+'/';
+    assert.deepEqual([...html.replace(/<!--[\s\S]*?-->/g,'').matchAll(/rel="stylesheet" href="([^"]+)"/g)].map(m=>m[1]),
+      ['fonts.css','tokens.css','theme.css'].map(file=>prefix+file));
+    assert.ok(html.includes(prefix+'tokens-alt.css'));
+    assert.deepEqual(JSON.parse(readFileSync(lock,'utf8')),{schema:'rikuy-theme-lock/1',tag,commit,...pin,previous:null});
+    assert.deepEqual(verifyLock({lock,theme}).current.files,release.files);
+    writeFileSync(join(out,'index.html'),'my page');
+    assert.equal(run(...args).status,1);
+    assert.equal(readFileSync(join(out,'index.html'),'utf8'),'my page');
+  }
+});
+
+test('starter refuses incorrect pins or changed files before creating the page',t=>{
+  const {root,directory,pin}=setup(t),out=join(root,'page');
+  const start=(bundle,commit)=>run('starter','--release',directory,'--out',out,'--version',pin.version,
+    '--bundle',bundle,'--tag','rikuy-v1.0.0','--commit',commit);
+  assert.equal(start('0'.repeat(64),'a'.repeat(40)).status,1);
+  assert.equal(start(pin.bundle,'main').status,1);
+  writeFileSync(join(directory,'theme.css'),'changed');
+  assert.equal(start(pin.bundle,'a'.repeat(40)).status,1);
+  assert.equal(existsSync(out),false);
+});
