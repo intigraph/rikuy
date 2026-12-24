@@ -7,6 +7,6 @@ input::file-selector-button {
   color: var(--c-field); background: var(--c-cord); border: none;
   border-radius: 4px 24px 24px 4px; font: inherit; cursor: pointer;
 }
-.scroll table { width: 100%; }
+.scroll table { width: 100%; overflow-wrap: normal; }
 .scroll :is(th,td) { vertical-align: top; }
 pre { white-space: pre-wrap; background: var(--c-panel); padding: 1rem; }

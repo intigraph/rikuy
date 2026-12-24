@@ -21,7 +21,24 @@ try{
  await page.locator('#file').setInputFiles({name:'fixture.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
  await page.waitForFunction(()=>document.querySelector('#status').textContent.startsWith('OBSERVED'));
  assert.equal(await page.locator('#daily tr').count(),1);assert.match(await page.locator('#cohorts').textContent(),/100%/);assert.match(await page.locator('#unknown').textContent(),/coverage 0\/1/);assert.equal(await page.locator('#attempts img').count(),0);
- for(const width of [1280,390]){await page.setViewportSize({width,height:800});assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'tables scroll inside the page');}
+ for(const width of [320,390,1280]){
+  await page.setViewportSize({width,height:844});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'tables scroll inside the page');
+  const splitWords=await page.locator('table th, table td').evaluateAll(cells=>{
+   const split=[];
+   for(const cell of cells){
+    const text=cell.firstChild;
+    for(const {0:word,index} of text.data.matchAll(/[a-z]+/gi)){
+     const range=new Range();
+     range.setStart(text,index);
+     range.setEnd(text,index+word.length);
+     if(range.getClientRects().length>1)split.push(word);
+    }
+   }
+   return split;
+  });
+  assert.deepEqual(splitWords,[],`words split across lines in tables at ${width}px`);
+ }
  await page.locator('#file').setInputFiles({name:'bad.json',mimeType:'application/json',buffer:Buffer.from('{}')});
  await page.waitForFunction(()=>document.querySelector('#status').textContent.includes('stale'));assert.equal(await page.locator('#daily tr').count(),1,'failed read retains previous result');
  assert.deepEqual(errors,[]);assert.deepEqual(remote,[]);
