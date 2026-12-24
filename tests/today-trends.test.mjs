@@ -167,6 +167,8 @@ describe('Change and risk below the urgent question',{skip},()=>{
     assert.match(text,/unassigned · in_progress · due 2026-01-07.*Owner demo-owner · blocked.*Owner demo-owner · blocked/s);
     await draw('complete',false);
     await page.keyboard.press('Escape');
+    // The close event is its own task; it removes the dialog and returns focus.
+    await proof.waitFor({state:'detached'});
     assert.ok(await owners.evaluate(n=>n===document.activeElement),'focus returns to the redrawn line');
     await page.keyboard.press('Tab');
     await page.keyboard.press('Enter');
@@ -178,6 +180,7 @@ describe('Change and risk below the urgent question',{skip},()=>{
     await owners.press('Enter');
     assert.match(await proof.textContent(),/STALE · last successful read/);
     await page.keyboard.press('Escape');
+    await proof.waitFor({state:'detached'});
     await draw('partial',false);
     await owners.tap();
     assert.match(await proof.textContent(),/Incomplete coverage\. Additional items and owners UNKNOWN\./);
