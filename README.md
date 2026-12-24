@@ -77,6 +77,12 @@ connected, each of its panels says *Unavailable*. Stop the demo with Ctrl-C.
 The recording builds the real client and checks the sample rows. It also shows
 a row from the wrong source being refused. [Reproduce it](docs/demos/terminal.md).
 
+## Reuse the theme
+
+Open the [starter](web/starter.html) or [gallery](web/theme/gallery/index.html)
+from a local checkout. [Start a new page](docs/theme-release.md#start-a-new-page)
+with pinned styles that work offline.
+
 ## On your own data
 
 | You want to | Start here |
