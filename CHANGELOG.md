@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.2](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.1...rikuy-v0.17.2) (2026-12-24)
+
+
+### Bug Fixes
+
+* **web:** keep phone tabs visible and separate return links ([#185](https://github.com/intigraph/rikuy/issues/185)) ([948b433](https://github.com/intigraph/rikuy/commit/948b4337d10969b074bdaa0f025310d5fe79d597))
+* **web:** use plain words, local time and the shared theme on Legacy ([#187](https://github.com/intigraph/rikuy/issues/187)) ([38f34b9](https://github.com/intigraph/rikuy/commit/38f34b9408ec8a25efc8fd5ede7ed88289bd3cb0))
+
 ## [0.17.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.0...rikuy-v0.17.1) (2026-12-24)
 
 
