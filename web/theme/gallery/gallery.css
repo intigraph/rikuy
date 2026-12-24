@@ -1,0 +1,28 @@
+/* Layout of the gallery page only: where examples sit, never how a part looks.
+   Looks belong to ../theme.css and colours to ../tokens.css. */
+.gallery-board,.gallery-reading,.gallery-states,.gallery-guide{display:grid;grid-template-columns:minmax(0,1fr);gap:0 24px}
+.gallery-row{display:flex;flex-wrap:wrap;gap:8px}
+.gallery-row>p{margin:0}
+.gallery-spaced{margin:12px 0}
+.gallery-plain{min-width:0;padding:0;border:0}
+.gallery-manual{margin-top:72px}
+.gallery-manual>section{scroll-margin-top:16px}
+
+/* Example panels count from 01 inside their own group. */
+.gallery-states{gap:14px 20px;align-items:start;margin:12px 0;counter-reset:rk-panel}
+.gallery-guide{margin:0 0 8px}
+.gallery-guide>div{margin:0 0 8px}
+.gallery-guide dd{margin:0}
+.gallery-guide dt{font-weight:600}
+.gallery-code{max-width:100%;margin:0 0 12px;overflow-x:auto;font-size:.8125rem;line-height:1.5}
+
+/* A real sheet covers the page. These are held open, in place, to compare. */
+.gallery-held{position:static;width:auto;margin:0;max-height:none}
+
+@media(min-width:900px){
+  .gallery-board{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr)}
+  .gallery-board>.gallery-full{grid-column:1/-1}
+  .gallery-reading{grid-template-columns:10rem minmax(0,1fr)}
+  .gallery-states{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .gallery-guide{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
