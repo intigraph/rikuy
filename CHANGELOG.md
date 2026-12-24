@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.15.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.14.1...rikuy-v0.15.0) (2026-12-24)
+
+
+### Features
+
+* **theme:** add a shared theme package with tokens and parts ([#167](https://github.com/intigraph/rikuy/issues/167)) ([c5cde24](https://github.com/intigraph/rikuy/commit/c5cde2449ecb6f3705dd2ca999233f7ebc3bd874))
+* **today:** keep a plain choice on the phone until it is recorded ([#161](https://github.com/intigraph/rikuy/issues/161)) ([705d532](https://github.com/intigraph/rikuy/commit/705d532a468e04c9f4955b6d1a1c340a8ee207c6))
+* **today:** separate a recommendation from an answer on the phone card ([#163](https://github.com/intigraph/rikuy/issues/163)) ([6a9e363](https://github.com/intigraph/rikuy/commit/6a9e36389388852a7ff2bef1d01374d71482421d))
+
+
+### Bug Fixes
+
+* **today:** read em dash choices and mark only an explicit recommendation ([#158](https://github.com/intigraph/rikuy/issues/158)) ([bffcb9c](https://github.com/intigraph/rikuy/commit/bffcb9cb3e81369157912089d1f8a01b91ed4537))
+* **today:** say when a choice is only saved and show its result ([#162](https://github.com/intigraph/rikuy/issues/162)) ([ae8b62a](https://github.com/intigraph/rikuy/commit/ae8b62aef17ac8355673679c6ebad16c3d418058))
+* **today:** theme the choice buttons and the confirm sheet ([#160](https://github.com/intigraph/rikuy/issues/160)) ([50ae58c](https://github.com/intigraph/rikuy/commit/50ae58c60989924aa1d2621a2299c41cea727020))
+
 ## [0.14.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.14.0...rikuy-v0.14.1) (2026-12-23)
 
 
