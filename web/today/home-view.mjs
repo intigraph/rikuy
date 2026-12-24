@@ -45,10 +45,10 @@ const decisionReason=()=>askDecisionAdapter?'Checking signing admission…':NOT_
 // visible reason until an admitted adapter mounts the signed Deck controls.
 // On a phone the question and its Why lines are line-clamped, and the signing
 // reason is one line (look.css). The More toggle on the meta line expands all
-// three in place, and shows only when something is clipped, so a long reason
-// can be read on a touch screen where a title tooltip never appears. The phone
-// meta line keeps priority, the reply-by time, age and owner in sight; More
-// also shows the status and item ID that wait there.
+// three in place, so a long reason can be read on a touch screen where a title
+// tooltip never appears. It also shows the status and item ID, which look.css
+// puts away on every phone card, so a phone always offers it. Elsewhere it
+// shows only when something is clipped.
 function clampToggle(card){
   const button=el('button','More','clamp-more');button.type='button';button.hidden=true;button.setAttribute('aria-expanded','false');
   button.addEventListener('click',()=>{const open=card.classList.toggle('unclamped');button.textContent=open?'Less':'More';button.setAttribute('aria-expanded',String(open));});
@@ -56,7 +56,7 @@ function clampToggle(card){
 }
 function checkClamp(card){
   const button=card.querySelector('.clamp-more');if(!button)return;
-  button.hidden=!card.classList.contains('unclamped')&&!([...card.querySelectorAll('.ask-meta>[data-field]')].some(n=>getComputedStyle(n).display==='none')||[...card.querySelectorAll('.q,.decision-why')].some(n=>n.scrollHeight>n.clientHeight+1)||[...card.querySelectorAll('.decision-status')].some(n=>n.scrollWidth>n.clientWidth+1));
+  button.hidden=!card.classList.contains('unclamped')&&!(globalThis.matchMedia?.('(max-width:600px)').matches||[...card.querySelectorAll('.q,.decision-why')].some(n=>n.scrollHeight>n.clientHeight+1)||[...card.querySelectorAll('.decision-status')].some(n=>n.scrollWidth>n.clientWidth+1));
 }
 let clampWatch;
 function watchClamps(){
