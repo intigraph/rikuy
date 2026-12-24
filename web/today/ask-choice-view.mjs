@@ -66,8 +66,9 @@ function follow(doc,item){
   for(const type of ['pointerdown','wheel','touchmove','keydown'])doc.addEventListener(type,unfollow,{once:true,capture:true,passive:true});
 }
 // Scrolls only as far as needed, and never moves focus. The top wins if the
-// status and its buttons do not fit together.
+// status and its buttons do not fit together. Without a layout there is no view.
 function reveal(first,last){
+  if(!first.getBoundingClientRect)return;
   const view=first.ownerDocument.defaultView,edge=12,top=first.getBoundingClientRect().top-edge;
   const below=last.getBoundingClientRect().bottom+edge-view.document.documentElement.clientHeight;
   const by=Math.min(top,Math.max(below,0));
