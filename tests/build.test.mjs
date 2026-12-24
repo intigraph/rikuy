@@ -24,8 +24,10 @@ test('only the shared styles ship from the theme directory, byte for byte',async
  const styles = ['theme.css','tokens.css'];
  assert.deepEqual((await readdir('dist/theme')).sort(),styles);
  for (const name of styles) {
-  assert.deepEqual(await readFile('dist/offline/'+name),await readFile('web/theme/'+name));
-  assert.deepEqual(await readFile('dist/theme/'+name),await readFile('web/theme/'+name));
+  const source = await readFile('web/theme/'+name);
+  for (const dir of ['theme','offline','deck','enroll']) {
+   assert.deepEqual(await readFile(`dist/${dir}/${name}`),source);
+  }
  }
 });
 
@@ -71,4 +73,41 @@ test('the demo root serves the brief with the synthetic rows entry point, not th
   assert.equal((await (await fetch(`${origin}/demo-rows.json`)).json()).length,3);
   assert.match(await (await fetch(`${origin}/today/`)).text(),/Needs you/);
  }finally{child.kill();}
+});
+
+function references(path, file) {
+  if (path.endsWith('.webmanifest')) {
+    const {start_url, icons} = JSON.parse(file);
+    return [start_url, ...icons.map(icon => icon.src)];
+  }
+  const pattern = path.endsWith('.html') ? /\b(?:src|href)\s*=\s*["']([^"']+)["']/gi
+    : path.endsWith('.css') ? /(?:@import\s+["']|url\(\s*["']?)([^"')\s]+)/gi
+    : /\b(?:from\s*|import\s*\(?\s*)["']([^"']+)["']/g;
+  return Array.from(file.matchAll(pattern), match => match[1]);
+}
+
+test('Deck, enrollment and offline assets stay within their served paths', async () => {
+  execFileSync(process.execPath, ['scripts/build.mjs']);
+  const origin = 'https://example.test';
+  for (const page of ['deck', 'enroll', 'offline']) {
+    // Offline shares its host with Today and lazy-loads its privacy module.
+    const served = page === 'offline'
+      ? /^\/(offline\/|today\/[\w-]+\.mjs$|(?:knowledge\/)?index\.html$)/
+      : /^\/(deck|enroll)\//;
+    const pending = new Set([`/${page}/index.html`]);
+    for (const path of pending) {
+      const file = await readFile('dist' + path, 'utf8');
+      for (const ref of references(path, file)) {
+        if (ref.startsWith('#') || ref.startsWith('data:')) continue;
+        const url = new URL(ref, origin + path);
+        const target = decodeURIComponent(url.pathname);
+        const context = path + ' loads ' + ref;
+        assert.equal(url.origin, origin, context);
+        assert.match(target, served, context);
+        assert.ok(!target.split('/').includes('..'), context);
+        await access('dist' + target);
+        if (/\.(?:css|m?js|webmanifest)$/.test(target)) pending.add(target);
+      }
+    }
+  }
 });

@@ -6,7 +6,7 @@ import {ask, boundary, freshItem, who} from '../tests/deck-fixture.mjs';
 import {handoffUrl} from '../web/deck/handoff.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
 
-const source = name => readFile(new URL('../web/deck/' + name, import.meta.url), 'utf8');
+const source = name => readFile(new URL('../dist/deck/' + name, import.meta.url), 'utf8');
 const preview = await source('index.html');
 assert.equal(preview.match(/connect-src[^;"]*/g)?.join(), "connect-src 'none'");
 const origin = who.origin;
@@ -59,15 +59,11 @@ try {
         const body = enabled ? preview.replace("connect-src 'none'", "connect-src 'self'") : preview;
         return route.fulfill({contentType: 'text/html', body});
       }
-      if (url.origin === origin && req.method() === 'GET' && req.resourceType() === 'stylesheet'
-          && ['/theme/theme.css', '/theme/tokens.css'].includes(url.pathname)) {
-        return route.fulfill({contentType: 'text/css', body: await readFile(new URL('../web' + url.pathname, import.meta.url))});
-      }
       if (url.origin === origin && req.method() === 'GET' && ['script', 'stylesheet'].includes(req.resourceType())
-          && /^\/deck\/([a-z-]+\.mjs|style\.css)$/.test(url.pathname)) {
+          && /^\/deck\/([a-z-]+\.mjs|(?:style|theme|tokens)\.css)$/.test(url.pathname)) {
         const name = url.pathname.slice('/deck/'.length);
         const body = enabled && name === 'config.mjs' ? adapter : await source(name);
-        return route.fulfill({contentType: name === 'style.css' ? 'text/css' : 'text/javascript', body});
+        return route.fulfill({contentType: name.endsWith('.css') ? 'text/css' : 'text/javascript', body});
       }
       if (enabled && url.origin === origin && req.method() === 'POST' && !url.search) {
         calls.push([url.pathname, req.postData()]);

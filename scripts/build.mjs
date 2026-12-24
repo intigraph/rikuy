@@ -10,10 +10,11 @@ for(const name of ['knowledge','offline','enroll','deck','today','economics'])aw
 await cp(resolve(root,'web/today/home.html'),resolve(out,'today/index.html'));
 // Publish only the shared styles, keeping the relative token import intact.
 await mkdir(resolve(out,'theme'),{recursive:true});
-for(const file of ['tokens.css','theme.css']){
-  await cp(resolve(root,'web/theme',file),resolve(out,'theme',file));
-  // Offline cache entries must stay flat within the worker's own scope.
-  await cp(resolve(root,'web/theme',file),resolve(out,'offline',file));
+// Offline needs flat cache entries. Deck and enrollment cannot serve /theme/.
+for (const dir of ['theme', 'offline', 'deck', 'enroll']) {
+  for (const file of ['tokens.css', 'theme.css']) {
+    await cp(resolve(root, 'web/theme', file), resolve(out, dir, file));
+  }
 }
 // One token source: Today wears the console tokens proved on the demo.
 await cp(resolve(root,'web/console/tokens.css'),resolve(out,'today/tokens.css'));
