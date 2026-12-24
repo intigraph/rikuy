@@ -15,6 +15,6 @@ try{
     const dispose=attachSnapshot(document.getElementById('cached-graph'));window.addEventListener('pagehide',dispose,{once:true});
     status.textContent='Ready · This device can save decisions offline.';
     install.disabled=!config.installCache;
-    install.onclick=async()=>{install.disabled=true;try{await installCache(config);status.textContent='Offline cache installation requested; wait for browser activation before disconnecting';}catch(error){status.textContent=error.message;install.disabled=false;}};
+    install.onclick=async()=>{install.disabled=true;try{await installCache(config);status.textContent='Stay connected until your browser finishes setting up offline access.';}catch(error){status.textContent=error.message;install.disabled=false;}};
   }
 }catch(error){status.textContent='Unavailable · '+error.message;}
