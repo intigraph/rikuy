@@ -39,6 +39,7 @@ const card=()=>page.locator('#ask-top .ask, #asks .ask');
 const open=async()=>{await page.goto(origin+'/today/demo-choice/');await page.getByRole('button',{name:'Verify',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.decision-choice').disabled);};
 // The open sheet names the card, the option and the result, sits at the bottom
 // within thumb reach, and starts on its one main button.
+const nextStep='Next: your answer is saved on this phone, then sent. This card says “Recorded” only after the service confirms it. Until then it waits here with Retry, and you cannot change it.';
 const confirmLook=async()=>{
   await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState==='finished'));
   const look=await page.evaluate(()=>{
@@ -54,7 +55,7 @@ const confirmLook=async()=>{
       font:css(main).fontFamily===css(document.querySelector('.decision-choice')).fontFamily};
   });
   const {heights,...rest}=look;
-  assert.deepEqual(rest,{name:'Confirm your choice',about:['Choose the next step (Verify / Wait / Stop)','Verify','Next: your answer is saved and this card locks.'],
+  assert.deepEqual(rest,{name:'Confirm your choice',about:['Choose the next step (Verify / Wait / Stop)','Verify',nextStep],
     bottom:true,width:true,fits:true,mainOnly:true,focus:true,font:true});
   assert.ok(heights.every(h=>h>=48),'48 px targets: '+heights);
 };
@@ -83,7 +84,7 @@ try{
     await enabled.nth(index).tap();
     assert.equal(await page.locator('dialog .choice-option').textContent(),text);
     const sent=page.waitForRequest(origin+'/demo-choice');
-    await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
+    await page.getByRole('button',{name:'Save and send',exact:true}).tap();
     assert.deepEqual((await sent).postDataJSON().option,{index,text});
     await page.getByText('Recorded: '+text,{exact:false}).waitFor();
   }
@@ -98,7 +99,7 @@ try{
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'full labels fit the phone');
     await enabled.nth(index).tap();
     const sent=page.waitForRequest(origin+'/demo-choice');
-    await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
+    await page.getByRole('button',{name:'Save and send',exact:true}).tap();
     assert.deepEqual((await sent).postDataJSON().option,{index,text});
     await page.getByText('Recorded: '+text,{exact:false}).waitFor();
   }
@@ -162,8 +163,8 @@ try{
   await page.getByRole('button',{name:'Cancel',exact:true}).click();
   await page.emulateMedia({reducedMotion:null});
   await page.getByRole('button',{name:'Verify',exact:true}).click();mode='delay';
-  await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
-  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='Sending: Verify Saved on this phone.');
+  await page.getByRole('button',{name:'Save and send',exact:true}).evaluate(button=>{button.click();button.click();});
+  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='Sending: Verify Saved on this phone, not recorded yet.');
   await page.evaluate(async()=>{
     const {renderAsks}=await import('/today/home-view.mjs');
     renderAsks({rows:[{id:'sample-choice',item:'https://example.test/item/sample-choice',revision:3,title:'Choose the next step (Verify / Wait / Stop)',status:'open',priority:1,created:'2026-12-01T00:00:00Z',gates:['ask-type'],options:'',rec:''}],incomplete:false},null,Date.now());
@@ -206,7 +207,7 @@ try{
   }));
   const choose=async(text='Verify')=>{
     await page.getByRole('button',{name:text,exact:true}).click();
-    await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
+    await page.getByRole('button',{name:'Save and send',exact:true}).evaluate(button=>{button.click();button.click();});
   };
   const looks=async(state,headline,at=card())=>{
     assert.equal(await at.evaluate(n=>n.dataset.choiceState??n.querySelector('.saved-status').dataset.choiceState),state);
@@ -341,6 +342,107 @@ try{
     }
     assert.equal(await card().locator('.decision-choice:enabled').count(),expected==='Choose an option to record'?3:0);
   }
+  // On each phone size the result and its button come into view after the sheet
+  // closes. Focus moves once, to the result, and later updates move nothing.
+  const inView=async(step,...parts)=>{
+    const nodes=await Promise.all(parts.map(part=>part.elementHandle()));
+    await page.waitForFunction(nodes=>nodes.every(n=>{const {top,bottom}=n.getBoundingClientRect();return n.isConnected&&bottom>top&&top>=0&&bottom<=document.documentElement.clientHeight;}),nodes,{timeout:5000})
+      .catch(async()=>assert.fail(step+' is not in view: '+JSON.stringify(await Promise.all(parts.map(part=>part.boundingBox())))));
+  };
+  const atRest=()=>page.evaluate(async()=>{for(let y,since=performance.now();performance.now()-since<300;){if(y!==scrollY){y=scrollY;since=performance.now();}await new Promise(requestAnimationFrame);}});
+  const place=()=>page.evaluate(()=>({y:Math.round(scrollY),focus:document.activeElement.textContent}));
+  const onResult=()=>page.evaluate(()=>document.activeElement.classList.contains('decision-status'));
+  const again=()=>card().locator('.choice-saved').getByRole('button',{name:'Retry',exact:true});
+  const waits=text=>status().filter({hasText:'Waiting to send: '+text+' Saved on this phone, not recorded yet. It will be sent again.'}).waitFor();
+  const says=text=>page.getByText('Recorded: '+text,{exact:true}).waitFor();
+  const begin=async next=>{mode=next;posts=0;bodies=[];revision=3;await open();};
+  const spyScroll=()=>page.evaluate(()=>{window.scrolls=[];const real=window.scrollTo;window.scrollTo=o=>{window.scrolls.push(o.behavior);real.call(window,o);};});
+  for(const viewport of [{width:320,height:568},{width:390,height:844}]){
+    const size=viewport.width+'x'+viewport.height+' ';
+    await page.setViewportSize(viewport);
+    // Offline: the sheet promises only a local save, then the wait and Retry show.
+    await begin('offline');await spyScroll();
+    await page.getByRole('button',{name:'Verify',exact:true}).tap();
+    await confirmLook();
+    await inView(size+'sheet',page.locator('dialog .choice-next'),page.locator('dialog .choice-submit'),page.locator('dialog .choice-cancel'));
+    if(shots)await page.screenshot({path:shots+`/confirm-${viewport.width}.png`});
+    await page.getByRole('button',{name:'Save and send',exact:true}).tap();
+    await waits('Verify');
+    await inView(size+'waiting result',status(),again());
+    assert.equal(await onResult(),true,'focus is on the result');
+    if(viewport.width===320)assert.ok((await page.evaluate(()=>window.scrolls)).includes('smooth'),'the small phone had to scroll');
+    assert.equal(await card().getByText('Retry sends this same choice now.',{exact:true}).isVisible(),true);
+    await phoneFits(size+'waiting');assert.equal(posts,1);
+    if(shots)await page.screenshot({path:shots+`/waiting-${viewport.width}.png`});
+    // An automatic try and a refresh are not the reader's: no scroll, no focus.
+    await page.waitForTimeout(2100);
+    await page.locator('body').press('Home');
+    await page.waitForFunction(()=>scrollY===0);
+    await page.getByRole('button',{name:/^Open record/}).first().focus();
+    const before=await place();
+    const automatic=page.waitForEvent('requestfailed');
+    await page.evaluate(()=>dispatchEvent(new Event('online')));
+    await automatic;await atRest();
+    assert.deepEqual(await place(),before,'an automatic try moves nothing');
+    await drawCard({revision:3});await waits('Verify');await atRest();
+    assert.equal((await place()).y,before.y,'a refresh does not scroll');
+    // Retry by keyboard: one more request with the same bytes, then Recorded.
+    const sent=posts;assert.ok(sent>=2);
+    mode='recorded';await again().focus();await page.keyboard.press('Enter');
+    await says('Verify');await inView(size+'recorded result',status());
+    assert.equal(posts,sent+1,'one send for one Retry');assert.equal(new Set(bodies).size,1,'the same bytes each time');assert.deepEqual(await saved(),[]);
+    // By keyboard alone, with reduced motion: the same place, without movement.
+    await page.emulateMedia({reducedMotion:'reduce'});
+    await begin('offline');await spyScroll();
+    await page.getByRole('button',{name:'Verify',exact:true}).focus();await page.keyboard.press('Enter');
+    await page.locator('dialog').waitFor();await page.keyboard.press('Enter');
+    await waits('Verify');await inView(size+'reduced motion result',status(),again());
+    assert.equal(await onResult(),true);assert.equal(posts,1);
+    assert.ok((await page.evaluate(()=>window.scrolls)).every(behavior=>behavior==='instant'),'reduced motion: no smooth scroll');
+    mode='recorded';await again().tap();await says('Verify');assert.equal(posts,2);
+    await page.emulateMedia({reducedMotion:null});
+    // A reader who scrolls away while it is sent is not pulled back.
+    await begin('delay');await choose();
+    await status().filter({hasText:'Sending: Verify Saved on this phone, not recorded yet.'}).waitFor();
+    await inView(size+'sending result',status());
+    await page.evaluate(()=>{document.body.style.paddingBottom='2000px';});
+    await page.mouse.move(viewport.width/2,viewport.height/2);
+    await atRest();const start=await page.evaluate(()=>scrollY);
+    await page.mouse.wheel(0,300);
+    await page.waitForFunction(y=>Math.abs(scrollY-y)>50,start);
+    await atRest();
+    const away=await page.evaluate(()=>scrollY);
+    release();await says('Verify');await atRest();
+    assert.equal(await page.evaluate(()=>scrollY),away,'no pull back after a scroll');assert.equal(posts,1);
+    // The phone cannot store it: nothing is sent until a retry can save it.
+    await begin('recorded');
+    await page.evaluate(()=>{window.realAdd=IDBObjectStore.prototype.add;IDBObjectStore.prototype.add=function(){this.transaction.abort();};});
+    await choose();
+    await status().filter({hasText:'Not saved: Verify This phone could not save your choice, so nothing was sent.'}).waitFor();
+    await inView(size+'unsaved result',status(),again());
+    assert.equal(posts,0);assert.deepEqual(await saved(),[]);
+    await page.evaluate(()=>{IDBObjectStore.prototype.add=window.realAdd;});
+    await again().tap();await says('Verify');assert.equal(posts,1);
+    // The card changed. The refresh replaces the card, and the result still shows.
+    await begin(409);await choose();
+    await status().filter({hasText:'This card changed'}).waitFor();
+    await inView(size+'changed result',status(),card().getByRole('button',{name:'Drop my choice',exact:true}));
+    assert.equal(posts,1);
+    await card().getByRole('button',{name:'Drop my choice',exact:true}).tap();
+    await status().filter({hasText:'Choose an option to record'}).waitFor();assert.deepEqual(await saved(),[]);
+    // Later is sent like an answer, and the question stays open.
+    await begin('offline');
+    await page.getByRole('button',{name:'Later',exact:true}).tap();
+    assert.equal(await page.locator('dialog .choice-next').textContent(),nextStep.replace('your answer','“Later”')+' The question stays open.');
+    await inView(size+'Later sheet',page.locator('dialog .choice-next'),page.locator('dialog .choice-submit'));
+    await page.getByRole('button',{name:'Save and send',exact:true}).tap();
+    await waits('Later');await inView(size+'waiting Later',status(),again());
+    mode='recorded';await again().tap();await says('Later');
+    assert.match(await card().locator('.choice-detail').textContent(),/The question stays open\.$/);
+    assert.equal(posts,2);assert.equal(new Set(bodies).size,1);assert.deepEqual(JSON.parse(bodies[0]).option,{index:3,text:'Later'});
+    console.log('PASS '+size+'confirm, waiting, Retry, recorded, unsaved, changed and Later in view');
+  }
+  await page.setViewportSize({width:390,height:844});mode='recorded';
   await open();
   await page.clock.install({time:new Date('2026-01-01T00:00:00Z')});
   await page.clock.pauseAt(new Date('2026-01-01T00:01:00Z'));

@@ -9,8 +9,8 @@ export function choiceStatus(s){
   const maybe=s.record?.attempts>1?' An earlier try may have been recorded. Open the record to check.':'';
   switch(s.phase){
     case 'saving':return {state:'recording',headline:'Saving: '+text,detail:'Saving on this phone…'};
-    case 'sending':return {state:'recording',headline:'Sending: '+text,detail:'Saved on this phone.'};
-    case 'recorded':return {state:'recorded',headline:'Recorded: '+s.recorded.option.text,detail:when(s.recorded.at)+'. Nothing more to do here.'};
+    case 'sending':return {state:'recording',headline:'Sending: '+text,detail:'Saved on this phone, not recorded yet.'};
+    case 'recorded':return {state:'recorded',headline:'Recorded: '+s.recorded.option.text,detail:when(s.recorded.at)+(s.recorded.option.text==='Later'?'. The question stays open.':'. Nothing more to do here.')};
     case 'waiting':return {state:'waiting',headline:'Waiting to send: '+text,detail:'Saved on this phone, not recorded yet. It will be sent again.',reason:s.reason};
     case 'changed':return {state:'changed',headline:'This card changed',detail:`You chose “${text}” before the change. That choice is not sent again.`};
     case 'closed':return {state:'refused',headline:'Not sent again: '+text,detail:s.reason+maybe};
@@ -46,7 +46,7 @@ function controls(root,adapter,row,compare){
     if(kind!==shown){
       shown=kind;
       root.replaceChildren(...(
-        kind==='waiting'?[button('Retry',()=>adapter.retry(row))]:
+        kind==='waiting'?[button('Retry',()=>adapter.retry(row)),node('p','Retry sends this same choice now.')]:
         kind==='unsaved'&&compare?[button('Retry',()=>compare.again(s.option))]:
         kind==='closed'?[drop('Remove from this phone')]:
         kind==='changed'?[...(compare?[node('p','Reading the new card…'),button('Check again',()=>adapter.reload(row))]:[]),drop('Drop my choice')]:
@@ -55,6 +55,23 @@ function controls(root,adapter,row,compare){
     root.hidden=!root.childElementCount;
     if(kind==='waiting')root.firstChild.setAttribute('aria-disabled',String(s.phase==='sending'));
   };
+}
+// The item whose answer the reader just confirmed. Its card brings the result
+// into view until the result settles or the reader scrolls, taps or types. It is
+// kept here because a refresh can replace the card before the answer arrives.
+let followed;
+const unfollow=()=>{followed=undefined;};
+function follow(doc,item){
+  followed=item;
+  for(const type of ['pointerdown','wheel','touchmove','keydown'])doc.addEventListener(type,unfollow,{once:true,capture:true,passive:true});
+}
+// Scrolls only as far as needed, and never moves focus. The top wins if the
+// status and its buttons do not fit together.
+function reveal(first,last){
+  const view=first.ownerDocument.defaultView,edge=12,top=first.getBoundingClientRect().top-edge;
+  const below=last.getBoundingClientRect().bottom+edge-view.document.documentElement.clientHeight;
+  const by=Math.min(top,Math.max(below,0));
+  if(Math.abs(by)>=1)view.scrollTo({top:view.scrollY+by,behavior:view.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 }
 export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admitted=true,release=()=>{}}={}){
   card.dataset.plainChoice='true';
@@ -83,7 +100,17 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
     const [,headline,at]=/^(.+) · (\d{4}-\d\d-\d\dT[\d:.]+Z)$/s.exec(decision)??[,decision];
     show({state:'recorded',headline,detail:at&&when(at)});
   }
+  // Runs after the card is painted and, on a new card, placed in the page. The
+  // phase is read now: it can change before the card is told, and so painted.
+  const track=({phase})=>{
+    if(followed===row.item)requestAnimationFrame(()=>{
+      if(followed!==row.item||!section.isConnected)return;
+      if(!['saving','sending'].includes(phase))unfollow();
+      reveal(note,saved.hidden?note:saved);
+    });
+  };
   const unsubscribe=adapter.subscribe(row,s=>{
+    track(s);
     if(decision){
       if(s.phase==='recorded')show(choiceStatus(s));
       extra.hidden=['idle','recorded'].includes(s.phase);
@@ -110,10 +137,10 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
     const later=parsed.choices[option.index]?.action==='later';
     const body=node('div',undefined,'choice-sheet'),heading=part('h2','Confirm your choice','heading');
     const question=part('p',questionLabel(row.title),'question'),chosen=part('p',option.text,'option');
-    const next=part('p',later?'Next: “Later” is saved and this card locks. The question stays open.':'Next: your answer is saved and this card locks.','next');
+    const next=part('p','Next: '+(later?'“Later”':'your answer')+' is saved on this phone, then sent. This card says “Recorded” only after the service confirms it. Until then it waits here with Retry, and you cannot change it.'+(later?' The question stays open.':''),'next');
     sheet.setAttribute('aria-labelledby',heading.id);
     sheet.setAttribute('aria-describedby',[question,chosen,next].map(n=>n.id).join(' '));
-    const actions=node('div',undefined,'choice-buttons'),submit=node('button','Record this choice','choice-submit'),cancel=node('button','Cancel','choice-cancel');
+    const actions=node('div',undefined,'choice-buttons'),submit=node('button','Save and send','choice-submit'),cancel=node('button','Cancel','choice-cancel');
     submit.type=cancel.type='button';
     const close=()=>{sheet?.close();sheet?.remove();sheet=undefined;};
     cancel.addEventListener('click',close);sheet.addEventListener('cancel',event=>{event.preventDefault();close();});
@@ -121,7 +148,7 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
     sheet.addEventListener('click',event=>{if(event.target===sheet)close();});
     submit.addEventListener('click',()=>{
       if(!section.isConnected||!submit.isConnected)return;
-      submit.disabled=true;close();record(option);
+      submit.disabled=true;close();follow(doc,row.item);record(option);
       // The tapped option is now disabled. Keep keyboard focus beside the result.
       note.tabIndex=-1;note.focus?.({preventScroll:true});
     });
