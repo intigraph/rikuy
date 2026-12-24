@@ -10,7 +10,9 @@ import {DeckRefusal, reasonCode, showReason} from './reason.mjs';
 // No endpoint, raw query, credential, enrollment or automatic retry is here.
 export async function mount(root, {enabled = false, boundary, identity: who, read, writer, nativeSettlement, acknowledgementReader, onAnswers, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
   const document = root.ownerDocument;
-  const node = (tag, text) => {const n = document.createElement(tag); if (text !== undefined) n.textContent = text; return n;};
+  const node = (tag, text) => {const n = document.createElement(tag);
+    if (tag === 'button') n.className = 'rk-choice';
+    if (text !== undefined) n.textContent = text; return n;};
   const status = node('p', 'Preview · signing is not configured.'), body = node('section');
   status.setAttribute('data-reason', 'preview'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   root.replaceChildren(status, body);

@@ -44,6 +44,7 @@ try{
     if(mode!=='off')await page.waitForFunction(()=>document.querySelector('[data-metric=frequency] .v').textContent==='2');
     assert.equal(await page.locator('#v-metrics').isVisible(),true);
     assert.equal(await page.locator('#metrics-panels [data-kind=tiles]').count(),2);
+    assert.ok(await page.locator('#metrics-panels dl.rk-metric[data-metric] > dt + dd.v').count()>0);
     assert.equal(await page.locator('#metrics-panels [data-kind=ask]').count(),1);
     if(mode==='off'){
       assert.deepEqual(reads,[]);assert.equal(await page.locator('[data-metric=lead] .v').textContent(),'UNKNOWN');assert.equal(await page.locator('.metrics-chart').count(),0);

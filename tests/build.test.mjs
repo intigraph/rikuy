@@ -24,6 +24,7 @@ test('only the shared styles ship from the theme directory, byte for byte',async
  const styles = ['theme.css','tokens.css'];
  assert.deepEqual((await readdir('dist/theme')).sort(),styles);
  for (const name of styles) {
+  assert.deepEqual(await readFile('dist/offline/'+name),await readFile('web/theme/'+name));
   assert.deepEqual(await readFile('dist/theme/'+name),await readFile('web/theme/'+name));
  }
 });

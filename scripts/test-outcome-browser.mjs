@@ -10,7 +10,7 @@ try{
   page.on('pageerror',error=>errors.push(error.message));
   await page.route('**/*',async route=>{
     const url=new URL(route.request().url()),path=url.pathname;
-    if(url.origin!==origin||route.request().method()!=='GET'||!/^\/(today|deck|legacy)\/[\w/-]+\.(css|mjs|html)$/.test(path)){
+    if(url.origin!==origin||route.request().method()!=='GET'||!['/theme/theme.css','/theme/tokens.css'].includes(path)&&!/^\/(today|deck|legacy)\/[\w/-]+\.(css|mjs|html)$/.test(path)){
       console.error(path);unexpected.push(path);
       return route.abort();
     }

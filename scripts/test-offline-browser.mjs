@@ -3,9 +3,6 @@
 // It loads the built page at three sizes in three states: the public default,
 // enabled with no adapter, and a synthetic in-page session. It checks layout,
 // controls, keyboard focus, stylesheets and what the page says is unavailable.
-// Known failures are listed one by one in KNOWN; anything else fails the run,
-// and so does a listed failure that no longer happens.
-// Nothing is signed, enrolled or installed, and only the local server is reached.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
@@ -36,30 +33,8 @@ const SIZES=[
   {name:'1280x850',width:1280,height:850,font:'100%',phone:false}
 ];
 const TAP=44,RING_CONTRAST=3;
-// Faults the page already has, before any restyling. At 200% text a long word
-// in a heading does not wrap, so the page scrolls sideways. Buttons are 38 to
-// 40px high on a phone, under the 44px tap size the Today checks use. Which
-// headings spill depends on the installed system font; this is from Linux Chrome.
-// Button and code text has a fixed size, so it ignores a larger text setting.
-const SIDEWAYS=['clipping: the page scrolls sideways','clipping: h1 "Decide, even disconnected" is wider than its space'];
 const BUTTONS=['Refresh asks','Merge pending decisions','Use the first sample colour','Use the second sample colour','Open retained graph snapshot'];
 const INSTALL='Prepare this app for offline use',QUERY='Query cached graph';
-const SMALL=BUTTONS.map(name=>`tap size: button "${name}" is under ${TAP}px high`);
-const fixed=label=>`text size: ${label} does not grow with the page text`;
-const FIXED=[fixed(`button#install-cache "${INSTALL}"`)];
-const FIXED_SESSION=[...FIXED,...[...BUTTONS,QUERY].map(name=>fixed(`button "${name}"`)),fixed('pre')];
-const KNOWN={
-  'default, 320x568 at 112.5% text':FIXED,
-  'default, 320x568 at 200% text':[...FIXED,...SIDEWAYS],
-  'no adapter, 320x568 at 112.5% text':FIXED,
-  'no adapter, 320x568 at 200% text':[...FIXED,...SIDEWAYS],
-  'synthetic session, 390x844':SMALL,
-  'synthetic session, 320x568 at 112.5% text':[...SMALL,...FIXED_SESSION],
-  'synthetic session, 320x568 at 200% text':[...FIXED_SESSION,...SIDEWAYS,
-    'clipping: h3 "Synthetic question: which of two sample colours should the example page use?" is wider than its space',
-    'clipping: h3 "CONFLICT · Use the first sample colour" is wider than its space']
-};
-
 const enabledConfig='export const config=Object.freeze({enabled:true,installCache:false,sourceVersion:null});';
 // Stands in for the undelivered adapter. Every call that would sign or send throws.
 const syntheticAdapter=`
@@ -185,14 +160,13 @@ async function inspect(page,size,state,failures){
 }
 
 try{
-  let known=0;
+
   const wrong=[];
   for(const [name,state] of Object.entries(STATES))for(const size of SIZES){
     const key=`${name}, ${size.name}`,{context,page,failures}=await open(size,state);
-    const found=await inspect(page,size,state,failures),listed=KNOWN[key]||[];
+    const found=await inspect(page,size,state,failures);
     if(shots){await page.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0);});await page.screenshot({path:resolve(shots,key.replace(/[^a-z0-9.]+/gi,'-')+'.png'),fullPage:true});}
-    for(const item of found)if(listed.includes(item)){known++;console.log(`KNOWN FAILURE ${key}: ${item}`);}else wrong.push(`new failure, ${key}: ${item}`);
-    for(const item of listed)if(!found.includes(item))wrong.push(`fixed, remove it from KNOWN, ${key}: ${item}`);
+    for(const item of found)wrong.push(`${key}: ${item}`);
     await context.close();
   }
   assert.deepEqual(wrong,[]);
@@ -226,20 +200,19 @@ try{
   const style=rule=>({'/offline/style.css':css+rule});
   const broken=[
     ['missing stylesheet',{'/offline/style.css':404},/^stylesheet: .* did not load$/],
-    ['heading too wide',style('h1{white-space:nowrap;font-size:4rem}'),/^clipping: h1 /],
+    ['heading too wide',style('.rk-cord h1{white-space:nowrap;font-size:4rem}'),/^clipping: h1 /],
     ['focus ring removed',style('a:focus-visible{outline:none}'),/^focus: a .* has no visible ring$/],
-    ['focus ring too faint',style('a:focus-visible{outline-color:#e4eaec}'),/^focus: a .* has no visible ring$/],
+    ['focus ring too faint',style('a:focus-visible{outline-color:var(--c-field)}'),/^focus: a .* has no visible ring$/],
     ['links covered',style('main::after{content:"";position:fixed;inset:0}'),/^control: a .* cannot be reached/],
-    ['install button enabled',edit('<button id="install-cache" disabled>','<button id="install-cache">'),/^state: enabled buttons are \["Prepare/],
+    ['install button enabled',edit('<button class="rk-choice" id="install-cache" disabled>','<button class="rk-choice" id="install-cache">'),/^state: enabled buttons are \["Prepare/],
     ['status claims ready',{'/offline/app.mjs':"document.getElementById('offline-status').textContent='Ready';"},/^state: status reads Ready$/],
     ['nonlocal image',edit('</main>','<img alt="" src="https://example.invalid/x.png"></main>'),/^network: blocked GET nonlocal request$/]
   ];
-  assert.equal(KNOWN[`default, ${SIZES[0].name}`],undefined,'negative controls need a clean starting page');
   for(const [name,routes,expected] of broken){
     const {context,page,failures}=await open(SIZES[0],STATES.default,{routes}),found=await inspect(page,SIZES[0],STATES.default,failures);
     assert.ok(found.some(item=>expected.test(item)),`negative control "${name}" was not caught: ${JSON.stringify(found)}`);
     console.log(`PASS negative control caught: ${name}`);
     await context.close();
   }
-  console.log(`Offline browser: ${Object.keys(STATES).length} states at ${SIZES.length} sizes, ${known} known failures listed above, no new ones; ${broken.length} negative controls caught; zero nonlocal requests.`);
+  console.log(`Offline browser: ${Object.keys(STATES).length} states at ${SIZES.length} sizes, no layout or state failures; ${broken.length} negative controls caught; zero nonlocal requests.`);
 }finally{await browser.close();await new Promise(r=>server.close(r));}

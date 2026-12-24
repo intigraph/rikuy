@@ -19,7 +19,13 @@ function point(week,key,graph=false){
   return button;
 }
 const value=m=>m.value===null?'UNKNOWN':Number.isInteger(m.value)?String(m.value):m.value.toFixed(2);
-function tile(label,m,key){const n=el('div',undefined,'tile'+(m.value===null?' unknown':''));n.dataset.metric=key;n.append(el('div',value(m),'v'),el('div',label,'k'),el('p',m.reason||m.unit,'note'));return n;}
+function tile(label,m,key){
+  const n=el('dl',undefined,'rk-metric');
+  n.dataset.metric=key;
+  if(m.value===null)n.dataset.state='unknown';
+  n.append(el('dt',label,'k'),el('dd',value(m),'v'),el('dd',m.reason||m.unit,'note'));
+  return n;
+}
 export function renderMetrics(root,view){
   root.replaceChildren();root.append(el('p',layoutLabel(view.layout),'source-status'));
   const panels={};

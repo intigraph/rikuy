@@ -1,4 +1,7 @@
-const node=(doc,tag,text)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=String(text);return n;};
+const node=(doc,tag,text)=>{const n=doc.createElement(tag);
+  if(tag==='button')n.className='rk-choice';
+  if(tag==='article')n.className='rk-ask';
+  if(text!==undefined)n.textContent=String(text);return n;};
 export async function mount({root,status,outbox,store,identity,online=()=>navigator.onLine,events=window}){
   const doc=root.ownerDocument;let busy=false;
   const message=s=>{status.textContent=s;};

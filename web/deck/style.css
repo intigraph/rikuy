@@ -1,9 +1,12 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 2rem auto; max-width: 44rem; padding: 0 1rem; }
+.deck { max-width: 44rem; margin: auto; overflow-wrap: anywhere; }
+main.rk-panel { padding-top: 1rem; }
 h1 { line-height: 1.3; font-size: 1.6rem; }
-textarea { display: block; box-sizing: border-box; width: 100%; min-height: 6rem; margin: 1rem 0; }
-button { padding: .6rem 1rem; margin: .3rem; }
-[role="status"] { padding: 1rem; border: 1px solid currentColor; border-radius: .4rem; }
+textarea {
+  display: block; box-sizing: border-box; width: 100%; min-height: 6rem;
+  margin: 1rem 0; padding: .75rem; font: inherit; color: var(--c-cord);
+  background: var(--c-panel); border: 1px solid var(--c-dim);
+}
+button.rk-choice { margin: 0 .4rem .5rem 0; max-width: calc(100% - .4rem); }
+[role="status"] { padding: 1rem; background: var(--c-panel); border-left: 4px solid var(--c-quiet); }
 section > p { white-space: pre-wrap; overflow-wrap: anywhere; }
-/* Delivery uses text as well as state; fixed pair is WCAG AA (18.88:1). */
-[data-delivery] { color: #111; background: #fff; overflow-wrap: anywhere; animation: none; transition: none; }
+[data-delivery] { color: var(--c-cord); background: var(--c-field); overflow-wrap: anywhere; animation: none; transition: none; }
