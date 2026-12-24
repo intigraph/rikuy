@@ -96,8 +96,8 @@
   <blockquote>Tonight at 22:00</blockquote>
   <p>This is an example. Nothing is sent.</p>
   <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="cancel" autofocus>Go back</button>
     <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
-    <button class="rk-choice" value="cancel">Go back</button>
   </form>
 </dialog>
 <dialog class="rk-sheet" id="confirm-now" aria-labelledby="confirm-now-title">
@@ -106,8 +106,8 @@
   <blockquote>Start now</blockquote>
   <p>This is an example. Nothing is sent.</p>
   <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="cancel" autofocus>Go back</button>
     <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
-    <button class="rk-choice" value="cancel">Go back</button>
   </form>
 </dialog>
 <dialog class="rk-sheet" id="confirm-later" aria-labelledby="confirm-later-title">
@@ -116,8 +116,8 @@
   <blockquote>Decide later</blockquote>
   <p>This is an example. Nothing is sent.</p>
   <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="cancel" autofocus>Go back</button>
     <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
-    <button class="rk-choice" value="cancel">Go back</button>
   </form>
 </dialog>
 
@@ -159,7 +159,7 @@
   <p>One cord runs across the top and turns down the left side, so a page reads as one line from its name to its end.</p>
   <dl class="gallery-guide">
     <div><dt>Use it</dt><dd>Put <code>rk-frame</code> on <code>body</code>, once. Start with one cord: an elbow, the page name, and when it was read. The rail carries the page state.</dd></div>
-    <div><dt>Common mistakes</dt><dd>Do not colour the cord or the elbow by state. They stay cream so that a coloured rail stands out.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not colour the cord or the elbow by state. They keep the text colour, so that a coloured rail stands out.</dd></div>
   </dl>
   <div class="gallery-states">
     <div>
@@ -378,7 +378,7 @@
   <header><h2 id="part-choice-title">Choice</h2><code>.rk-choice</code></header>
   <p>A button that answers a question. Three looks must never be confused: recommended, chosen and recorded.</p>
   <dl class="gallery-guide">
-    <div><dt>Use it</dt><dd>An amber edge is advice. A cream fill is the reader’s own answer. A teal fill means that the answer is recorded.</dd></div>
+    <div><dt>Use it</dt><dd>An edge in the waiting colour is advice. A fill in the text colour is the reader’s own answer. A fill in the ready colour means that the answer is recorded.</dd></div>
     <div><dt>Common mistakes</dt><dd>Do not fill a recommendation, and do not show an answer as recorded before the record exists.</dd></div>
   </dl>
   <div class="gallery-row gallery-spaced">
@@ -407,7 +407,7 @@
   <header><h2 id="part-sheet-title">Confirm sheet</h2><code>.rk-sheet</code></header>
   <p>A last look before something is sent. It rises from the bottom on a phone and sits in the middle on a desktop.</p>
   <dl class="gallery-guide">
-    <div><dt>Use it</dt><dd>Repeat the question and the answer in full, then offer one filled action and a way back. After sending, say what happened.</dd></div>
+    <div><dt>Use it</dt><dd>Repeat the question and the answer in full, then offer a way back and one filled action. Put Go back first and give it the first focus, so pressing Enter twice cannot confirm. After sending, say what happened.</dd></div>
     <div><dt>Common mistakes</dt><dd>Do not use it for news or for choices that can be undone with one tap.</dd></div>
   </dl>
   <div class="gallery-states">
@@ -415,7 +415,7 @@
       <h2>Recorded</h2>
       <p>The backup runs tonight at 22:00.</p>
       <form class="rk-choices" method="dialog">
-        <button class="rk-choice" value="cancel">Close</button>
+        <button class="rk-choice" type="button" value="cancel">Close</button>
       </form>
     </dialog>
     <dialog open class="rk-sheet gallery-held" data-state="waiting" aria-label="Confirm your answer">
@@ -423,30 +423,30 @@
       <p>When should the backup run?</p>
       <blockquote>Tonight at 22:00</blockquote>
       <form class="rk-choices" method="dialog">
-        <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
-        <button class="rk-choice" value="cancel">Go back</button>
+        <button class="rk-choice" type="button" value="cancel">Go back</button>
+        <button class="rk-choice" type="button" value="confirm" data-confirm="true">Confirm</button>
       </form>
     </dialog>
     <dialog open class="rk-sheet gallery-held" data-state="failed" aria-label="Not sent">
       <h2>Not sent</h2>
       <p>The connection was lost. Your answer is saved on this device.</p>
       <form class="rk-choices" method="dialog">
-        <button class="rk-choice" value="confirm" data-confirm="true">Send again</button>
-        <button class="rk-choice" value="cancel">Go back</button>
+        <button class="rk-choice" type="button" value="cancel">Go back</button>
+        <button class="rk-choice" type="button" value="confirm" data-confirm="true">Send again</button>
       </form>
     </dialog>
     <dialog open class="rk-sheet gallery-held" data-state="stale" aria-label="This has changed">
       <h2>This has changed</h2>
       <p>The question is older than its last update. Read it again first.</p>
       <form class="rk-choices" method="dialog">
-        <button class="rk-choice" value="cancel">Read it again</button>
+        <button class="rk-choice" type="button" value="cancel">Read it again</button>
       </form>
     </dialog>
     <dialog open class="rk-sheet gallery-held" data-state="unknown" aria-label="Result unknown">
       <h2>Result unknown</h2>
       <p>The answer was sent, but no reply came. Check before you send it again.</p>
       <form class="rk-choices" method="dialog">
-        <button class="rk-choice" value="cancel">Check the result</button>
+        <button class="rk-choice" type="button" value="cancel">Check the result</button>
       </form>
     </dialog>
   </div>
@@ -457,8 +457,8 @@
   &lt;p&gt;When should the backup run?&lt;/p&gt;
   &lt;blockquote&gt;Tonight at 22:00&lt;/blockquote&gt;
   &lt;form class="rk-choices" method="dialog"&gt;
+    &lt;button class="rk-choice" value="cancel" autofocus&gt;Go back&lt;/button&gt;
     &lt;button class="rk-choice" value="confirm" data-confirm="true"&gt;Confirm&lt;/button&gt;
-    &lt;button class="rk-choice" value="cancel"&gt;Go back&lt;/button&gt;
   &lt;/form&gt;
 &lt;/dialog&gt;</code></pre>
   </details>
@@ -548,6 +548,7 @@
         <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
         <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
         <rect data-state="ready" fill="currentColor" x="216" y="22" width="22" height="70" rx="2"/>
+        <text x="17" y="47" text-anchor="middle">4</text><text x="52" y="37" text-anchor="middle">5</text><text x="87" y="47" text-anchor="middle">4</text><text x="122" y="27" text-anchor="middle">6</text><text x="157" y="37" text-anchor="middle">5</text><text x="192" y="27" text-anchor="middle">6</text><text x="227" y="17" text-anchor="middle">7</text>
         <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
       </svg>
       <p class="rk-status" data-state="ready">All seven days verified</p>
@@ -563,6 +564,7 @@
         <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
         <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
         <rect data-state="waiting" fill="currentColor" x="216" y="62" width="22" height="30" rx="2"/>
+        <text x="17" y="47" text-anchor="middle">4</text><text x="52" y="37" text-anchor="middle">5</text><text x="87" y="47" text-anchor="middle">4</text><text x="122" y="27" text-anchor="middle">6</text><text x="157" y="37" text-anchor="middle">5</text><text x="192" y="27" text-anchor="middle">6</text><text x="227" y="57" text-anchor="middle">3</text>
         <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
       </svg>
       <p class="rk-status" data-state="waiting">Sunday is still running</p>
@@ -578,6 +580,7 @@
         <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
         <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
         <rect data-state="failed" fill="currentColor" x="216" y="72" width="22" height="20" rx="2"/>
+        <text x="17" y="47" text-anchor="middle">4</text><text x="52" y="37" text-anchor="middle">5</text><text x="87" y="47" text-anchor="middle">4</text><text x="122" y="27" text-anchor="middle">6</text><text x="157" y="37" text-anchor="middle">5</text><text x="192" y="27" text-anchor="middle">6</text><text x="227" y="67" text-anchor="middle">2</text>
         <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
       </svg>
       <p class="rk-status" data-state="failed">Sunday failed after 2 thousand</p>
@@ -593,6 +596,7 @@
         <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
         <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
         <rect data-state="stale" fill="currentColor" x="216" y="42" width="22" height="50" rx="2"/>
+        <text x="17" y="47" text-anchor="middle">4</text><text x="52" y="37" text-anchor="middle">5</text><text x="87" y="47" text-anchor="middle">4</text><text x="122" y="27" text-anchor="middle">6</text><text x="157" y="37" text-anchor="middle">5</text><text x="192" y="27" text-anchor="middle">6</text><text x="227" y="37" text-anchor="middle">5</text>
         <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
       </svg>
       <p class="rk-status" data-state="stale">Sunday last read at 07:10</p>
@@ -608,6 +612,7 @@
         <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
         <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
         <rect data-state="unknown" fill="currentColor" x="216" y="32" width="22" height="60" rx="2"/>
+        <text x="17" y="47" text-anchor="middle">4</text><text x="52" y="37" text-anchor="middle">5</text><text x="87" y="47" text-anchor="middle">4</text><text x="122" y="27" text-anchor="middle">6</text><text x="157" y="37" text-anchor="middle">5</text><text x="192" y="27" text-anchor="middle">6</text><text x="252" y="11" text-anchor="end">Unknown</text>
         <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
       </svg>
       <p class="rk-status" data-state="unknown">Sunday is unknown, not zero</p>
@@ -638,6 +643,7 @@
     &lt;rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/&gt;
     &lt;rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/&gt;
     &lt;rect data-state="ready" fill="currentColor" x="216" y="22" width="22" height="70" rx="2"/&gt;
+    &lt;text x="17" y="47" text-anchor="middle"&gt;4&lt;/text&gt;&lt;text x="52" y="37" text-anchor="middle"&gt;5&lt;/text&gt;&lt;text x="87" y="47" text-anchor="middle"&gt;4&lt;/text&gt;&lt;text x="122" y="27" text-anchor="middle"&gt;6&lt;/text&gt;&lt;text x="157" y="37" text-anchor="middle"&gt;5&lt;/text&gt;&lt;text x="192" y="27" text-anchor="middle"&gt;6&lt;/text&gt;&lt;text x="227" y="17" text-anchor="middle"&gt;7&lt;/text&gt;
     &lt;text x="17" y="112" text-anchor="middle"&gt;M&lt;/text&gt;&lt;text x="52" y="112" text-anchor="middle"&gt;T&lt;/text&gt;&lt;text x="87" y="112" text-anchor="middle"&gt;W&lt;/text&gt;&lt;text x="122" y="112" text-anchor="middle"&gt;T&lt;/text&gt;&lt;text x="157" y="112" text-anchor="middle"&gt;F&lt;/text&gt;&lt;text x="192" y="112" text-anchor="middle"&gt;S&lt;/text&gt;&lt;text x="227" y="112" text-anchor="middle"&gt;S&lt;/text&gt;
   &lt;/svg&gt;
   &lt;p class="rk-status" data-state="ready"&gt;All seven days verified&lt;/p&gt;
@@ -669,8 +675,8 @@
   <header><h2 id="starter-title">Starter</h2></header>
   <p>One small page to copy. It has the frame, a question, two readings and a table, with notes about what to change.</p>
   <ol>
-    <li>Copy the theme folder next to your page.</li>
-    <li>Copy <a href="../starter.html">starter.html</a> and rename it.</li>
+    <li>Copy the whole <code>theme</code> folder to the place where your page will be.</li>
+    <li>Put a copy of <a href="../../starter.html">starter.html</a> beside that folder, not inside it, and rename it.</li>
     <li>Replace the example values. Keep the words beside every state.</li>
   </ol>
 </section>
