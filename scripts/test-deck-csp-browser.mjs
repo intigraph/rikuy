@@ -59,6 +59,10 @@ try {
         const body = enabled ? preview.replace("connect-src 'none'", "connect-src 'self'") : preview;
         return route.fulfill({contentType: 'text/html', body});
       }
+      if (url.origin === origin && req.method() === 'GET' && req.resourceType() === 'stylesheet'
+          && ['/theme/theme.css', '/theme/tokens.css'].includes(url.pathname)) {
+        return route.fulfill({contentType: 'text/css', body: await readFile(new URL('../web' + url.pathname, import.meta.url))});
+      }
       if (url.origin === origin && req.method() === 'GET' && ['script', 'stylesheet'].includes(req.resourceType())
           && /^\/deck\/([a-z-]+\.mjs|style\.css)$/.test(url.pathname)) {
         const name = url.pathname.slice('/deck/'.length);

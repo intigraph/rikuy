@@ -9,8 +9,8 @@ try {
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
     if (url.origin === 'https://sign.example.test') {
-      if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/web/deck/style.css"><main></main>'});
-      if (/^\/(web\/deck\/[a-z-]+\.mjs|web\/deck\/style.css|tests\/deck-fixture.mjs)$/.test(url.pathname)) return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL('..' + url.pathname, import.meta.url))});
+      if (url.pathname === '/') return route.fulfill({contentType: 'text/html', body: '<!doctype html><meta name="viewport" content="width=device-width"><link rel="stylesheet" href="/web/theme/theme.css"><link rel="stylesheet" href="/web/deck/style.css"><main></main>'});
+      if (/^\/(web\/deck\/[a-z-]+\.mjs|web\/deck\/style.css|web\/theme\/(theme|tokens)\.css|tests\/deck-fixture.mjs)$/.test(url.pathname)) return route.fulfill({contentType: url.pathname.endsWith('.css') ? 'text/css' : 'text/javascript', body: await readFile(new URL('..' + url.pathname, import.meta.url))});
     }
     blocked.push(url.href); await route.abort();
   });
@@ -44,9 +44,9 @@ try {
     if (state === 'Heard') assert.match(await mark.textContent(), /2030-01-01T12:00:00Z/);
     if (state === 'Unknown') assert.match(await mark.textContent(), /last good read 60s ago/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
-    assert.deepEqual(await mark.evaluate(el => {const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.animationName, s.transitionDuration, matchMedia('(prefers-reduced-motion: reduce)').matches];}), ['rgb(17, 17, 17)', 'rgb(255, 255, 255)', 'none', '0s', true]);
+    assert.deepEqual(await mark.evaluate(el => {const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.animationName, s.transitionDuration, matchMedia('(prefers-reduced-motion: reduce)').matches];}), ['rgb(239, 226, 195)', 'rgb(14, 24, 34)', 'none', '0s', true]);
     if (process.env.RIKUY_ACK_DEMO_DIR) await page.screenshot({path: `${process.env.RIKUY_ACK_DEMO_DIR}/${state.toLowerCase()}.png`});
-    console.log(`PASS ${state}: synthetic answered card at 390px, AA contrast (18.88:1), reduced motion`);
+    console.log(`PASS ${state}: synthetic answered card at 390px, AA contrast (above 4.5:1), reduced motion`);
   }
   assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
   await context.close();
