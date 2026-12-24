@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {readFile,access} from 'node:fs/promises';
+import {readFile,access,readdir} from 'node:fs/promises';
 
 test('deployment assets omit the synthetic demo entry point and fixture payload',async()=>{
  execFileSync(process.execPath,['scripts/build.mjs']);
@@ -17,6 +17,15 @@ test('online Deck modules publish together with disabled configuration and no te
  assert.match(await readFile('dist/deck/config.mjs','utf8'),/enabled: false/);
  await assert.rejects(access('dist/deck/fixtures'));
  await assert.rejects(access('dist/deck/deck-fixture.mjs'));
+});
+
+test('only the shared styles ship from the theme directory, byte for byte',async()=>{
+ execFileSync(process.execPath,['scripts/build.mjs']);
+ const styles = ['theme.css','tokens.css'];
+ assert.deepEqual((await readdir('dist/theme')).sort(),styles);
+ for (const name of styles) {
+  assert.deepEqual(await readFile('dist/theme/'+name),await readFile('web/theme/'+name));
+ }
 });
 
 test('enrollment assets are published together and retain the disabled configuration',async()=>{
