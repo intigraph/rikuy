@@ -156,7 +156,8 @@ export function trendPanel(series,visitAt){
     const charts=el('div',undefined,'trend-charts');
     charts.append(chart(days,'age',read,visitAt),chart(days,'risk',read,visitAt));
     root.replaceChildren(el('h3','Change and risk'),
-      el('p',days[0].day+' to '+days[6].day.slice(5)+' UTC · last check '+(latest?clock(latest.at):'UNKNOWN'),'note'),
+      // UTC is said once, so the line stays whole on a phone with wide system fonts.
+      el('p',days[0].day+' to '+days[6].day.slice(5)+(latest?' · last check '+clock(latest.at):' UTC · last check UNKNOWN'),'note'),
       charts,ownerLine(riskOwners(view,at,stale,now),read),more);
     if(focus)root.querySelector('[data-inspect="'+focus+'"]')?.focus({preventScroll:true});
   };

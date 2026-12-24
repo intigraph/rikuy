@@ -75,10 +75,10 @@ html:has(.evidence[open]){overflow:hidden}
 .trend-days [data-state=partial] .trend-bar{background:none;border:2px solid currentColor;border-bottom:0}
 .trend-days [data-state=stale] .trend-bar,.trend-key [data-state=stale] .trend-swatch{background:repeating-linear-gradient(135deg,currentColor 0 2px,transparent 2px 5px)}
 .trend-owners{margin-top:8px}
-.trend-owners>.inspect{display:block;width:100%;min-height:44px;padding:4px 0;color:var(--ink);text-decoration:none}
+.trend-owners>.inspect{display:block;width:100%;min-height:44px;padding:4px 0;font-size:.8125rem;line-height:1.4;color:var(--ink);text-decoration:none}
 .trend-owners>.inspect:hover{background:var(--accent-soft)}
-.trend-owners b{margin-right:4px;font-size:.875rem;font-weight:600}
-.trend-owners span{font-size:.875rem;overflow-wrap:anywhere}
+.trend-owners b{margin-right:4px;font-size:.8125rem;font-weight:600}
+.trend-owners span{font-size:.8125rem;overflow-wrap:anywhere}
 .trend-owners>.inspect>span:not(.note){color:var(--accent);text-decoration:underline;text-underline-offset:3px}
 .trend-owners .note{display:block}
 .trend-owners[data-state=missing]{padding:8px;color:var(--muted);background:repeating-linear-gradient(135deg,var(--c-panel) 0 6px,var(--c-hatch) 6px 12px)}

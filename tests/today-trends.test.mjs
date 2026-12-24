@@ -114,7 +114,7 @@ describe('Change and risk below the urgent question',{skip},()=>{
           else assert.equal(/^(partial|stale) /.exec(text)?.[1]??'complete',state);
         });
       }
-      assert.match(seen.note,/^2026-01-01 to 01-07 UTC · last check /);
+      assert.equal(seen.note,'2026-01-01 to 01-07'+(name==='empty'?' UTC · last check UNKNOWN':` · last check ${name==='missing'?'01-05':'01-07'} 12:00 UTC`));
       assert.equal(seen.wide,false,name+' has no horizontal scroll');
       assert.deepEqual(seen.clipped,[],name);
       if(seen.below!=null)assert.ok(seen.below>=0&&seen.below<=20,'directly below the question, gap '+seen.below);
@@ -126,8 +126,13 @@ describe('Change and risk below the urgent question',{skip},()=>{
   test('one question, both trends and the owners share the first phone screen',async()=>{
     const {page,draw,done}=await open(PHONE);
     await draw('complete');
-    const {owners}=await look(page);
-    assert.ok(owners.bottom<=PHONE[1],'owners end at '+owners.bottom);
+    // The system font, then a wide one where installed: wrapped lines must not
+    // push the owners off the screen on a machine with other fonts.
+    for(const wide of [false,true]){
+      if(wide)await page.addStyleTag({content:':root{--body:"DejaVu Sans",Verdana,sans-serif;--display:var(--body)}'});
+      const {owners}=await look(page);
+      assert.ok(owners.bottom<=PHONE[1],(wide?'wide font: ':'')+'owners end at '+owners.bottom);
+    }
     await done();
   });
 
