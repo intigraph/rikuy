@@ -92,7 +92,15 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
     if(request.method()==='POST')last=Date.now()-start;
   });
   let caughtUp=false,watermarks=0;
+  // Metrics waits 1500 ms of page time for home to send the Ask list. The control
+  // reply below is held for as long as this host needs, so page time stands still
+  // until that list is sent. page-reads.test.mjs checks the window itself.
   try{
+    if(!recovery){
+      const now=Date.now();
+      await page.clock.install({time:now-1000});
+      await page.clock.pauseAt(now);
+    }
     await page.route('**/*',async route=>{
       const request=route.request(),url=new URL(request.url());
       if(url.origin!==origin){remote.push(url.href);return route.abort();}
@@ -115,11 +123,15 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
             await page.waitForFunction(()=>window.subscribed&&document.querySelector('#connection').textContent.includes('live updates on'),null,{timeout:3000});
             caughtUp=true;
           }
-          // Release the shared control once asks, deferred and held have all joined.
+          if(!recovery&&body.name==='daily_brief_asks_v6')await page.clock.resume();
+          // Release the shared control once asks, deferred and held have all joined
+          // and Metrics, which starts all its reads together, is waiting for the list.
           if(body.name==='daily_brief_source_control_v3'){
             await page.evaluate(async()=>{window.startupReads=(await import('/today/page-reads.mjs')).pageReads();});
-            await page.waitForFunction(name=>window.startupReads.stats().coalesced.filter(event=>event.query===name).length===2,
-              body.name,{timeout:3500});
+            await page.waitForFunction(({name,metrics})=>{
+              const {issued,coalesced}=window.startupReads.stats();
+              return coalesced.filter(event=>event.query===name).length===2&&(!metrics||issued.some(event=>event.query===metrics));
+            },{name:body.name,metrics:recovery?null:sources.deployments.definition.name},{timeout:3500});
           }
           const stats=body.name==='board_items'&&!body.graph;
           const changed=stats&&changeAt&&++statsReads>=changeAt;
@@ -181,6 +193,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
       assert.deepEqual(remote,[]);assert.deepEqual(errors,[]);
       return;
     }
+    await page.waitForFunction(()=>window.startupReads?.stats().issued.some(event=>event.query==='daily_brief_asks_v6'));
     await page.waitForTimeout(12000);
     if(load)assert.equal(pages,pageCount+Math.floor(extra/2));
     if(changeAt){
