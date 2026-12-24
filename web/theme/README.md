@@ -121,8 +121,8 @@ Panels number themselves. The number is decoration and is not read out.
 - `data-confirm="true"` is the one filled action in a sheet.
 - Put "Go back" first in the form and give it `autofocus`. A second Enter, or Enter
   in a field, then goes back. Confirming takes a deliberate move to that button.
-- Escape closes a sheet but keeps the `returnValue` of the last time. Set it to `""`
-  before each `showModal()`, and act only when it is `confirm` on close.
+- Escape closes a sheet without an answer. Set `returnValue` to `""` before each
+  `showModal()`, and act only when it is `confirm` on close.
 - The actions stay at the bottom edge of a tall sheet. When the screen is short for
   its text size they scroll with the content, so that they never cover the answer.
 - `rk-choices` is a helper that spaces choices.

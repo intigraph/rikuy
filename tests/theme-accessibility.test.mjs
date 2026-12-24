@@ -136,9 +136,10 @@ describe('shared sheet and tabs',{skip},()=>{
     assert.equal(await focused(page),'Confirm');
     await page.keyboard.press('Enter');
     assert.deepEqual(await state(),[false,'confirm']);
-    // The reason README.md tells a page to clear returnValue before opening.
+    // Opened again as README.md says, Escape leaves no earlier answer behind.
+    await page.evaluate(()=>{document.querySelector('dialog').returnValue='';});
     await page.keyboard.press('Enter');await page.keyboard.press('Escape');
-    assert.deepEqual(await state(),[false,'confirm']);
+    assert.deepEqual(await state(),[false,'']);
   });
 
   test('Enter in a field inside the sheet does not confirm',async t=>{
