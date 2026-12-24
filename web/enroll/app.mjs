@@ -9,21 +9,21 @@ let enabled = false;
 try {
   admitted(config, environment.origin, environment.secure);
   if (typeof environment.credentials?.create === 'function' && typeof PublicKeyCredential !== 'undefined') enabled = true;
-  else status.textContent = 'WebAuthn is unavailable in this browser.';
+  else status.textContent = 'This browser can’t create a signing key — try a browser that supports passkeys.';
 }
-catch { status.textContent = 'You can’t register a key on this site yet.'; }
-if (enabled) status.textContent = 'Ready to create a credential.';
+catch { status.textContent = 'Setup is off here — ask the person setting up your account for the correct link.'; }
+if (enabled) status.textContent = 'Choose “Create signing key” and follow the prompt on your device.';
 button.disabled = !enabled;
 button.addEventListener('click', async () => {
   if (!enabled) return;
   button.disabled = true; output.value = ''; fingerprint.textContent = '';
-  status.textContent = 'Waiting for your authenticator…';
+  status.textContent = 'Follow the prompt on your device to finish creating the key.';
   try {
     const packet = await createPublicCredential(config, environment);
     output.value = JSON.stringify(packet, null, 2);
     fingerprint.textContent = packet.fingerprint;
-    status.textContent = 'Public credential ready for operator registration. Not enrolled. Compare this fingerprint after registration.';
+    status.textContent = 'Your key is not registered yet — share the public details below with the person setting up your account.';
   } catch {
-    status.textContent = 'No public export prepared. This page has not registered a signer. Your device may retain a credential from the creation attempt.';
+    status.textContent = 'Your key was not registered — check your device for a saved key before trying again.';
   } finally { button.disabled = !enabled; }
 });

@@ -33,10 +33,10 @@ const admittedModel = `
   export async function createPublicCredential() { window.ceremonies.push('model'); throw new Error('blocked'); }
 `;
 const states = {
-  default: {disabled: true, status: 'You can’t register a key on this site yet.', tabs: ['textarea']},
-  unavailable: {disabled: true, status: 'WebAuthn is unavailable in this browser.', tabs: ['textarea'],
+  default: {disabled: true, status: 'Setup is off here — ask the person setting up your account for the correct link.', tabs: ['textarea']},
+  unavailable: {disabled: true, status: 'This browser can’t create a signing key — try a browser that supports passkeys.', tabs: ['textarea'],
     files: {'/enroll/model.mjs': admittedModel}, withoutWebAuthn: true},
-  enabled: {disabled: false, status: 'Ready to create a credential.', tabs: ['button', 'textarea'], files: {'/enroll/model.mjs': admittedModel}}
+  enabled: {disabled: false, status: 'Choose “Create signing key” and follow the prompt on your device.', tabs: ['button', 'textarea'], files: {'/enroll/model.mjs': admittedModel}}
 };
 
 const mime = {'.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css'};
@@ -120,7 +120,7 @@ async function layoutProblems(page) {
 
 async function stateProblems(page, state) {
   const problems = [];
-  const button = page.getByRole('button', {name: 'Create signing credential', exact: true});
+  const button = page.getByRole('button', {name: 'Create signing key', exact: true});
   const packet = page.getByRole('textbox', {name: 'Public details for registration', exact: true});
   if (await button.count() !== 1 || await button.isDisabled() !== state.disabled) problems.push('state:button');
   const status = await page.locator('[role="status"]').textContent();
@@ -194,7 +194,7 @@ try {
   const style = rule => ({'/enroll/style.css': css + rule});
   const fixtures = [
     ['wide heading', style('h1 { width: 60rem; }'), ['scroll:document', 'clip:h1']],
-    ['clipping hidden by overflow', style('main { overflow-x: hidden; } h1 { white-space: nowrap; }'), ['clip:main', 'clip:h1']],
+    ['clipping hidden by overflow', style('main { overflow-x: hidden; } h1 { white-space: nowrap; letter-spacing: 2rem; }'), ['clip:main', 'clip:h1']],
     ['missing theme', {'/enroll/theme.css': null}, ['stylesheet']],
     ['missing tokens', {'/enroll/tokens.css': null}, ['stylesheet']],
     ['missing stylesheet', {'/enroll/style.css': null}, ['stylesheet']],
@@ -204,7 +204,7 @@ try {
     ['covered packet', style('main::after { content: ""; position: fixed; inset: 0; } button { position: relative; z-index: 1; }'), ['control:textarea']],
     ['enabled button without admission', {'/enroll/app.mjs': replaced(app, 'button.disabled = !enabled;', 'button.disabled = false;')},
       ['state:button', 'focus-order:textarea']],
-    ['wrong status', {'/enroll/app.mjs': replaced(app, 'You can’t register a key on this site yet.', 'Ready.')}, ['state:status']],
+    ['wrong status', {'/enroll/app.mjs': replaced(app, 'Setup is off here — ask the person setting up your account for the correct link.', 'Ready.')}, ['state:status']],
     ['packet without a label', {'/enroll/index.html': replaced(html, ' for="packet"', '')}, ['state:packet']]
   ];
   for (const [name, broken, expected] of fixtures) {
