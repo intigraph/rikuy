@@ -17,7 +17,7 @@
     </header>
     <section class="rk-panel">
       <h2>Authenticator</h2>
-      <p>Your authenticator keeps the signing key. This page prepares a public credential for an operator to register.</p>
+      <p>Your device keeps your private key. Share only the public details below with the person setting up your account.</p>
       <p class="rk-status" role="status" aria-live="polite">Enrollment is not enabled.</p>
       <button class="rk-choice" type="button" disabled>Create signing credential</button>
     </section>
@@ -25,7 +25,7 @@
       <h2 id="fingerprint-label">Fingerprint</h2>
       <p>Compare this fingerprint with the one the operator registers.</p>
       <output id="fingerprint" aria-labelledby="fingerprint-label"></output>
-      <label for="packet">Public registration packet</label>
+      <label for="packet">Public details for registration</label>
       <textarea id="packet" readonly rows="8" spellcheck="false"></textarea>
     </section>
     <footer class="rk-rail">Creating a credential does not register it or enable signed actions.</footer>

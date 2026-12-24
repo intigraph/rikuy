@@ -1,3 +1,4 @@
+import {localTime} from './local-time.mjs';
 import {trendPanel} from './trends/view.mjs';
 let renderTrends=trendPanel();
 export function configureTrends({dailyTrends,previousVisitAt}){
@@ -17,10 +18,10 @@ import {mountControlledAsk} from './controlled-ask-view.mjs';
 // Presentation only. Decoded source data stays textContent, including titles.
 export const $=id=>document.getElementById(id);
 export const el=(tag,text,cls)=>{const node=document.createElement(tag);if(text!==undefined)node.textContent=text;if(cls)node.className=cls;return node;};
-export const stamp=ms=>new Date(ms).toISOString().replace(/\.\d{3}Z$/,'Z');
+export const stamp=localTime;
 export function mark(node){node.dataset.checked='true';return node;}
 // Citations open the shipped read definition; they never execute a query.
-export function cite(node,href,label='Query definition'){
+export function cite(node,href,label='How this was counted'){
   const link=el('a',label,'query-citation');link.href=href;node.append(document.createTextNode(' · '),link);
 }
 export function unavailable(node,reason,at=Date.now()){
@@ -213,10 +214,10 @@ function decisionCard(card,row){
       if(current!==attempt||!section.isConnected||choices.decision)return;
       if(waitingForOptions)fail('Could not check whether this is already decided. The read took too long.');
       else if(checkingPlain)fail('Could not check this question, so choosing is off. The check '+(error===timeout?'took too long.':'failed.'));
-      else if(error===timeout)fail('Signing admission UNKNOWN · check timed out');
+      else if(error===timeout)fail('We couldn’t check signing in time');
       else if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
-      else fail('Signing admission UNKNOWN · could not verify this decision ('+(error?.constructor?.name||typeof error)+')');
+      else fail('We couldn’t verify this decision ('+(error?.constructor?.name||typeof error)+')');
     }finally{clearTimeout(timer);}
   }
   if(checkPlain||askDecisionAdapter)admit();
@@ -273,11 +274,10 @@ const age=(at,now=Date.now())=>{const ms=now-Date.parse(at);if(!Number.isFinite(
 // The reply-by time, short enough to share a phone line with the priority. The
 // year shows only when it is not this one. Cards are kept between reads, so each
 // render says again whether the time has passed.
-const MONTHS='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
 function setDeadline(part,expires){
-  const time=new Date(expires),known=Number.isFinite(time.getTime()),passed=known&&time<=Date.now(),year=known&&time.getUTCFullYear();
-  part.textContent=(passed?'Reply-by passed ':'Reply by ')+(known?MONTHS[time.getUTCMonth()]+' '+time.getUTCDate()+(year===new Date().getUTCFullYear()?'':' '+year)+', '+time.toISOString().slice(11,16)+' UTC':'UNKNOWN');
-  part.title=expires;part.dataset.passed=String(passed);
+  const passed=Number.isFinite(Date.parse(expires))&&Date.parse(expires)<=Date.now();
+  part.textContent=(passed?'Reply-by passed ':'Reply by ')+stamp(expires);
+  part.title=stamp(expires);part.dataset.passed=String(passed);
 }
 export function renderAsks(view,reason,at,stale){
   outcome?.refresh(view,at,stale);
@@ -290,14 +290,14 @@ export function renderAsks(view,reason,at,stale){
   if(!view){unavailable(top,reason,at);unavailable(root,reason,at);mark($('asks-status')).textContent='Live asks · count unavailable';if($('ask-order'))$('ask-order').textContent='';$('ask-rest-count').textContent='';$('h-remaining').textContent='Other decisions';return;}
   const decisions=decisionView(view);
   const inspect=controls('asks',view,at,stale);
-  mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+(decisions.total===1?' ask':' asks'),'All asks',view.rows,$('ask-count')),` · every active Ask, human-gated or “ASK Stiwi” seed${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
+  mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+(decisions.total===1?' ask':' asks'),'All asks',view.rows,$('ask-count')),` · questions and work waiting for you${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
   if(decisions.featured.length)$('asks-status').firstChild.after(' · ',inspect('featured',decisions.featured.length+' featured','Featured asks',decisions.featured));
   cite($('asks-status'),'./asks/query.json');
-  cite($('asks-status'),'./asks/titles.json','Title query');
+  cite($('asks-status'),'./asks/titles.json','Where titles come from');
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
-  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Featured items are explicit asks; every other question and human gate follows in the same order.`+
+  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Direct questions come first. Other items follow in the same order.`+
     (view.rows.some(row=>row.controlled?.group)?' Related private decisions stay together at the place of the first one.':'');
   const cardFor=(row,index)=>{
     // A controlled card is checked again on every source read, never kept.
@@ -347,7 +347,10 @@ export function renderAsks(view,reason,at,stale){
     if(row.options||row.rec||!askChoicesReader)showChoices(row);
     if(row.kind==='ask'){
       const metadata=el('dl',undefined,'ask-metadata');
-      for(const[label,value]of [['If unanswered',row.default],['Reply by',row.expires]])metadata.append(el('dt',label),el('dd',value));
+      const reply=el('time',stamp(row.expires));
+      if(Number.isFinite(Date.parse(row.expires)))reply.dateTime=row.expires;
+      const deadline=el('dd');deadline.append(reply);
+      metadata.append(el('dt','If unanswered'),el('dd',row.default),el('dt','Reply by'),deadline);
       details.append(metadata);
       const linked=row.unblocks.split('/').at(-1);
       const linkedButton=recordButton(linked,'Work awaiting this decision');if(!linkedButton.disabled)linkedButton.textContent='Open linked work';
@@ -404,16 +407,16 @@ export function renderPriorities(rows,reason,at,stale){
     status.replaceChildren(controls('priorities',rows,at,stale)('next',status.textContent,'Active P0 work',rows,badge));
     cite(status,'./priorities/query.json');
   }
-  if(!rows||!rows.length){const tr=el('tr'),td=el('td',rows?'No active P0 items in the verified query.':'Unavailable: '+reason+' · checked '+stamp(at),'empty');td.colSpan=4;tr.append(td);root.append(tr);return;}
+  if(!rows||!rows.length){const tr=el('tr'),td=el('td',rows?'No urgent items found.':'Unavailable: '+reason+' · checked '+stamp(at),'empty');td.colSpan=4;tr.append(td);root.append(tr);return;}
   for(const [i,row] of rows.entries()){
-    const tr=el('tr'),title=el('td');title.append(el('span','P'+row.priority,'pill p0'),el('div',row.title,'title'),el('div',row.id+' · revision '+row.revision+' · '+row.modified,'next'),recordButton(row.id,row.title));
+    const tr=el('tr'),title=el('td');title.append(el('span','P'+row.priority,'pill p0'),el('div',row.title,'title'),el('div',row.id+' · revision '+row.revision+' · '+stamp(row.modified),'next'),recordButton(row.id,row.title));
     if(row.rankLabel)title.append(el('div',row.rankLabel,'next'));
     tr.append(el('td',String(i+1),'rank'),title,el('td',row.owner?.split('/').at(-1)||'unassigned','who'),el('td',row.status.replaceAll('_',' ')));root.append(tr);
   }
 }
 export function deployRows(root,rows){
   root.replaceChildren();
-  for(const row of rows){const line=el('div',undefined,'deploy-row');line.append(el('span',undefined,'dot '+row.outcome),el('span',(row.service||'Service not recorded')+' · '+row.outcome,'service'),el('time',stamp(Date.parse(row.occurredAt)).slice(11,16)+' UTC','when'));root.append(line);}
+  for(const row of rows){const line=el('div',undefined,'deploy-row');line.append(el('span',undefined,'dot '+row.outcome),el('span',(row.service||'Service not recorded')+' · '+row.outcome,'service'),el('time',stamp(row.occurredAt,{clockOnly:true}),'when'));root.append(line);}
 }
 
 // A short deterministic overview of the SAME validated panel reads. No new
@@ -476,7 +479,7 @@ export function renderOverview(state,reasons,checked){
     deploys.append(list);
   }
   for(const box of root.children){
-    const source=el('p','Source: '+(box===work?'daily_brief_priorities_v4':'daily_brief_deploys_v1'),'provenance');
+    const source=el('p',box===work?'Priority list':'Deployment history','provenance');
     cite(source,box===work?'./priorities/query.json':'./pace/query.json');box.append(source);
   }
 }
@@ -513,7 +516,7 @@ export function renderHeldPanel(root,status,view,checkedAt,at=Date.now()){
     card.append(el('h3',owner.agent+' · '+label));
     for(const row of owner.rows){
       const line=el('p'),title=el('span','title not loaded','held-title'),button=recordButton(row.id,row.id);
-      line.append(el('span',`${row.id} · P${row.priority} · ${row.status} · `),title,el('span',`${row.modified?' · updated '+row.modified:''} `),button);card.append(line);
+      line.append(el('span',`${row.id} · P${row.priority} · ${row.status} · `),title,el('span',`${row.modified?' · updated '+stamp(row.modified):''} `),button);card.append(line);
       pending.push(()=>showHeldTitle(title,button,row));
     }
     const proof=el('details');proof.append(el('summary','Owner evidence'),el('p',`Observed ${stamp(owner.observed_at*1000)} · lifecycle revision ${owner.revision} · ${owner.fact}`,'meta'));card.append(proof);cards.append(card);

@@ -1,3 +1,4 @@
+const localTime=value=>new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
 import {Unknown, NS, sha256} from './value.mjs';
 import {scope, readRequest, buildProposal} from './model.mjs';
 import {identity, readAnswer, disposition} from './evidence.mjs';
@@ -13,7 +14,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   const node = (tag, text) => {const n = document.createElement(tag);
     if (tag === 'button') n.className = 'rk-choice';
     if (text !== undefined) n.textContent = text; return n;};
-  const status = node('p', 'Preview · signing is not configured.'), body = node('section');
+  const status = node('p', 'Preview · You can’t sign here yet.'), body = node('section');
   status.setAttribute('data-reason', 'preview'); status.setAttribute('role', 'status'); status.setAttribute('aria-live', 'polite');
   root.replaceChildren(status, body);
   if (enabled !== true) return;
@@ -109,9 +110,9 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
       }));
       body.append(check);
     }
-    for (const comment of view.comments) body.append(node('p', `${comment.actor} · ${new Date(comment.recordedAt * 1000).toISOString()}: ${comment.text}`));
+    for (const comment of view.comments) body.append(node('p', `${comment.actor} · ${localTime(comment.recordedAt * 1000)}: ${comment.text}`));
     status.setAttribute('data-reason', view.state.toLowerCase());
-    status.textContent = view.state === 'WAITING' ? 'Current request · no admitted decision.' : view.state === 'LATER' ? 'Later · retained in the visible Later state.' : r.settlement ? 'Decision signed · linked work has not been confirmed.' : `Answered · ${view.answer.actor} · ${new Date(view.answer.recordedAt * 1000).toISOString()}`;
+    status.textContent = view.state === 'WAITING' ? 'Waiting for a decision.' : view.state === 'LATER' ? 'Saved for later.' : r.settlement ? 'Decision signed · linked work has not been confirmed.' : `Answered · ${view.answer.actor} · ${localTime(view.answer.recordedAt * 1000)}`;
     await controls();
   }
   try {await refresh();}

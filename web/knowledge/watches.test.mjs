@@ -34,7 +34,7 @@ class Node{constructor(doc){this.ownerDocument=doc;this.children=[];this.textCon
 test('render source facts safely with provenance, grouped watches, unknown coverage and no invented pick',()=>{
  const doc={createElement:()=>new Node(doc)};
  const node=renderWatches(doc,{watches:{semweb:{state:'observed',rows:validateWatch(response([{...row,title:'<script>source text</script>'}]),def,params,now)}}});
- assert(node.text.includes('<script>source text</script>'));assert(node.text.includes('Gas City / Beads'));assert(node.text.includes('Quipu external references'));assert(node.text.includes('Watch coverage UNKNOWN'));assert(node.text.includes('no pick/approval is inferred'));assert(node.text.includes('status UNKNOWN'));
+ assert(node.text.includes('<script>source text</script>'));assert(node.text.includes('Gas City / Beads'));assert(node.text.includes('Quipu external references'));assert(node.text.includes('No results yet. This check is off.'));assert(node.text.includes('no pick/approval is inferred'));assert(node.text.includes('status UNKNOWN'));
 });
 
 test('new-since-browser-view state is local, bounded, and never advances UNKNOWN coverage',async()=>{

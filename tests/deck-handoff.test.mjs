@@ -47,7 +47,7 @@ test('enabled Deck without selection prompts without reading; preview and malfor
     assert.doesNotMatch(root.children[0].textContent, /UNKNOWN/);
   }
   await mountDeck(root, {...config, enabled: false}, 'https://sign.example.test/deck/');
-  assert.equal(root.children[0].textContent, 'Preview · signing is not configured.');
+  assert.equal(root.children[0].textContent, 'Preview · You can’t sign here yet.');
   await mountDeck(root, config, 'https://sign.example.test/deck/?request=invalid');
   assert.match(root.children[0].textContent, /incomplete or damaged/);
   assert.equal(reads, 0);

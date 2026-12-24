@@ -176,7 +176,7 @@ try{
     ['expired Ask',{rows:[row('one',{expires:'2020-01-01T00:00:00Z'})],requests:good,rules},/^Expired · the reply-by/],
     ['conditional source',{rows:[row('one',{status:'blocked'})],requests:good,rules},/not open for a decision/],
     ['held by deployment',{rows:[row('one')],requests:good,rules:[rule('one',{held:true})]},/not open for signing/],
-    ['no signing admission',{rows:[row('one')],requests:good,rules,adapter:false},/not admitted/],
+    ['no signing admission',{rows:[row('one')],requests:good,rules,adapter:false},/signing is off on this site/],
     ['answer not checked',{rows:[row('one')],requests:good,rules,batch:false},/could not be ruled out/]
   ];
   for(const [name,options,expected] of cases){

@@ -1,10 +1,11 @@
+const localTime=value=>new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
 import {summarize} from './model.mjs';
 const $=id=>document.getElementById(id),show=n=>n===null||n===undefined?'UNKNOWN':Number.isFinite(n)?Math.round(n*100)/100:String(n);
 function rows(id,data){$(id).replaceChildren(...data.map(cells=>{const row=document.createElement('tr');for(const value of cells){const cell=document.createElement('td');cell.textContent=value;row.append(cell);}return row;}));}
 export function render(snapshot){
   const s=summarize(snapshot);$('report').hidden=false;
   $('status').textContent=s.state+' · Snapshot loaded';
-  $('scope').textContent=`UTC [${s.window.start}, ${s.window.end}) · observed through ${new Date(s.observed_at*1000).toISOString()}`;
+  $('scope').textContent=`From ${localTime(s.window.start)} until ${localTime(s.window.end)} · last checked ${localTime(s.observed_at*1000)}`;
   $('tiles').replaceChildren(...[[s.spawned,'spawned attempts'],[s.terminal,'ended'],[s.live,'live / censored'],[s.retries,'retries'],[s.work_requests.covered_attempts?s.work_requests.known:'UNKNOWN','bound work requests']].map(([n,label])=>{
     const tile = document.createElement('dl');
     tile.className = 'rk-metric tile';

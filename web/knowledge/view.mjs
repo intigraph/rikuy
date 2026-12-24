@@ -1,3 +1,4 @@
+import {localTime} from '../today/local-time.mjs';
 import {renderWatches} from './watches.mjs';
 import {prFlowLine} from './pr-flow.mjs';
 import {GRAPH} from './model.mjs';
@@ -17,15 +18,17 @@ function dependencyDiagram(doc,rows){
 }
 export function renderView(root,view,definitions){
   const doc=root.ownerDocument,m=(tag,text)=>make(doc,tag,text),fragment=doc.createDocumentFragment();
-  fragment.append(m('p','Checked '+new Date(view.checkedAt).toISOString()+' · source '+(view.sourceVersion??'UNKNOWN')+' · snapshot tx UNKNOWN (separate queries)'));
-  if(view.unavailable){fragment.append(m('p','UNKNOWN · '+view.unavailable));if(view.lastCheckedAt)fragment.append(m('p','Last successful view '+new Date(view.lastCheckedAt).toISOString()+'; it is not current evidence'));}
-  const panels=[['next','Next'],['asks','Needs you'],['closes','Pace and done-with-reason'],['dependencies','Dependencies and gates'],['epics','Epic progress']];
+  fragment.append(m('p','Checked '+localTime(view.checkedAt)+' · source '+(view.sourceVersion??'UNKNOWN')+' · sections may have been updated at different times'));
+  if(view.unavailable){fragment.append(m('p','UNKNOWN · '+view.unavailable));if(view.lastCheckedAt)fragment.append(m('p','Last successful view '+localTime(view.lastCheckedAt)+'; it is not current evidence'));}
+  const panels=[['next','Next'],['asks','Needs you'],['closes','Completed work and reasons'],['dependencies','What’s blocking work'],['epics','Epic progress']];
   for(const [key,title]of panels){
     const section=m('section'),def=definitions[key],panel=view.panels[key];
     section.className='rk-panel';
     if(panel?.state!=='observed'||panel.withheld)section.dataset.state='unknown';
     section.append(m('h2',title));
-    section.append(m('p','Query '+def.name+' · graph '+GRAPH+' · '+def.scope));
+    const source=m('details');
+    source.append(m('summary','Where these numbers come from'),m('p',def.name+' · '+GRAPH+' · '+def.scope));
+    section.append(source);
     if(!panel||panel.state!=='observed'){section.append(m('p','UNKNOWN · '+(panel?.reason??'Source query unavailable')));fragment.append(section);continue;}
     if(panel.withheld)section.append(m('p','Private rows withheld · coverage UNKNOWN'));
     else if(!panel.rows.length)section.append(m('p','No matching facts in this selection/window. This is not a whole-board absence claim.'));
@@ -37,7 +40,7 @@ export function renderView(root,view,definitions){
       if(key==='closes')row.append(m('p',`${r.closed} · ${r.reason?.trim()||'Close reason UNKNOWN'}`));
       if(key==='dependencies')row.append(m('p',`${r.relation.endsWith('blockedOn')?'blocked on':'part of'} ${r.targetTitle??r.target} · linked status ${r.targetStatus}`));
       if(key==='epics')row.append(m('p',`child ${r.childTitle??r.child} · ${r.childStatus??'UNKNOWN'}`));
-      row.append(m('small',`revision ${r.revision} · modified ${r.modified} · source ${r.sourceKind} · ${r.confidence}`));list.append(row);
+      row.append(m('small',`revision ${r.revision} · modified ${localTime(r.modified)} · source ${r.sourceKind} · ${r.confidence}`));list.append(row);
     }
     section.append(list);
     if(key==='closes'&&view.summary){
@@ -47,7 +50,7 @@ export function renderView(root,view,definitions){
     if(key==='epics'&&view.summary)for(const e of view.summary.epics)section.append(m('p',`${e.title}: ${e.closed}/${e.children} closed in selected-parent child scope; ${e.unknown} unknown status`));
     fragment.append(section);
   }
-  const activity=m('section');activity.className='rk-panel';activity.append(m('h2','PR / CD / stop evidence'),m('p',prFlowLine(view.prFlow)),m('p','CD / stop evidence UNKNOWN · typed event/query/producer coverage not yet attributed'));
+  const activity=m('section');activity.className='rk-panel';activity.append(m('h2','Code changes and deployments'),m('p',prFlowLine(view.prFlow)),m('p','We can’t verify deployments or stopped work yet.'));
   const watches=renderWatches(doc,view);watches.className='rk-panel';
   fragment.append(activity,watches);root.replaceChildren(fragment);
 }

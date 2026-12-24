@@ -32,7 +32,7 @@ export function mountControlledAsk(card,row,{adapter,stale,refresh}){
   async function admit(){
     const current=++attempt,blocked=heldReason(row,stale);
     if(blocked)return hold(blocked);
-    if(!adapter)return hold('Held · signing is not admitted on this deployment');
+    if(!adapter)return hold('Held · signing is off on this site');
     status.textContent='Checking for a signed request…';
     const pending=el('div');let timer;
     try{

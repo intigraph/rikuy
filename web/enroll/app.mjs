@@ -11,7 +11,7 @@ try {
   if (typeof environment.credentials?.create === 'function' && typeof PublicKeyCredential !== 'undefined') enabled = true;
   else status.textContent = 'WebAuthn is unavailable in this browser.';
 }
-catch { status.textContent = 'Enrollment is not enabled for this origin.'; }
+catch { status.textContent = 'You can’t register a key on this site yet.'; }
 if (enabled) status.textContent = 'Ready to create a credential.';
 button.disabled = !enabled;
 button.addEventListener('click', async () => {

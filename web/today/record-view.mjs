@@ -1,3 +1,4 @@
+import {localTime} from './local-time.mjs';
 // Presentation over the same reader/projection used by the panels. This owns
 // no store, HTTP endpoint, synchronization, persistence or transaction applier.
 import {recordId} from './record-reader.mjs';
@@ -35,13 +36,13 @@ export function mountRecord(root,{read,now=()=>Date.now()}={}){
       status.dataset.stale=String(record.asOf?.stale===true);
       status.dataset.updated=at||'';
       const metadata=node('dl',undefined,'record-meta');
-      const fields=[['Status',record.status],['Owner',record.owner],['Created',record.created],['Updated',record.modified]];
-      if(record.kind==='ask')fields.push(['If unanswered',record.default],['Reply by',record.expires]);
+      const fields=[['Status',record.status],['Owner',record.owner],['Created',record.created&&localTime(record.created)],['Updated',record.modified&&localTime(record.modified)]];
+      if(record.kind==='ask')fields.push(['If unanswered',record.default],['Reply by',record.expires&&localTime(record.expires)]);
       for(const [label,value]of fields)metadata.append(node('dt',label),node('dd',value||'Not recorded'));
       const description=node('p',record.description||'No description has been recorded.','record-description');
       const comments=node('section');comments.append(node('h3','Recent comments'));
       if(!record.comments.length)comments.append(node('p','No comments in this record.'));
-      for(const comment of record.comments){const entry=node('article');entry.append(node('p',comment.text),node('small',[comment.author||'Author not recorded',comment.created].filter(Boolean).join(' · ')));comments.append(entry);}
+      for(const comment of record.comments){const entry=node('article');entry.append(node('p',comment.text),node('small',[comment.author||'Author not recorded',comment.created&&localTime(comment.created)].filter(Boolean).join(' · ')));comments.append(entry);}
       if(record.commentsMore)comments.append(node('p','Showing the latest '+record.comments.length+' comments.'));
       const details=node('details'),summary=node('summary','Technical details');details.append(summary,node('pre',JSON.stringify(record.raw??record,null,2)));
       if(record.relationshipsOnly)body.replaceChildren(node('p',entity),details);
@@ -80,7 +81,7 @@ export function mountRecord(root,{read,now=()=>Date.now()}={}){
         const dialog=detailsDialog(evidence,'Relationship evidence','Back to record');
         dialog.append(node('p',link.subject+' '+link.relation+' '+link.object),
           node('p','Source · '+(link.source||'UNKNOWN')),
-          node('p','Observed · '+(link.at||'UNKNOWN')));
+          node('p','Observed · '+localTime(link.at)));
         if(status.dataset.stale==='true')dialog.append(node('p','STALE'));
         if(recordId(link.subject))dialog.append(button('Open supporting record',()=>{
           dialog.close();

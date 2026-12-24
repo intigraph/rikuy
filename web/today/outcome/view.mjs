@@ -1,3 +1,4 @@
+import {localTime} from '../local-time.mjs';
 import {execution,latest,plainDecision,signedDecision,workOwner} from './model.mjs';
 
 // A single page-local selection. Rebuild from the existing Ask batch and
@@ -34,7 +35,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
         if(record?.iri!==iri||record.asOf?.stale!==false||!record.asOf.at||!record.title)throw Error();
         area.replaceChildren(node('h3',record.title),
           node('p','Status · '+(record.status||'UNKNOWN')),
-          node('p','Record checked · '+record.asOf.at),node('p',record.coverage||'Coverage UNKNOWN'));
+          node('p','Record checked · '+localTime(record.asOf.at)),node('p',record.coverage||'Coverage UNKNOWN'));
         if(work){
           const owner=workOwner(record,target);
           if(owner)area.append(button('Open owner · '+(record.owner||owner),()=>{back.focus();show(owner,false);}));
@@ -61,9 +62,9 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
     body.replaceChildren(receipt);
     if(value){
       receipt.append(node('h3',value.title),node('p',value.source+' · '+value.choice),
-        node('p','Recorded '+value.at),node('p','Ask revision '+value.revision+' · '+(current?'Checked ':'STALE · last checked ')+new Date(value.checked).toISOString()));
+        node('p','Recorded '+localTime(value.at)),node('p','Ask revision '+value.revision+' · '+(current?'Checked ':'STALE · last checked ')+localTime(value.checked)));
       receipt.append(node('strong','Execution · '+(fact?.state??'UNKNOWN')));
-      if(fact)receipt.append(node('p',fact.source+' · work revision '+fact.revision+' · '+fact.at+' · complete · valid until '+fact.validUntil));
+      if(fact)receipt.append(node('p',fact.source+' · work revision '+fact.revision+' · '+localTime(fact.at)+' · complete · valid until '+localTime(fact.validUntil)));
       else receipt.append(node('p','No current verified execution evidence.'));
       if(current&&value.target&&read){
         const open=button('Open resulting work · '+value.target.split('/').at(-1),()=>inspect(value.target,receipt,open));

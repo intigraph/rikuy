@@ -2,7 +2,7 @@
 export const PANELS=Object.freeze({today:Object.freeze(['needs-you','overview','changes','other-decisions','deferred','watches','later','held','spend']),metrics:Object.freeze(['delivery','throughput','asks'])});
 export const QUERY='rikuy_layout_v1';
 export const fallback=(screen,reason)=>({panels:[...PANELS[screen]],fallback:true,reason});
-export const layoutLabel=view=>view.fallback?`layout: built-in (${view.reason})`:'layout: Quipu record';
+export const layoutLabel=view=>view.reason==='reader off'?'Using the standard layout':view.fallback?`layout: built-in (${view.reason})`:'layout: Quipu record';
 const scalar=v=>v&&typeof v==='object'&&'value' in v?v.value:v;
 const integer=v=>/^(0|[1-9][0-9]*)$/.test(String(v))&&Number.isSafeInteger(Number(v));
 const instant=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,19)===v.slice(0,19);

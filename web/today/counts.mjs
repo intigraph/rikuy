@@ -1,3 +1,4 @@
+import {localTime} from './local-time.mjs';
 import {element as el,detailsDialog,inspectButton} from './evidence.mjs';
 
 const sources={
@@ -20,13 +21,13 @@ export function evidenceRow(row,read,source){
   const card=el('article');
   if(source==='deploys'){
     card.append(el('h3',(row.service||'Service UNKNOWN')+' · '+row.outcome),
-      el('p',row.event),el('p',row.occurredAt),
+      el('p',row.event),el('p',localTime(row.occurredAt)),
       el('p',`Artifact ${row.artifact||'UNKNOWN'} · environment ${row.environment||'UNKNOWN'} · revision UNKNOWN`,'note'));
     return card;
   }
   card.append(el('h3',row.title),el('p',`${row.id} · revision ${row.revision??'UNKNOWN'}`));
-  if(source==='changes')card.append(el('p','Closed '+row.closed));
-  else card.append(el('p',`Created ${row.created||'UNKNOWN'} · updated ${row.modified||'UNKNOWN'}`));
+  if(source==='changes')card.append(el('p','Closed '+localTime(row.closed)));
+  else card.append(el('p',`Created ${localTime(row.created)} · updated ${localTime(row.modified)}`));
   if(source==='asks'&&row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete','unavailable'));
   if(read&&!read.withheld?.('https://seeds.local/item/'+row.id)&&/^aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(row.id)){
     const open=inspectButton('record-'+row.id,'Open record','record for '+row.id,async trigger=>{
@@ -51,7 +52,7 @@ export function countControls(source,view,at,stale,read){
       dialog.dataset.checked=String(at);
       const status=el('p',stale?'STALE · last successful read':'Selected snapshot','note');
       status.setAttribute('role','status');
-      dialog.append(status,el('p',sources[source]+' · checked '+(Number.isFinite(at)?new Date(at).toISOString():'UNKNOWN'),'note'),
+      dialog.append(status,el('p',sources[source]+' · checked '+(Number.isFinite(at)?localTime(at):'UNKNOWN'),'note'),
         el('p',coverage(view)));
       if(view.since)dialog.append(el('p','Since '+view.since+(view.until?' until '+view.until+' (exclusive)':'')));
       for(const row of rows)dialog.append(evidenceRow(row,read,source));

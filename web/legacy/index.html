@@ -2,16 +2,17 @@
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="../theme/theme.css">
 <link rel="stylesheet" href="./site.css">
 <title>Rikuy Daily Brief</title>
 <link rel="stylesheet" href="./explorer.css">
 <link rel="stylesheet" href="./owner-style-1.css">
 
-</head><body>
+</head><body class="rk-frame">
 <div class="wrap">
-<p id="demo" role="status">Deployment configuration required; live connection disabled.</p>
+<p id="demo" role="status">Preview · Live updates are off on this site.</p>
   <header class="top">
-    <div class="titlerow"><h1>Rikuy Daily Brief</h1><span class="asof" id="asof">Loading the latest status…</span></div>
+    <div class="titlerow rk-cord"><span class="rk-elbow" aria-hidden="true"></span><h1>Rikuy Daily Brief</h1><p class="asof" id="asof">Checking for updates…</p></div>
     <nav class="tabs" role="tablist" aria-label="Brief sections">
       <button role="tab" id="tab-today" aria-controls="v-today" data-v="today">Today<b id="ask-count" hidden></b></button>
       <button role="tab" id="tab-next" aria-controls="v-next" data-v="next">Next</button>
@@ -24,31 +25,32 @@
   <p id="connection" role="status" aria-live="polite" class="note">Live connection pending.</p>
 
   <div class="view" id="v-today" role="tabpanel" aria-labelledby="tab-today">
+    <a class="rk-choice" href="../today/">Open Today</a>
     <div class="glance" id="glance" aria-label="At a glance"></div>
-    <section aria-labelledby="h-today">
+    <section class="rk-panel" aria-labelledby="h-today">
       <h2 id="h-today">Today</h2>
       <div class="today" id="today"><p class="empty">The day's summary appears here when the configured source provides it.</p></div>
     </section>
-    <section aria-labelledby="h-asks">
+    <section class="rk-panel" aria-labelledby="h-asks">
       <h2 id="h-asks">Needs you</h2>
-      <div class="asks" id="asks"><p class="empty">Waiting for verified brief rows.</p></div>
+      <div class="asks" id="asks"><p class="empty">Waiting for the latest items.</p></div>
     </section>
   </div>
 
   <div class="view" id="v-next" role="tabpanel" aria-labelledby="tab-next" hidden>
-    <section aria-labelledby="h-next">
+    <section class="rk-panel" aria-labelledby="h-next">
       <h2 id="h-next">What's next, in order</h2>
       <div class="tablebox">
         <table class="prio">
           <thead><tr><th>#</th><th>Item</th><th class="who">Owner</th><th>State</th></tr></thead>
-          <tbody id="prio"><tr><td colspan="4" class="empty">Waiting for verified brief rows.</td></tr></tbody>
+          <tbody id="prio"><tr><td colspan="4" class="empty">Waiting for the latest items.</td></tr></tbody>
         </table>
       </div>
     </section>
   </div>
 
   <div class="view" id="v-pace" role="tabpanel" aria-labelledby="tab-pace" hidden>
-    <section aria-labelledby="h-pace" id="pace" class="stack">
+    <section class="rk-panel" aria-labelledby="h-pace" id="pace" class="stack">
       <h2 id="h-pace">Pace</h2>
       <div class="tiles" id="pace-tiles"><p class="empty">Loading the pace snapshot…</p></div>
       <div class="chart"><h3>P0 and P1 work: where it has been, where it is headed</h3>
@@ -70,7 +72,7 @@
   </div>
 
   <div class="view" id="v-board" role="tabpanel" aria-labelledby="tab-board" hidden>
-    <section aria-labelledby="h-board" class="stack">
+    <section class="rk-panel" aria-labelledby="h-board" class="stack">
       <h2 id="h-board">The board, laid out by its shape</h2>
       <div class="chart">
         <p class="sub" id="shape-sub"></p>
@@ -81,7 +83,7 @@
   </div>
 
   <div class="view" id="v-log" role="tabpanel" aria-labelledby="tab-log" hidden>
-    <section aria-labelledby="h-log">
+    <section class="rk-panel" aria-labelledby="h-log">
       <h2 id="h-log">Status log</h2>
       <div class="log" id="log"><p class="empty">Each status update is added here, newest first.</p></div>
     </section>
@@ -89,7 +91,7 @@
 
   <div class="view" id="v-explore" role="tabpanel" aria-labelledby="tab-explore" hidden>
     <section id="quipu-explorer" aria-label="Explore the bundled work items"></section>
-    <p class="note">Rows update live. Explorer details come from the dated, verified snapshot.</p>
+    <p class="note">Explore shows a saved copy. New changes may be missing.</p>
   </div>
 </div>
 

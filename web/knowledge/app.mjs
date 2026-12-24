@@ -24,7 +24,7 @@ const client=new KnowledgeClient({config,definitions,privacy,request,
 // base, rather than creating a second engine or interpreting RDF in JS.
 const explorerLink=document.getElementById('snapshot-link');
 explorerLink.href='../index.html#explore';
-explorerLink.textContent='Open the existing dated snapshot explorer (not live coverage)';
+explorerLink.textContent='Explore a saved copy (not live)';
 // attachExplorer remains in its existing page: its worker uses ./worker.js.
 // Do not mount it here under a different base URL or call it a live graph.
 // Disabled and already-active readers return synchronously.

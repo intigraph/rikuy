@@ -1,7 +1,7 @@
 // Independent of the module graph: an import/boot failure must not strand the
 // first screen. No data or success is fabricated by this watchdog.
 (() => {
-  const stamp=()=>new Date().toISOString().replace(/\.\d{3}Z$/,'Z');
+  const stamp=()=>new Date().toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
   const dated=(reason)=>'Unavailable: '+reason+' · '+stamp();
   const settle=reason=>{
     for(const node of document.querySelectorAll('[data-panel-fallback]')){

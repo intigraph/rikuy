@@ -60,7 +60,7 @@ const request=async(url,options={})=>{
       throw new Error('Semweb read exceeded six seconds');
     throw new Error(status>=400?`Reader returned HTTP ${status}`:error.message);}
 };
-const reason=key=>reasons[key]||(state[key]===undefined?'no verified response received yet':'source read or validation failed');
+const reason=key=>reasons[key]||(state[key]===undefined?'still waiting for an update':'source read or validation failed');
 let watchClient,clients=[],ended=false,feed=null,feedState='off';
 let watchStorage;try{watchStorage=window.localStorage;}catch{/* browser-local state is optional */}
 const previousWatchSeen=watchSeen(watchStorage,now());
@@ -98,7 +98,7 @@ function renderPace(){
     card.append(el('span',d?String(d.counts[kind]):'—','v'),el('span',d?.partial?label+' · '+deployScope(d):label,'k'));
     tiles.append(card);
   }
-  mark($('pace-src')).textContent=d?'Governed deploys · daily_brief_deploys_v1 · '+(d.partial?`partial: more than ${d.atLeast} deploy events in 24 h, showing the latest ${d.rows.length} · `:'')+'checked '+stamp(checked.deploys):'Unavailable: '+reason('deploys')+' · checked '+stamp(checked.deploys||now());
+  mark($('pace-src')).textContent=d?'Deployments · '+(d.partial?`partial: more than ${d.atLeast} deploy events in 24 h, showing the latest ${d.rows.length} · `:'')+'checked '+stamp(checked.deploys):'Unavailable: '+reason('deploys')+' · checked '+stamp(checked.deploys||now());
   if(d)cite($('pace-src'),'./pace/query.json');
 }
 function renderLog(){
@@ -107,7 +107,7 @@ function renderLog(){
   const entries=logEntries(state.deploys);
   if(!entries.length)box.append(el('p','No governed deploys in the verified last 24 hours.','empty'));
   if(state.deploys.partial)box.append(el('p',`More than ${state.deploys.atLeast} governed deploy events in the last 24 hours; showing the latest ${entries.length}.`,'note deploy-partial'));
-  for(const row of entries){const entry=el('article',undefined,'entry');entry.dataset.event=row.event;entry.append(el('time',row.at,'when'),el('div',row.headline,'h'));const ul=el('ul',undefined,'pts');for(const point of row.points)ul.append(el('li',point));entry.append(ul);box.append(entry);}
+  for(const row of entries){const entry=el('article',undefined,'entry');entry.dataset.event=row.event;entry.append(el('time',stamp(row.at),'when'),el('div',row.headline,'h'));const ul=el('ul',undefined,'pts');for(const point of row.points)ul.append(el('li',point));entry.append(ul);box.append(entry);}
 }
 function connection(){
   const keys=['asks','priorities','deploys','stats'],known=keys.filter(key=>state[key]!=null&&!reasons[key]),down=keys.filter(key=>state[key]==null||reasons[key]);
@@ -118,11 +118,11 @@ function connection(){
     for(const [key,status,at] of sources)dialog.append(el('p',key+' · '+status+' · checked '+(at?stamp(at):'UNKNOWN')));
   });
   mark($('connection')).replaceChildren(button,` · checked ${stamp(now())}`+(down.length?' · '+down.map(key=>key+(state[key]!=null?': STALE · last successful read '+Math.max(0,Math.floor((now()-checked[key])/60000))+' min ago (':': unavailable (')+reason(key)+')').join(' · ')+(feed?' · '+feedText():'') :' · '+feedText()));
-  $('connection').dataset.stale=String(down.length>0);$('asof').textContent='Checked '+stamp(now());
+  $('connection').dataset.stale=String(down.length>0);$('asof').textContent='Checked '+stamp(now(),{clockOnly:true});
 }
 function renderStats(){
   const view=state.stats,summary=$('board-summary'),rows=$('board-daily'),source=$('board-src');rows.replaceChildren();
-  if(!view){unavailable(summary,reason('stats'),checked.stats||now());mark(source).textContent='Board stats · no verified snapshot';return;}
+  if(!view){unavailable(summary,reason('stats'),checked.stats||now());mark(source).textContent='No board totals yet.';return;}
   const tiles=el('div',undefined,'board-tiles');
   for(const [label,value] of [['Active items',view.active_total],['Created · 31 days',view.created_total],['Closed · 31 days',view.closed_total]]){const card=el('div',undefined,value==null?'tile unknown':'tile');card.append(el('div',value==null?'—':String(value),'v'),el('div',label,'k'));tiles.append(card);}
   mark(summary).replaceChildren(tiles,el('p',`${view.active_total} active items · ${view.created_total} created · ${view.closed_total} closed in the last 31 UTC days`,'note'));
@@ -130,28 +130,28 @@ function renderStats(){
   for(const day of [...view.daily_work].reverse()){
     const row=el('tr');for(const value of [day.day,day.created,day.closed,day.closed_p0,day.closed_p1])row.append(el('td',String(value)));rows.append(row);
   }
-  mark(source).textContent=`Quipu board_items · inbox excluded from created/closed counts · ${view.validity_rows} source rows checked · tx ${view.tx??'UNKNOWN'} · checked ${stamp(checked.stats)}`;
+  mark(source).textContent=`New and closed totals exclude inbox messages · ${view.validity_rows} items checked · version ${view.tx??'UNKNOWN'} · checked ${stamp(checked.stats)}`;
   cite(source,'./projection-metrics.mjs','Projection read definitions');
 }
 function renderHeld(){
   const view=state.held;
-  if(!view){unavailable($('held-work'),reason('held'),checked.held||now());mark($('held-status')).textContent='Owner liveness · no verified lifecycle evidence';return;}
+  if(!view){unavailable($('held-work'),reason('held'),checked.held||now());mark($('held-status')).textContent='We can’t tell which agents are still running.';return;}
   renderHeldPanel($('held-work'),$('held-status'),view,checked.held,now());
 }
 function renderDeferred(){
   const root=$('recently-deferred'),status=$('deferred-status'),view=state.deferred;
-  if(!view){unavailable(root,reason('deferred'),checked.deferred||now());mark(status).textContent='Recently deferred · coverage UNKNOWN';return;}
-  mark(root).replaceChildren();mark(status).textContent=`Since ${view.since} · latest recorded deferral per seed · checked ${stamp(checked.deferred)}`;
+  if(!view){unavailable(root,reason('deferred'),checked.deferred||now());mark(status).textContent='We can’t tell which items were postponed.';return;}
+  mark(root).replaceChildren();mark(status).textContent=`Since ${stamp(view.since)} · last postponement for each item · checked ${stamp(checked.deferred)}`;
   cite(status,'./recently-deferred/query.json');
-  for(const row of view.rows){const card=el('article',undefined,'ask deferred-receipt');card.append(el('h3',row.title),el('p',`${row.id} · ${row.status} · deferred ${row.deferredAt} by ${row.deferredBy.split('/').at(-1)}`,'meta'),recordButton(row.id,row.title));root.append(card);}
+  for(const row of view.rows){const card=el('article',undefined,'ask deferred-receipt');card.append(el('h3',row.title),el('p',`${row.id} · ${row.status} · deferred ${stamp(row.deferredAt)} by ${row.deferredBy.split('/').at(-1)}`,'meta'),recordButton(row.id,row.title));root.append(card);}
   if(!view.rows.length)root.append(el('p','No recorded deferrals since coverage began in this verified read.','note'));
   if(view.hasMore)root.append(el('p','Showing the latest 20; more recorded deferrals exist.','note'));
-  root.append(el('p','Earlier missing receipts remain UNKNOWN. Re-deferral replaces the previous receipt; this is not a complete event history.','note'));
+  root.append(el('p','Only the latest postponement for each item is shown. Older entries may be missing.','note'));
 }
 function renderWatchPanel(){
   const view={watches:{semweb:state.watches?{state:'observed',rows:state.watches,query:'daily_brief_watch_semweb_v1'}:{state:'UNKNOWN',reason:reason('watches')}} ,watchSeen:previousWatchSeen};
   mark($('watches')).replaceChildren(renderWatches(document,view));
-  mark($('watches-status')).textContent=state.watches?'Last successful semweb check '+stamp(checked.watches):'Semweb coverage UNKNOWN · '+reason('watches');
+  mark($('watches-status')).textContent=state.watches?'Last successful semweb check '+stamp(checked.watches):'Semantic web · '+reason('watches');
   if(watchClient&&reasons.watches){
     const retry=el('button','Check Semweb again','record-link');
     retry.type='button';
@@ -210,7 +210,7 @@ async function main(){
   // Each panel boots on its own: one missing manifest never cancels its peers.
   const boot=async(key,paths,build)=>{
     try{const definitions=await Promise.all(paths.map(def));const client=await build(definitions,endpoint);if(ended)return;clients.push(client);await client.start();if(document.hidden)client.pause();}
-    catch(error){reasons[key]='Source setup failed: '+error.message;update(key)(null);}
+    catch(error){reasons[key]=error.message;update(key)(null);}
   };
   const paint=(url,options={})=>request(url,{...options,priority:0});
   const plain=(body,signal,refresh)=>request(endpoint+'/ask',{body,signal,refresh,cap:262144});
@@ -256,6 +256,6 @@ configureTrends(readerConfig);
 const deadline=setTimeout(()=>{for(const key of ['asks','priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);
 document.addEventListener('visibilitychange',()=>{if(feed)document.hidden?feed.stop():feed.start();for(const client of clients)document.hidden?client.pause():client.start();});
 window.addEventListener('pagehide',()=>{ended=true;clearTimeout(deadline);feed?.stop();clients.forEach(client=>client.pause());reads.abortAll('navigation');},{once:true});
-(controlledError?Promise.reject(controlledError):readerConfig.enabled===true?main():Promise.reject(new Error('Live readers await deployment admission'))).catch(error=>{for(const key of ['asks','priorities','deploys','stats']){reasons[key]='Source setup failed: '+error.message;state[key]=null;checked[key]=now();}render();});
+(controlledError?Promise.reject(controlledError):readerConfig.enabled===true?main():Promise.reject(new Error('Live updates are off on this site'))).catch(error=>{for(const key of ['asks','priorities','deploys','stats']){reasons[key]=error.message;state[key]=null;checked[key]=now();}render();});
 // Cost-gated sections are explicit even if every live source fails.
 for(const node of document.querySelectorAll('[data-cost-gate]')){node.append(el('time','Status checked '+stamp(now()),'source-time'));}

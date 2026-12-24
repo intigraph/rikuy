@@ -96,7 +96,7 @@ test('render source text literally and name every panel query plus explicit unkn
   assert.ok(sections.every(node=>node.className==='rk-panel'));
   assert.equal(sections[0].dataset.state,undefined);
   assert.equal(sections[1].dataset.state,'unknown');
-  const text=n=>[n.textContent,...n.children.map(text)].join(' ');assert.match(text(root),/<script>hostile<\/script>/);for(const k of ['next','asks','closes','dependencies','epics'])assert(text(root).includes(definitions[k].name));assert.match(text(root),/snapshot tx UNKNOWN/);assert.match(text(root),/typed event\/query\/producer coverage not yet attributed/);
+  const text=n=>[n.textContent,...n.children.map(text)].join(' ');assert.match(text(root),/<script>hostile<\/script>/);for(const k of ['next','asks','closes','dependencies','epics'])assert(text(root).includes(definitions[k].name));assert.match(text(root),/sections may have been updated at different times/);assert.match(text(root),/We can’t verify deployments or stopped work yet/);
 });
 
 test('knowledge excludes changed sources and quoting rows from retained views',async()=>{
