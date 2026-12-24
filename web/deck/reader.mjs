@@ -102,6 +102,9 @@ export class DeckReader {
     const timer = setTimeout(() => ctl.abort(), this.deadlineMs);
     let aborted;
     const abort = new Promise((_, reject) => {aborted = () => reject(new Unknown('Reader cycle deadline exceeded', 'transport')); ctl.signal.addEventListener('abort', aborted, {once: true});});
+    // The deadline can expire between requests, when no race is waiting on it.
+    // call() still refuses then; this keeps the rejection from being unhandled.
+    abort.catch(() => {});
     const call = async (path, body, cap = 262144) => {
       if (ctl.signal.aborted) throw new Unknown('Reader cycle deadline exceeded', 'transport');
       let value;

@@ -45,15 +45,20 @@ test('Today publishes beside the retained legacy and experimental surfaces with 
 test('the demo root serves the brief with the synthetic rows entry point, not the Today redirect',async()=>{
  execFileSync(process.execPath,['scripts/build.mjs']);
  const {spawn}=await import('node:child_process');
- const port=41000+process.pid%2000;
- const child=spawn(process.execPath,['scripts/demo.mjs'],{env:{...process.env,PORT:String(port)},stdio:['ignore','pipe','inherit']});
+ // Port 0 lets the kernel pick a free port. A guessed port can already belong to
+ // another test file or browser running at the same time.
+ const child=spawn(process.execPath,['scripts/demo.mjs'],{env:{...process.env,PORT:'0'},stdio:['ignore','pipe','inherit']});
  try{
-  await new Promise((done,fail)=>{child.stdout.once('data',done);child.once('error',fail);child.once('exit',()=>fail(Error('demo exited early')));});
-  const page=await (await fetch(`http://127.0.0.1:${port}/`)).text();
+  const origin=await new Promise((done,fail)=>{
+   let text='';
+   child.stdout.setEncoding('utf8').on('data',chunk=>{text+=chunk;const found=/^Rikuy demo: (http:\/\/127\.0\.0\.1:[1-9]\d*)$/m.exec(text.slice(0,text.lastIndexOf('\n')+1));if(found)done(found[1]);});
+   child.once('error',fail);child.once('exit',()=>fail(Error('demo exited early')));
+  });
+  const page=await (await fetch(`${origin}/`)).text();
   assert.ok(page.includes('id="demo"'),'brief page with the demo status line');
   assert.ok(page.includes('<script type="module" src="./demo.mjs"></script>'),'demo entry point injected');
   assert.equal(page.includes('http-equiv="refresh"'),false);
-  assert.equal((await (await fetch(`http://127.0.0.1:${port}/demo-rows.json`)).json()).length,3);
-  assert.match(await (await fetch(`http://127.0.0.1:${port}/today/`)).text(),/Needs you/);
+  assert.equal((await (await fetch(`${origin}/demo-rows.json`)).json()).length,3);
+  assert.match(await (await fetch(`${origin}/today/`)).text(),/Needs you/);
  }finally{child.kill();}
 });
