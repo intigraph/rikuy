@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.17.1](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.0...rikuy-v0.17.1) (2026-12-24)
+
+
+### Bug Fixes
+
+* **ci:** remove the demo port collision and an unhandled deck deadline ([#179](https://github.com/intigraph/rikuy/issues/179)) ([89a5649](https://github.com/intigraph/rikuy/commit/89a5649914fb4f72ce0f02ccbf0e084824c5ad44))
+* **economics:** keep table words intact on narrow screens ([#183](https://github.com/intigraph/rikuy/issues/183)) ([2d2db00](https://github.com/intigraph/rikuy/commit/2d2db000a6f9f2eaf561918264a0d3c45bff71e3))
+* **knowledge:** use the shared Brief theme and preserve the disabled preview status ([#184](https://github.com/intigraph/rikuy/issues/184)) ([e024307](https://github.com/intigraph/rikuy/commit/e024307c106774505b3eaa69aad8a6cdb0b9a3a7))
+
 ## [0.17.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.16.0...rikuy-v0.17.0) (2026-12-24)
 
 
