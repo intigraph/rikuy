@@ -121,32 +121,43 @@ footer{color:var(--c-dim)}
 @keyframes sweep{from{transform:scaleX(0)}}
 /* Reduced motion: every state still shows, nothing moves. */
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-/* Plain choices. Option buttons are ask tiles with a coloured end block. The
+/* Plain choices. The question is the largest text. Options are outlined tiles,
+   and only the recommended one has a coloured end block, so that a filled tile
+   always means the reader's own answer. Later and Comment are a quieter row. The
    card's data-choice-state (checking, unchecked, idle, recording, recorded, waiting, refused,
    changed) sets one tone for the status; the text always says the state too. A
    saved choice outside its card's own status line uses .saved-status. */
 .ask[data-plain-choice=true],.saved-status{--state:var(--c-ask)}
 :is(.ask,.saved-status):is([data-choice-state=recording],[data-choice-state=recorded]){--state:var(--c-live)}
 :is(.ask,.saved-status)[data-choice-state=refused]{--state:var(--c-fail)}
+.ask[data-plain-choice=true] .q{font-size:1.25rem;line-height:1.3}
 .ask[data-plain-choice=true] .ask-decide .decision-actions{gap:8px;margin:10px 0}
 .ask[data-plain-choice=true] .ask-decide .decision-choice,.ask-decide :is(.retry-choices,.retry-admission),.retry-choice,.choice-confirm button{box-sizing:border-box;min-width:64px;max-width:100%;min-height:48px;padding:8px 18px 8px 14px;border:2px solid var(--c-dim);border-left:12px solid var(--c-live);border-radius:4px 24px 24px 4px;background:var(--c-field);color:var(--c-cord);font:600 18px/1.2 var(--display);letter-spacing:.03em;text-transform:none;text-align:left;overflow-wrap:anywhere;transition:background-color .15s,border-color .15s,transform .1s var(--ease)}
-.ask[data-plain-choice=true] .ask-decide .decision-choice.recommended{background:var(--c-ask);border-color:var(--c-ask);color:var(--c-field)}
-.ask[data-plain-choice=true] .ask-decide .decision-choice:is([data-action=later],[data-action=comment]){border-left-color:var(--c-quiet)}
+.ask[data-plain-choice=true] .ask-decide .decision-choice{padding-left:16px;border-left:2px solid var(--c-dim);font-size:17px}
+.ask[data-plain-choice=true] .ask-decide .decision-choice.recommended{padding-left:10px;border-left:8px solid var(--c-ask)}
+.decision-secondary{display:flex;flex-wrap:wrap;gap:8px;flex:1 0 100%;min-width:0}
+.ask[data-plain-choice=true] .decision-secondary{margin-top:4px;padding-top:12px;border-top:1px solid var(--c-hatch)}
+.ask[data-plain-choice=true] .ask-decide .decision-secondary .decision-choice{padding:8px 16px;border-width:1px;border-radius:24px;background:none;font-size:16px;text-align:center}
+.comment-note{flex:1 0 100%;margin:0;color:var(--c-dim);font-size:13px;line-height:1.4}
 .ask[data-plain-choice=true] .ask-decide .decision-choice:disabled{background:none;border-color:var(--c-hatch);color:var(--c-dim)}
-.ask[data-plain-choice=true] .ask-decide .decision-choice[data-chosen=true]:disabled{border-color:var(--state);color:var(--c-cord)}
+.ask[data-plain-choice=true] .ask-decide .decision-choice[data-chosen=true]:disabled{background:var(--c-hatch);border-color:var(--state);color:var(--c-cord)}
 .ask[data-choice-state=recorded] .ask-decide .decision-choice[data-chosen=true]:disabled{background:var(--c-live);color:var(--c-field)}
-.ask[data-plain-choice=true] .rec-badge{display:inline-block;font-size:14px;white-space:nowrap}
+/* The status line says the answer in words, so the tick is not read out. */
+.ask[data-choice-state=recorded] .ask-decide .decision-choice[data-chosen=true]::before{content:"✓ ";content:"✓ "/""}
+.ask[data-plain-choice=true] .rec-badge{display:inline-block;font-size:14px;white-space:nowrap;color:var(--c-ask)}
+.ask[data-plain-choice=true] .decision-choice:disabled .rec-badge{color:inherit}
 .ask-decide :is(.retry-choices,.retry-admission),.retry-choice{display:block;border-left-color:var(--c-ask);margin:8px 0 2px}
 .retry-choice[aria-disabled=true]{border-color:var(--c-hatch);color:var(--c-dim)}
 @media(hover:hover){
-  .ask[data-plain-choice=true] .ask-decide .decision-choice:not(:disabled,.recommended):hover,.ask-decide :is(.retry-choices,.retry-admission):not(:disabled):hover,.retry-choice:not([aria-disabled=true]):hover,.choice-confirm .choice-cancel:hover{background:var(--c-hatch);border-color:var(--c-live)}
-  .ask[data-plain-choice=true] .ask-decide .decision-choice.recommended:not(:disabled):hover,.choice-confirm .choice-submit:hover{border-color:var(--c-cord)}
+  .ask[data-plain-choice=true] .ask-decide .decision-choice:not(:disabled):hover,.ask-decide :is(.retry-choices,.retry-admission):not(:disabled):hover,.retry-choice:not([aria-disabled=true]):hover,.choice-confirm .choice-cancel:hover{background:var(--c-hatch);border-color:var(--c-live)}
+  .ask[data-plain-choice=true] .ask-decide .decision-choice.recommended:not(:disabled):hover{border-left-color:var(--c-ask)}
+  .choice-confirm .choice-submit:hover{border-color:var(--c-cord)}
 }
 .ask[data-plain-choice=true] .ask-decide .decision-choice:not(:disabled):active,.choice-confirm button:active{transform:translateY(1px)}
 .ask[data-plain-choice=true] .ask-decide .decision-status,.saved-status{position:relative;margin:8px 0 2px;padding:8px 12px 8px 14px;border-left:12px solid var(--state);border-radius:4px 12px 12px 4px;background:var(--c-field);color:var(--c-dim);font-size:14px;line-height:1.4;white-space:normal;overflow:hidden;overflow-wrap:anywhere}
 .ask[data-plain-choice=true] .ask-decide .decision-status:focus{outline:none}
 .ask[data-plain-choice=true] .ask-decide .decision-status:focus-visible{outline:3px solid var(--c-ask);outline-offset:2px}
-.ask:is([data-choice-state=idle],[data-choice-state=checking]) .ask-decide .decision-status{padding:2px 12px;border-left-width:4px;border-radius:0;background:none}
+.ask:is([data-choice-state=idle],[data-choice-state=checking]) .ask-decide .decision-status{padding:2px 0;border-left:0;border-radius:0;background:none}
 .choice-headline{color:var(--c-cord);font-weight:600}
 .ask[data-choice-state=idle] .choice-headline{color:inherit;font-weight:400}
 .ask:is([data-choice-state=refused],[data-choice-state=changed],[data-choice-state=waiting]) .decision-status .choice-headline,.saved-status .choice-headline{color:var(--state)}
@@ -176,7 +187,10 @@ html:has(.choice-confirm[open]){overflow:hidden}
 .choice-confirm .choice-submit{flex:1;background:var(--c-ask);border-color:var(--c-ask);color:var(--c-field);font-weight:700;font-size:20px}
 .choice-confirm .choice-cancel{border-left-color:var(--c-quiet)}
 @media(max-width:600px){
-  .ask[data-plain-choice=true] .ask-decide .decision-choice:not([data-action=comment]){flex:1 1 auto}
+  .ask[data-plain-choice=true] .q{font-size:1.1875rem}
+  .ask[data-plain-choice=true]:not(.unclamped) .q{-webkit-line-clamp:6;line-clamp:6}
+  .ask[data-plain-choice=true] .ask-decide .decision-choice{flex:1 1 auto}
+  .ask[data-plain-choice=true] .ask-decide .decision-secondary .decision-choice{flex:1 1 0}
   .ask-decide :is(.retry-choices,.retry-admission),.retry-choice{width:100%}
   .choice-confirm{width:100%;max-height:88dvh;margin:auto 0 0;border-radius:24px 4px 0 0}
   .choice-sheet{padding:16px 16px calc(16px + env(safe-area-inset-bottom)) 14px}

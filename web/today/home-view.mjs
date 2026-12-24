@@ -62,6 +62,15 @@ function watchClamps(){
   requestAnimationFrame(check);
   if(!clampWatch){clampWatch=true;addEventListener('resize',check);document.fonts?.ready.then(check);}
 }
+// An option can carry its own mark: "Merge it (recommended)", "Recommended: merge it",
+// "Merge it, recommended". Other uses of the word are not a mark.
+const saysRecommended=label=>/\(recommended\)|^recommended\s*[:—–-]|[,;:·—–]\s*recommended\W*$/i.test(label);
+// A plain card already marks the option, so its reason does not say it again,
+// and a reason that is only the option's own name says nothing.
+function plainReasons({why,choices}){
+  const marked=choices.find(choice=>choice.recommended),bare=text=>text.toLowerCase().replace(/\W+$/,'');
+  return !marked?why:why.filter(line=>bare(line)!==bare('Recommended: '+marked.label)).map(line=>line.replace(/^Recommended: /,'Reason: '));
+}
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
   const checkPlain=plainChoiceAdapter&&plainChoiceCheck;
@@ -74,15 +83,23 @@ function decisionCard(card,row){
     disposePlain?.();
     if(checkPlain)card.dataset.choiceState=admissionFailed?'unchecked':'checking';
     const parsed=askChoices({title:row.title,default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
-    const why=el('div',undefined,'decision-why');for(const line of parsed.why)why.append(el('p',line,'decision-context'));
+    // Only a plain card groups its buttons; a card for signing keeps its layout.
+    const plainCard=checkPlain&&card.dataset.plainChoice==='true';
+    const why=el('div',undefined,'decision-why');for(const line of plainCard?plainReasons(parsed):parsed.why)why.append(el('p',line,'decision-context'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
     const note=el('p',reason,'decision-status');note.title=reason;note.id='decision-reason-'+row.id;note.setAttribute('role','status');
+    let secondary,commentNote;
+    if(plainCard&&parsed.choices.length){
+      secondary=el('div',undefined,'decision-secondary');secondary.setAttribute('role','group');secondary.setAttribute('aria-label','Other actions');
+      commentNote=el('p','Comment is off. This card records only a choice.','comment-note');commentNote.id='comment-reason-'+row.id;
+    }
     for(const choice of parsed.choices){
       const button=el('button',choice.label,'decision-choice'+(choice.recommended?' recommended':''));button.type='button';button.disabled=true;button.dataset.choice=choice.id;button.dataset.action=choice.action;
-      button.setAttribute('aria-describedby',note.id);
-      if(choice.recommended){button.append(el('span',' · Recommended','rec-badge'));}
-      group.append(button);
+      button.setAttribute('aria-describedby',commentNote&&choice.action==='comment'?commentNote.id+' '+note.id:note.id);
+      if(choice.recommended&&!(plainCard&&saysRecommended(choice.label))){button.append(el('span',' · Recommended','rec-badge'));}
+      (choice.action==='choose'?group:secondary??group).append(button);
     }
+    if(secondary){secondary.append(commentNote);group.append(secondary);}
     section.replaceChildren(why,group,note);
     if(section.isConnected)requestAnimationFrame(()=>checkClamp(card));
     if(choices.state==='loading'&&!admissionFailed)section.append(el('p','Reading recorded options…','note'));
