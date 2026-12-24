@@ -43,10 +43,11 @@ export function makeAskChoiceAdapter({endpoint}, {readerOrigin, onRecorded, fetc
             return {phase:'recorded',recorded:r};
           }
           if(response.status>=400&&['stale','closed','not-ask','unknown-option','unavailable'].includes(body.refused)&&typeof body.reason==='string')return {phase:'refused',code:body.refused,reason:body.reason};
-          throw Error('Choice response did not verify');
+          // Keep a bare error code for the reader. It does not change the state.
+          throw Object.assign(Error('Choice response did not verify'),{answer:response.status>=400&&typeof body.error==='string'?body.error:undefined});
         })(),deadline]);
         Object.assign(s,result);
-      }catch(error){Object.assign(s,{phase:'refused',code:'unknown',reason:error.message||'Choice recording unavailable'});}
+      }catch(error){Object.assign(s,{phase:'refused',code:'unknown',reason:error.message||'Choice recording unavailable',answer:error.answer});}
       finally{clearTimeout(timer);notify(s);}
       if(s.phase==='recorded')onRecorded?.(row,s.recorded);
       if(s.code==='stale')await reload(row);

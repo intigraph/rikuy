@@ -273,12 +273,12 @@ async function assertAsksUsable(page) {
   assert.match(curated.querySelector('.decision-status').textContent, /^Signing not admitted/);
   buttons[1].click();
   const sheet = page.document.querySelector('.choice-confirm');
-  assert.equal(sheet.querySelector('p').textContent, 'Green');
+  assert.equal(sheet.querySelector('.choice-option').textContent, 'Green');
   assert.deepEqual(page.choices, [], 'nothing is sent before the reader confirms');
   sheet.querySelector('button').click();
   await settled(page);
   assert.deepEqual(page.choices.map(({clientTime, ...choice}) => choice), [{item: itemRoot + plainId, itemRevision: 3, option: {index: 1, text: 'Green'}}]);
-  assert.match(plain.querySelector('.decision-status').textContent, /^Recorded: Green · /);
+  assert.match(plain.querySelector('.decision-status').textContent, /^Recorded: Green /);
 }
 function assertAsksUnavailable(page, reason) {
   for (const id of askPanels) assert.equal(page.text(id), `Unavailable: ${reason}Checked ${stamp(page.opened)}`, id);
