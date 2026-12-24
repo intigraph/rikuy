@@ -120,7 +120,7 @@ describe('plain choice card on a phone',{skip},()=>{
       // The answer is not the recommended option, so the two marks cannot be confused.
       await page.locator('.decision-choice').nth(1).tap();
       assert.deepEqual(posts,[],'a tap alone sends nothing');
-      await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
+      await page.getByRole('button',{name:'Save and send',exact:true}).tap();
       await page.locator('.ask[data-choice-state=recorded]').waitFor();
       await shot('recorded');
       const {buttons}=await look(page),chosen=buttons.filter(b=>b.chosen),rest=buttons.filter(b=>!b.chosen);
