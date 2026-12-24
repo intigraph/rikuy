@@ -45,8 +45,10 @@ const decisionReason=()=>askDecisionAdapter?'Checking signing admission…':NOT_
 // visible reason until an admitted adapter mounts the signed Deck controls.
 // On a phone the question and its Why lines are line-clamped, and the signing
 // reason is one line (look.css). The More toggle on the meta line expands all
-// three in place, and shows only when something is clipped, so a long reason
-// can be read on a touch screen where a title tooltip never appears.
+// three in place, so a long reason can be read on a touch screen where a title
+// tooltip never appears. It also shows the status and item ID, which look.css
+// puts away on every phone card, so a phone always offers it. Elsewhere it
+// shows only when something is clipped.
 function clampToggle(card){
   const button=el('button','More','clamp-more');button.type='button';button.hidden=true;button.setAttribute('aria-expanded','false');
   button.addEventListener('click',()=>{const open=card.classList.toggle('unclamped');button.textContent=open?'Less':'More';button.setAttribute('aria-expanded',String(open));});
@@ -54,7 +56,7 @@ function clampToggle(card){
 }
 function checkClamp(card){
   const button=card.querySelector('.clamp-more');if(!button)return;
-  button.hidden=!card.classList.contains('unclamped')&&!([...card.querySelectorAll('.q,.decision-why')].some(n=>n.scrollHeight>n.clientHeight+1)||[...card.querySelectorAll('.decision-status')].some(n=>n.scrollWidth>n.clientWidth+1));
+  button.hidden=!card.classList.contains('unclamped')&&!(globalThis.matchMedia?.('(max-width:600px)').matches||[...card.querySelectorAll('.q,.decision-why')].some(n=>n.scrollHeight>n.clientHeight+1)||[...card.querySelectorAll('.decision-status')].some(n=>n.scrollWidth>n.clientWidth+1));
 }
 let clampWatch;
 function watchClamps(){
@@ -268,6 +270,15 @@ export function tabs(){
   window.briefShow=show;
 }
 const age=(at,now=Date.now())=>{const ms=now-Date.parse(at);if(!Number.isFinite(ms))return 'age unknown';const d=Math.floor(ms/86400000);return d>=1?d+(d===1?' day':' days'):Math.max(0,Math.floor(ms/3600000))+' h';};
+// The reply-by time, short enough to share a phone line with the priority. The
+// year shows only when it is not this one. Cards are kept between reads, so each
+// render says again whether the time has passed.
+const MONTHS='Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec'.split(' ');
+function setDeadline(part,expires){
+  const time=new Date(expires),known=Number.isFinite(time.getTime()),passed=known&&time<=Date.now(),year=known&&time.getUTCFullYear();
+  part.textContent=(passed?'Reply-by passed ':'Reply by ')+(known?MONTHS[time.getUTCMonth()]+' '+time.getUTCDate()+(year===new Date().getUTCFullYear()?'':' '+year)+', '+time.toISOString().slice(11,16)+' UTC':'UNKNOWN');
+  part.title=expires;part.dataset.passed=String(passed);
+}
 export function renderAsks(view,reason,at,stale){
   outcome?.refresh(view,at,stale);
   renderTrends($("trends"),view,at,stale,recordReader);
@@ -293,6 +304,7 @@ export function renderAsks(view,reason,at,stale){
     const key=JSON.stringify(row.controlled?[row,at,!!stale]:row),cached=decisionCards.get(row.item||row.id);
     if(cached?.key===key){
       cached.card.querySelector('.q').textContent=(index===undefined?'':(index+1)+'. ')+questionLabel(row.title);
+      const deadline=cached.card.querySelector('.ask-meta [data-field=expires]');if(deadline)setDeadline(deadline,row.expires);
       return cached.card;
     }
     const card=el('article',undefined,'ask');card.dataset.item=row.id;
@@ -300,6 +312,7 @@ export function renderAsks(view,reason,at,stale){
     // Priority, age and owner sit on the card itself, with Open record on the same line.
     const meta=el('div',undefined,'meta ask-meta');
     for(const[label,value]of [['priority','P'+row.priority],['age','age '+(row.created?age(row.created):'unknown')],['owner',row.owner?.split('/').at(-1)||'unassigned'],['status',row.status],['id',row.id]]){const part=el('span',value);part.dataset.field=label;part.title=value;meta.append(part);}
+    if(row.expires){const part=el('span');part.dataset.field='expires';setDeadline(part,row.expires);meta.firstChild.after(part);}
     if(row.rankLabel){
       const rank=el('span',row.rankLabel);
       rank.dataset.field='rank';
