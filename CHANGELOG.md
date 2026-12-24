@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.17.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.16.0...rikuy-v0.17.0) (2026-12-24)
+
+
+### Features
+
+* **today:** compact the two dated trends and name risk owners ([#176](https://github.com/intigraph/rikuy/issues/176)) ([54748fd](https://github.com/intigraph/rikuy/commit/54748fd3a9dbde25c121cb580808c0245128bdad))
+* **today:** show the save, send, receipt and work of a choice as separate steps ([#175](https://github.com/intigraph/rikuy/issues/175)) ([9e0d475](https://github.com/intigraph/rikuy/commit/9e0d475868c6549dfbff8d4c81b8fa5378cdcdb6))
+
+
+### Bug Fixes
+
+* **today:** stop cutting Ask details on phones and show the reply-by time ([#178](https://github.com/intigraph/rikuy/issues/178)) ([67b5f1b](https://github.com/intigraph/rikuy/commit/67b5f1bd772f023b18bbeb4b5cba0e3a0ff6593a))
+
 ## [0.16.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.15.0...rikuy-v0.16.0) (2026-12-24)
 
 
