@@ -106,14 +106,19 @@ footer.rk-rail{margin-top:4px;border-bottom-left-radius:22px;color:var(--c-dim);
 .rk-sheet::backdrop{background:var(--c-field);opacity:.85}
 .rk-sheet h2{margin:0 0 10px;color:var(--rk-tone);font:700 1.1875rem/1.2 var(--display);letter-spacing:.12em;text-transform:uppercase}
 .rk-sheet blockquote{margin:12px 0;padding:10px 14px;border-left:4px solid var(--rk-tone);background:var(--c-field);font:600 1.375rem/1.25 var(--display);letter-spacing:.02em}
-.rk-sheet .rk-choices{position:sticky;bottom:0;margin:8px 0 0;padding:10px 0 4px;background:var(--c-panel)}
+/* The actions stick to the bottom edge only when the screen is 36rem high or
+   more. Below that the offset is far outside the sheet, so they scroll with the
+   content and never cover the answer. rem follows large text; a query does not. */
+.rk-sheet .rk-choices{position:sticky;bottom:min(0px,calc((100vh - 36rem)*999));bottom:min(0px,calc((100dvh - 36rem)*999));margin:8px 0 0;padding:10px 0 4px;background:var(--c-panel)}
 .rk-sheet .rk-choice[data-confirm="true"]{flex:1}
+/* Focus on opening scrolls to this button: bring the answer above it along. */
+.rk-sheet .rk-choice[autofocus]{scroll-margin:70vh 0 8px;scroll-margin:70dvh 0 8px}
 
 /* Tabs: links with aria-current, or role=tab buttons with aria-selected. */
 .rk-tabs{display:flex;flex-wrap:wrap;gap:0 4px}
 .rk-tabs>:is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:6px;box-sizing:border-box;min-height:var(--control);margin:0;padding:8px 14px;border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--c-dim);font:600 1rem/1.2 var(--display);letter-spacing:.1em;text-transform:uppercase;text-decoration:none;cursor:pointer}
 .rk-tabs>:is(a,button):hover{color:var(--c-cord)}
-.rk-tabs>:is([aria-current]:not([aria-current="false"]),[aria-selected="true"]){border-bottom-color:var(--c-live);color:var(--c-live)}
+.rk-tabs>:is([aria-current]:not([aria-current="false"]),[aria-selected="true"]){border-bottom-color:var(--c-cord);color:var(--c-cord)}
 .rk-tabs b{padding:2px 6px;border-radius:10px;background:var(--c-hatch);color:var(--c-cord);font-size:.8125rem;letter-spacing:0}
 
 /* Table: the class goes on a wrapper that scrolls, so the page never does. */
@@ -185,8 +190,11 @@ footer.rk-rail{margin-top:4px;border-bottom-left-radius:22px;color:var(--c-dim);
 @keyframes rk-sweep{from{transform:scaleX(0)}}
 @keyframes rk-rise{from{transform:translateY(48px);opacity:0}}
 
-/* Forced colours drop fills, so keep the answer and the chart marks visible. */
+/* Forced colours drop fills and paint clear borders, so keep the answer, the
+   current tab's bar and the chart marks visible. */
 @media(forced-colors:active){
   .rk-choice:is([aria-pressed="true"],:has(:checked)){forced-color-adjust:none;border-color:Highlight;background:Highlight;color:HighlightText}
+  .rk-tabs>:is(a,button){border-bottom-color:Canvas}
+  .rk-tabs>:is([aria-current]:not([aria-current="false"]),[aria-selected="true"]){border-bottom:7px solid Highlight}
   .rk-chart :is([data-series],[data-state]){forced-color-adjust:none}
 }

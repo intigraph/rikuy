@@ -65,7 +65,9 @@ an empty cell.
 - `rk-rail`: carries the cord beside anything that is not a panel. On a `footer`
   it ends the cord.
 - `rk-tabs`: links with `aria-current="page"`. With a script that swaps panels,
-  use `role="tablist"` and `role="tab"` buttons with `aria-selected` instead.
+  use `role="tablist"` and `role="tab"` buttons with `aria-selected` instead. The
+  current tab is cream with a bar under it, never teal: teal means verified. In
+  forced colours only the current tab has a bar.
 - `rk-grid`: helper that puts metrics or panels side by side when they fit.
 
 ## Panel, metric and status
@@ -105,8 +107,8 @@ Panels number themselves. The number is decoration and is not read out.
   <p>Keep the nightly export?</p>
   <blockquote>Keep it</blockquote>
   <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="cancel" autofocus>Go back</button>
     <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
-    <button class="rk-choice" value="cancel">Go back</button>
   </form>
 </dialog>
 ```
@@ -117,6 +119,12 @@ Panels number themselves. The number is decoration and is not read out.
 - Without a script, use `<label class="rk-choice"><input type="radio" name="answer"> Keep it</label>`
   inside a `fieldset`. The checked one looks pressed.
 - `data-confirm="true"` is the one filled action in a sheet.
+- Put "Go back" first in the form and give it `autofocus`. A second Enter, or Enter
+  in a field, then goes back. Confirming takes a deliberate move to that button.
+- Escape closes a sheet but keeps the `returnValue` of the last time. Set it to `""`
+  before each `showModal()`, and act only when it is `confirm` on close.
+- The actions stay at the bottom edge of a tall sheet. When the screen is short for
+  its text size they scroll with the content, so that they never cover the answer.
 - `rk-choices` is a helper that spaces choices.
 - Controls are at least 48px high.
 
