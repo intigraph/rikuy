@@ -192,11 +192,14 @@ No export keeps the existing disabled cards. A complete curated-request read
 must establish that no request exists before plain choices become available;
 curated requests retain their signing handoff. Tapping a choice or Later opens
 an explicit confirmation before the adapter sends a revision-bound POST with
-same-origin credentials. Refusals show the source reason and Retry; stale
-revisions reload before another choice can be recorded. There is no enrollment
+same-origin credentials. Refusals say in plain words what happened,
+followed by the source reason and Retry; stale revisions reload before another
+choice can be recorded. There is no enrollment
 or signing on this path. Endpoint deployment and admission remain separate.
 
 Run `just demo` and open `/today/demo-choice/` for the synthetic mock endpoint.
 The phone flow is shown in [tap](docs/demos/plain-choice/tap-phone.png),
 [confirm](docs/demos/plain-choice/confirm-phone.png), and
 [recorded](docs/demos/plain-choice/recorded-phone.png) screenshots.
+Every state is on one sheet for a [phone](docs/demos/plain-choice/after-phone.png)
+and a [desktop](docs/demos/plain-choice/after-desktop.png).

@@ -18,7 +18,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:process.env.RIKUY_HEADED!=='1',executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
-const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:390,height:844}}),page=await context.newPage(),remote=[],errors=[];
+const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:390,height:844},locale:'en-US',timezoneId:'UTC'}),page=await context.newPage(),remote=[],errors=[];
 let mode='recorded',posts=0,release;
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/*',async route=>{
@@ -36,6 +36,27 @@ await page.route('**/*',async route=>{
 });
 const card=()=>page.locator('#ask-top .ask, #asks .ask');
 const open=async()=>{await page.goto(origin+'/today/demo-choice/');await page.getByRole('button',{name:'Verify',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.decision-choice').disabled);};
+// The open sheet names the card, the option and the result, sits at the bottom
+// within thumb reach, and starts on its one main button.
+const confirmLook=async()=>{
+  await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState==='finished'));
+  const look=await page.evaluate(()=>{
+    const sheet=document.querySelector('dialog'),box=n=>n.getBoundingClientRect(),css=n=>getComputedStyle(n);
+    const [main,cancel]=sheet.querySelectorAll('button'),probe=document.createElement('i');
+    probe.style.color='var(--c-ask)';document.body.append(probe);
+    const ask=css(probe).color;probe.remove();
+    return {name:document.getElementById(sheet.getAttribute('aria-labelledby')).textContent,
+      about:sheet.getAttribute('aria-describedby').split(' ').map(id=>document.getElementById(id).textContent),
+      bottom:Math.round(box(sheet).bottom)===innerHeight,width:box(sheet).width===innerWidth,fits:sheet.scrollWidth<=sheet.clientWidth,
+      mainOnly:css(main).backgroundColor===ask&&css(cancel).backgroundColor!==ask,focus:document.activeElement===main,
+      heights:[main,cancel,...document.querySelectorAll('.decision-choice')].map(n=>Math.round(box(n).height)),
+      font:css(main).fontFamily===css(document.querySelector('.decision-choice')).fontFamily};
+  });
+  const {heights,...rest}=look;
+  assert.deepEqual(rest,{name:'Confirm your choice',about:['Choose the next step (Verify / Wait / Stop)','Verify','Next: your answer is saved and this card locks.'],
+    bottom:true,width:true,fits:true,mainOnly:true,focus:true,font:true});
+  assert.ok(heights.every(h=>h>=48),'48 px targets: '+heights);
+};
 try{
   await open();
   const definition=JSON.parse(await readFile('web/today/asks/items.json','utf8'));
@@ -59,7 +80,7 @@ try{
     assert.deepEqual(await enabled.allTextContents(),labels);
     assert.deepEqual(await enabled.evaluateAll(nodes=>nodes.map(n=>n.dataset.choice)),['choose-1-yes','choose-2-no','choose-3-request-changes','later']);
     await enabled.nth(index).tap();
-    assert.equal(await page.locator('dialog p').textContent(),text);
+    assert.equal(await page.locator('dialog .choice-option').textContent(),text);
     const sent=page.waitForRequest(origin+'/demo-choice');
     await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
     assert.deepEqual((await sent).postDataJSON().option,{index,text});
@@ -89,7 +110,7 @@ try{
   await card().locator('.decision-choice:enabled').first().waitFor();
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
   await renderText('Options (pick one)\nA. x\nB. y');
-  await card().getByText(/Options UNKNOWN/).waitFor();
+  await card().getByText(/options could not be read in full/).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
   const dashed='OPTIONS: A — Ship B — Hold C — Decline\nREC: A for one-click play if public access is acceptable. No publication before approval.';
@@ -98,7 +119,7 @@ try{
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Ship · Recommended','Hold','Decline','Later']);
   for(const text of [dashed.slice(dashed.indexOf('REC:')),dashed.replace('Hold','Hold '+'x'.repeat(280))]){
     await renderText(text);
-    await card().getByText(/Options UNKNOWN · The list is incomplete or ambiguous/).waitFor();
+    await card().getByText(/options could not be read in full/).waitFor();
     assert.equal(await card().locator('.decision-choice').count(),0);
     assert.equal(await card().locator('.rec-badge').count(),0);
   }
@@ -106,7 +127,7 @@ try{
   await card().locator('.decision-choice:enabled').first().waitFor();
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
   await renderOptions('Yes | | No');
-  await card().getByText(/Options UNKNOWN/).waitFor();
+  await card().getByText(/options could not be read in full/).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
   assert.equal(posts,8);
@@ -125,20 +146,32 @@ try{
   const shots=process.env.RIKUY_CHOICE_SCREENSHOTS;if(shots)await mkdir(shots,{recursive:true});
   if(shots)await page.screenshot({path:shots+'/tap-phone.png',fullPage:true});
   await page.getByRole('button',{name:'Verify',exact:true}).click();
-  assert.equal(posts,0,'tap alone never posts');assert.equal(await page.locator('dialog').textContent(),'VerifyRecord this choiceCancel');
+  assert.equal(posts,0,'tap alone never posts');await confirmLook();
   if(shots)await page.screenshot({path:shots+'/confirm-phone.png',fullPage:true});
   await page.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(posts,0);
-  await page.getByRole('button',{name:'Later',exact:true}).click();await page.keyboard.press('Escape');assert.equal(posts,0);
+  await page.getByRole('button',{name:'Later',exact:true}).click();
+  assert.match(await page.locator('dialog .choice-next').textContent(),/The question stays open/);
+  await page.keyboard.press('Escape');assert.equal(posts,0);
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Later','focus returns to the option');
+  await page.getByRole('button',{name:'Verify',exact:true}).click();
+  await page.mouse.click(195,20);assert.equal(await page.locator('dialog').count(),0,'a tap outside closes the sheet');assert.equal(posts,0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.getByRole('button',{name:'Verify',exact:true}).click();
+  assert.equal(await page.evaluate(()=>document.getAnimations().length),0,'reduced motion: the sheet and its backdrop do not move');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.emulateMedia({reducedMotion:null});
   await page.getByRole('button',{name:'Verify',exact:true}).click();mode='delay';
   await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
-  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='recording...');
+  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='Recording: Verify Saving your choice…');
   await page.evaluate(async()=>{
     const {renderAsks}=await import('/today/home-view.mjs');
     renderAsks({rows:[{id:'sample-choice',item:'https://example.test/item/sample-choice',revision:3,title:'Choose the next step (Verify / Wait / Stop)',status:'open',priority:1,created:'2026-12-01T00:00:00Z',gates:['ask-type'],options:'',rec:''}],incomplete:false},null,Date.now());
   });
-  await page.getByText('recording...',{exact:true}).waitFor();
+  await page.getByText('Recording: Verify',{exact:true}).waitFor();
   assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Wait',exact:true}).isDisabled(),true);
-  release();await page.getByText('Recorded: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  release();await page.getByText('Recorded: Verify',{exact:true}).waitFor();
+  assert.match(await card().locator('.choice-detail').textContent(),/^Dec 10, 2026, 8:00\sPM\. Nothing more to do here\.$/);
+  assert.equal(await card().locator('[data-chosen=true]').textContent(),'Verify');
   assert.equal(await card().getAttribute('data-decided'),'true');
   const refresh=(revision,inline=false)=>page.evaluate(async ({revision,inline})=>{
     const view=await import('/today/home-view.mjs');
@@ -157,17 +190,20 @@ try{
     assert.equal(posts,1);
   };
   await refresh(4,true);
-  await locked('Recorded: Verify · 2026-12-10T20:00:00Z');
+  await locked('Recorded: Verify');
   if(shots)await page.screenshot({path:shots+'/recorded-phone.png',fullPage:true});
   await open();
   await refresh(4);
-  await locked('Decided: Verify · 2026-12-10T20:00:00Z');
+  await locked('Decided: Verify');
   await refresh(5);
   await locked('Decided · details unavailable');
   for(const refusal of ['closed','unavailable','stale']){
     mode=refusal;await open();await page.getByRole('button',{name:'Verify',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();
     await page.getByText('Source says <b>'+refusal+'</b> — try again.',{exact:true}).waitFor();
-    assert.equal(await card().locator('b').count(),0,'refusal rendered as text');await page.getByRole('button',{name:'Retry',exact:true}).waitFor();
+    assert.equal(await card().locator('b').count(),0,'refusal rendered as text');
+    assert.equal(await card().getAttribute('data-choice-state'),refusal==='stale'?'changed':'refused');
+    assert.equal(await card().locator('.choice-headline').textContent(),refusal==='stale'?'This card changed':'Not recorded');
+    await page.getByRole('button',{name:refusal==='stale'?'Reload':'Retry',exact:true}).waitFor();
     if(refusal!=='stale'){
       mode='recorded';await page.getByRole('button',{name:'Retry',exact:true}).click();await page.getByRole('button',{name:'Record this choice',exact:true}).click();await page.getByText(/Recorded: Verify/).waitFor();
     }else assert.equal(await page.getByRole('button',{name:'Verify',exact:true}).isDisabled(),true,'stale revision cannot resubmit');
@@ -176,7 +212,7 @@ try{
   const beforeLoss=posts;
   mode='timeout';await open();await page.getByRole('button',{name:'Verify',exact:true}).click();
   await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
-  await page.getByText(/Recording UNKNOWN · Choice recording timed out/).waitFor({timeout:12000});
+  await page.getByText(/No answer came back in time\. Choosing is locked/).waitFor({timeout:12000});
   await page.getByRole('button',{name:'Check again'}).click();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await page.locator('dialog').count(),0);
@@ -189,7 +225,7 @@ try{
   await refresh(5);
   await page.getByText('Decided · details unavailable',{exact:true}).waitFor();
   await refresh(6);
-  await page.getByText('Decided: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  await page.getByText('Decided: Verify',{exact:true}).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(posts,beforeLoss+1);
   // With a curated request present, the plain adapter must never be invoked.
@@ -248,7 +284,7 @@ try{
       await page.clock.runFor(1);
     }
     assert.equal(await card().locator('.decision-choice:enabled').count(),0);
-    assert.match(await card().locator('.decision-status').innerText(),stall?/UNKNOWN .*options timed out/:/UNKNOWN .*options unavailable/);
+    assert.match(await card().locator('.decision-status').innerText(),stall?/already decided\. The read took too long/:/already decided\. The read failed/);
     await checkFailureFits();
     assert.equal(await retry.isEnabled({timeout:1000}),true);
     await retry.evaluate(button=>{button.click();button.click();});
