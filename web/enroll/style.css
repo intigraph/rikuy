@@ -1,9 +1,33 @@
-:root { color-scheme: light dark; font-family: system-ui, sans-serif; }
-body { margin: 0; padding: 2rem 1rem; }
-main { max-width: 42rem; margin: auto; }
-p { line-height: 1.6; }
-button { font: inherit; padding: .7rem 1rem; cursor: pointer; }
-button:disabled { cursor: default; }
-output { display: block; font: 1.4rem ui-monospace, monospace; min-height: 2rem; }
-label { display: block; margin: 1rem 0 .5rem; }
-textarea { box-sizing: border-box; width: 100%; font: .9rem ui-monospace, monospace; }
+main {
+  max-width: 42rem;
+  container-type: inline-size;
+  margin: auto;
+  overflow-wrap: anywhere;
+}
+
+.rk-panel { padding-block: 1rem; }
+.rk-panel > .rk-status { margin-block: .25rem .75rem; }
+.rk-choice { display: block; }
+label { display: block; margin: 1rem 0 .5rem; font-weight: 600; }
+
+output, textarea {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  padding: .75rem;
+  border-radius: 4px 16px 16px 4px;
+  background: var(--c-panel);
+  color: var(--c-cord);
+  font: 1rem/1.5 ui-monospace, monospace;
+}
+
+output:empty::before { content: "No fingerprint yet"; color: var(--c-dim); }
+textarea { border: 1px solid var(--c-dim); resize: vertical; min-height: var(--control); }
+
+/* A narrow phone with enlarged text has room for one heading word per line. */
+@container (max-width: 13rem) {
+  .rk-cord > h1 { font-size: 1.125rem; letter-spacing: normal; }
+  .rk-panel h2 { font-size: 1rem; letter-spacing: normal; }
+  .rk-panel::before { content: none; }
+  output:empty { font-family: var(--body); }
+}
