@@ -1,83 +1,110 @@
 // Plain choice buttons, confirmation sheet and states. All evidence and refusal text stays textContent.
 import {questionLabel} from './home-model.mjs';
+const element=doc=>(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const when=at=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
-const CHANGED={state:'changed',headline:'This card changed',detail:'It was updated after you opened it, so this tap was not recorded. Reload it, read it again, then choose.'};
-const refused=detail=>({state:'refused',headline:'Not recorded',detail});
-const CLOSED=refused('This question is no longer open for an answer.'),NOT_OFFERED=refused('This option is no longer offered on this card.');
-const REFUSALS={
-  stale:CHANGED,closed:CLOSED,'unknown-option':NOT_OFFERED,
-  'not-ask':refused('This item is not a question you can answer here.'),
-  unavailable:refused('The recorder is not available right now.')
-};
-// A recorder may answer with a bare error code. These ones say that nothing was
-// written; every other answer leaves it open whether the choice was recorded.
-const ANSWERS={
-  stale:CHANGED,conflict:CHANGED,'slot-changed':CHANGED,'not-open-ask':CLOSED,'unknown-option':NOT_OFFERED,
-  'rate-limit':refused('Too many choices were sent in the last minute. Wait a minute, then reload.')
-};
-const own=(map,key)=>Object.hasOwn(map,key)?map[key]:undefined;
-// Plain words for each adapter state. `state` is the CSS hook (data-choice-state).
-// "waiting" is ready for an adapter that keeps a choice until it can be sent.
+// Plain words for each adapter phase. `state` is the CSS hook (data-choice-state).
 export function choiceStatus(s){
-  if(s.phase==='recording')return {state:'recording',headline:'Recording: '+s.option.text,detail:'Saving your choice…'};
-  if(s.phase==='recorded')return {state:'recorded',headline:'Recorded: '+s.recorded.option.text,detail:when(s.recorded.at)+'. Nothing more to do here.'};
-  if(s.phase==='waiting')return {state:'waiting',headline:'Waiting to send: '+s.option.text,detail:s.reason||'Not recorded yet. It is sent when the connection is back.'};
-  if(s.phase!=='refused')return {state:'idle',headline:'Choose an option to record'};
-  if(s.code==='unknown'){
-    const answer=own(ANSWERS,s.answer);
-    if(answer)return {...answer,reload:true};
-    const why=/timed out|abort/i.test(s.reason)?'No answer came back in time.':/fetch|network|load failed|connection/i.test(s.reason)?'The connection was lost.':'The recorder did not confirm it.';
-    return {state:'unconfirmed',headline:'Not sure if this was recorded',detail:why+' Choosing is locked so that it is not recorded twice.'};
+  const text=(s.record?.option??s.option)?.text;
+  // An attempt without an answer can still have reached the service.
+  const maybe=s.record?.attempts>1?' An earlier try may have been recorded. Open the record to check.':'';
+  switch(s.phase){
+    case 'saving':return {state:'recording',headline:'Saving: '+text,detail:'Saving on this phone…'};
+    case 'sending':return {state:'recording',headline:'Sending: '+text,detail:'Saved on this phone.'};
+    case 'recorded':return {state:'recorded',headline:'Recorded: '+s.recorded.option.text,detail:when(s.recorded.at)+'. Nothing more to do here.'};
+    case 'waiting':return {state:'waiting',headline:'Waiting to send: '+text,detail:'Saved on this phone, not recorded yet. It will be sent again.',reason:s.reason};
+    case 'changed':return {state:'changed',headline:'This card changed',detail:`You chose “${text}” before the change. That choice is not sent again.`};
+    case 'closed':return {state:'refused',headline:'Not sent again: '+text,detail:s.reason+maybe};
+    case 'unsaved':return {state:'refused',headline:'Not saved: '+text,detail:'This phone could not save your choice, so nothing was sent.',reason:s.reason};
+    default:return {state:'idle',headline:'Choose an option to record'};
   }
-  const known=own(REFUSALS,s.code)??refused('The recorder refused this choice.');
-  // The source's own words follow, unless they are only a code.
-  const reason=/\s/.test(s.reason?.trim()??'')?s.reason:undefined;
-  return {...known,reason,reload:s.code==='stale'};
 }
-export function mountPlainChoice(section,card,row,parsed,adapter,decision){
-  card.dataset.plainChoice='true';
-  const doc=section.ownerDocument;
-  const node=(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-  const buttons=[...section.querySelectorAll('.decision-choice')],note=section.querySelector('.decision-status');
-  let sheet;
-  const say=({state,headline,detail,reason})=>{
-    card.dataset.choiceState=state;
-    note.replaceChildren(node('strong',headline,'choice-headline'));
-    if(detail)note.append(' ',node('span',detail,'choice-detail'));
-    if(reason)note.append(' ',node('span',reason,'choice-reason'));
-    note.title=note.textContent;
+// An unchanged status is not announced again.
+const spoken=new WeakMap();
+function say(note,status){
+  const key=JSON.stringify(status);if(spoken.get(note)===key)return;spoken.set(note,key);
+  const node=element(note.ownerDocument);
+  note.replaceChildren(node('strong',status.headline,'choice-headline'));
+  if(status.detail)note.append(' ',node('span',status.detail,'choice-detail'));
+  if(status.reason)note.append(' ',node('span',status.reason,'choice-reason'));
+  note.title=note.textContent;
+}
+// A status that stands on its own, not in a card's main status line.
+function saySaved(note,status){note.dataset.choiceState=status.state;say(note,status);}
+// The buttons for one saved choice. They are rebuilt only when they differ, so
+// that a tap on Retry keeps its focus while the choice is sent.
+function controls(root,adapter,row,compare){
+  const node=element(root.ownerDocument);let shown;
+  const button=(label,action)=>{
+    const b=node('button',label,'retry-choice');b.type='button';
+    b.addEventListener('click',()=>{if(b.getAttribute('aria-disabled')!=='true')action();});
+    return b;
   };
+  const drop=label=>button(label,()=>adapter.discard(row).catch(()=>{}));
+  return s=>{
+    const newer=compare&&row.revision>s.record?.revision;
+    const kind=s.phase==='sending'&&shown==='waiting'?shown:s.phase==='changed'&&newer?'compare':s.phase;
+    if(kind!==shown){
+      shown=kind;
+      root.replaceChildren(...(
+        kind==='waiting'?[button('Retry',()=>adapter.retry(row))]:
+        kind==='unsaved'&&compare?[button('Retry',()=>compare.again(s.option))]:
+        kind==='closed'?[drop('Remove from this phone')]:
+        kind==='changed'?[...(compare?[node('p','Reading the new card…'),button('Check again',()=>adapter.reload(row))]:[]),drop('Drop my choice')]:
+        kind==='compare'?[...compare.changes(s.record,button),drop('Drop my choice')]:[]));
+    }
+    root.hidden=!root.childElementCount;
+    if(kind==='waiting')root.firstChild.setAttribute('aria-disabled',String(s.phase==='sending'));
+  };
+}
+export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admitted=true,release=()=>{}}={}){
+  card.dataset.plainChoice='true';
+  const doc=section.ownerDocument,node=element(doc);
+  const buttons=[...section.querySelectorAll('.decision-choice')],note=section.querySelector('.decision-status');
+  const extra=decision&&node('p',undefined,'saved-status'),saved=node('div',undefined,'choice-saved');
+  saved.hidden=true;section.append(...(extra?[extra]:[]),saved);
+  const labels=parsed.choices.filter(choice=>choice.action==='choose').map(choice=>choice.label);
+  const open=s=>admitted&&!decision&&(['idle','unsaved'].includes(s.phase)||s.phase==='changed'&&row.revision>s.record.revision);
+  const record=option=>adapter.record(row,option,labels);
+  // Shows the old and the new card once. Nothing is sent without a new answer.
+  function changes(old,button){
+    const same=old.title===row.title&&JSON.stringify(old.options)===JSON.stringify(labels),index=parsed.choices.findIndex(choice=>choice.action!=='comment'&&choice.label===old.option.text);
+    const list=node('dl');
+    for(const [when,title,options] of [['The card you answered',old.title,old.options],['The card now',row.title,labels]])
+      list.append(node('dt',when),node('dd',questionLabel(title)+(options.length?' · '+options.join(' / '):'')));
+    return [
+      ...(same?[node('p','The question and the options are the same. Another part of the record changed.')]:[list]),
+      index<0?node('p',`“${old.option.text}” is no longer an option. Choose again above.`):button(`Record “${old.option.text}” on the new card`,()=>record({index,text:old.option.text}))
+    ];
+  }
+  const paint=controls(saved,adapter,row,!decision&&{changes,again:record});
+  let sheet,held=!admitted&&!decision;
+  const show=status=>{card.dataset.choiceState=status.state;say(note,status);};
   if(decision){
     const [,headline,at]=/^(.+) · (\d{4}-\d\d-\d\dT[\d:.]+Z)$/s.exec(decision)??[,decision];
-    say({state:'recorded',headline,detail:at&&when(at)});
+    show({state:'recorded',headline,detail:at&&when(at)});
   }
-  const locked=s=>['recording','recorded','waiting'].includes(s.phase)||s.code==='stale'||s.code==='unknown';
   const unsubscribe=adapter.subscribe(row,s=>{
-    if(!decision&&!section.isConnected)return;
-    if(decision&&s.phase!=='recorded')return;
-    card.dataset.decided=String(s.phase==='recorded');
-    const status=choiceStatus(s),chosen=s.recorded?.option??s.option;
-    for(const [i,button] of buttons.entries()){
-      button.disabled=button.dataset.action==='comment'||locked(s);
-      button.dataset.chosen=String(status.state!=='idle'&&chosen?.index===i&&chosen.text===parsed.choices[i].label);
+    if(decision){
+      if(s.phase==='recorded')show(choiceStatus(s));
+      extra.hidden=['idle','recorded'].includes(s.phase);
+      if(!extra.hidden)saySaved(extra,choiceStatus(s));
+      paint(s);return;
     }
-    section.querySelector('.retry-choice')?.remove();
-    say(status);
-    if(s.phase!=='refused')return;
-    const again=(label,run)=>{const button=node('button',label,'retry-choice');button.type='button';button.addEventListener('click',()=>run(button));section.append(button);};
-    if(status.reload)again('Reload',()=>location.reload());
-    else if(s.code!=='unknown')again('Retry',()=>confirm(s.option));
-    else again('Check again',async check=>{
-      if(check.disabled||!check.isConnected)return;
-      check.disabled=true;
-      try{await adapter.reload(row);}finally{check.disabled=false;}
-    });
+    if(held&&!adapter.holds(row)){held=false;release();return;}
+    card.dataset.decided=String(s.phase==='recorded');
+    const free=open(s),chosen=s.recorded?.option??s.record?.option??s.option;
+    for(const [i,button] of buttons.entries()){
+      button.disabled=button.dataset.action==='comment'||!free;
+      button.dataset.chosen=String(!free&&s.phase!=='idle'&&chosen?.index===i&&chosen.text===parsed.choices[i].label);
+    }
+    show(choiceStatus(s));
+    paint(s);
   });
   // Refreshes replace cards. Release subscriptions after detachment.
   const observer=new MutationObserver(()=>{if(!section.isConnected){unsubscribe();sheet?.remove();observer.disconnect();}});
   observer.observe(doc.body,{childList:true,subtree:true});
   function confirm(option){
-    if(sheet||locked(adapter.state(row)))return;
+    if(sheet||!open(adapter.state(row)))return;
     sheet=node('dialog',undefined,'choice-confirm');
     const part=(tag,text,name)=>{const n=node(tag,text,'choice-'+name);n.id='choice-confirm-'+name;return n;};
     const later=parsed.choices[option.index]?.action==='later';
@@ -94,7 +121,7 @@ export function mountPlainChoice(section,card,row,parsed,adapter,decision){
     sheet.addEventListener('click',event=>{if(event.target===sheet)close();});
     submit.addEventListener('click',()=>{
       if(!section.isConnected||!submit.isConnected)return;
-      submit.disabled=true;close();adapter.record(row,option);
+      submit.disabled=true;close();record(option);
       // The tapped option is now disabled. Keep keyboard focus beside the result.
       note.tabIndex=-1;note.focus?.({preventScroll:true});
     });
@@ -103,4 +130,25 @@ export function mountPlainChoice(section,card,row,parsed,adapter,decision){
   }
   if(!decision)buttons.forEach((button,index)=>{if(button.dataset.action!=='comment')button.addEventListener('click',()=>confirm({index,text:parsed.choices[index].label}));});
   return ()=>{unsubscribe();sheet?.remove();observer.disconnect();};
+}
+// Saved choices without a card on the page: the list cannot be read, or the
+// card is gone. They must stay visible until they are recorded or removed.
+export function mountSavedChoices(before,adapter){
+  const node=element(before.ownerDocument),root=node('section',undefined,'saved-choices'),shown=new Map();
+  root.setAttribute('aria-label','Choices saved on this phone');root.hidden=true;before.before(root);
+  const stop=adapter.watch(()=>{
+    const saved=adapter.saved().filter(entry=>!entry.shown);
+    for(const [record,entry] of shown)if(!saved.some(({state})=>state.record.id===record)){entry.box.remove();shown.delete(record);}
+    for(const {state,row} of saved){
+      let entry=shown.get(state.record.id);
+      if(!entry){
+        const box=node('article'),text=node('p',undefined,'saved-status'),actions=node('div',undefined,'choice-saved');
+        text.setAttribute('role','status');box.append(node('p',questionLabel(state.record.title),'q'),text,actions);root.append(box);
+        entry={box,text,paint:controls(actions,adapter,row)};shown.set(state.record.id,entry);
+      }
+      saySaved(entry.text,choiceStatus(state));entry.paint(state);
+    }
+    root.hidden=!shown.size;
+  });
+  return ()=>{stop();root.remove();};
 }

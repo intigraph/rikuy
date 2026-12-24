@@ -2,6 +2,7 @@
 // run the shipped home.html and home.mjs offline: a small DOM, synthetic answers
 // at the fetch boundary and no other stand-ins. Asks and Deploys are refused in
 // turn, on a cold load and on a refresh, against healthy and empty controls.
+import {choiceDatabase} from './choice-store-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
@@ -206,7 +207,7 @@ async function openToday(t, sources = {}) {
     return Response.json(answer(body));
   }
   const globals = {document, window, fetch: fetchSynthetic, location: {origin: ORIGIN, hash: ''}, history: {replaceState() {}},
-    addEventListener() {}, requestAnimationFrame: run => setImmediate(run), MutationObserver: class {observe() {} disconnect() {}}};
+    addEventListener() {}, indexedDB: choiceDatabase(), requestAnimationFrame: run => setImmediate(run), MutationObserver: class {observe() {} disconnect() {}}};
   const saved = Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
   t.after(async () => {
@@ -224,7 +225,7 @@ async function openToday(t, sources = {}) {
 // Quiet: nothing in flight for several turns and no decision card still checking.
 async function settled(page) {
   for (let i = 0, quiet = 0; i < 600; i++) {
-    quiet = page.inflight || /Checking signing|checking…/.test(page.text('v-today')) ? 0 : quiet + 1;
+    quiet = page.inflight || /Checking signing|checking…|Saving on this phone|Sending: /.test(page.text('v-today')) ? 0 : quiet + 1;
     if (quiet === 6) return;
     await new Promise(resolve => setTimeout(resolve, 5));
   }
@@ -277,7 +278,7 @@ async function assertAsksUsable(page) {
   assert.deepEqual(page.choices, [], 'nothing is sent before the reader confirms');
   sheet.querySelector('button').click();
   await settled(page);
-  assert.deepEqual(page.choices.map(({clientTime, ...choice}) => choice), [{item: itemRoot + plainId, itemRevision: 3, option: {index: 1, text: 'Green'}}]);
+  assert.deepEqual(page.choices.map(({clientTime, choiceId, ...choice}) => choice), [{item: itemRoot + plainId, itemRevision: 3, option: {index: 1, text: 'Green'}}]);
   assert.match(plain.querySelector('.decision-status').textContent, /^Recorded: Green /);
 }
 function assertAsksUnavailable(page, reason) {

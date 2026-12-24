@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeAskChoiceAdapter} from '../ask-choice-adapter.mjs';
+import {choiceStore} from '../../../tests/choice-store-fixture.mjs';
 import {RECORD_GRAPH,makeRecordReader} from '../record-reader.mjs';
 import {makeVerifiedExecution,MAX_ROWS} from './execution-projection.mjs';
 import {execution,plainDecision,workOwner} from './model.mjs';
@@ -91,7 +92,7 @@ test('synthetic receipt navigates to work and owner without replay or writes',as
     const row={item,title:'Synthetic ask',revision:7,kind:'ask',linkedResource:true,unblocks:target};
     const recorded={item,itemRevision:7,option:{index:1,text:'Blue'},at:iso(now-1000),by:'urn:example:writer',record:'sample'};
     let choices=0;
-    const adapter=makeAskChoiceAdapter({endpoint:'https://example.test/choice'},{readerOrigin,
+    const adapter=makeAskChoiceAdapter({endpoint:'https://example.test/choice'},{readerOrigin,openStore:choiceStore,
       fetcher:async()=>{choices++;return Response.json({recorded});}});
     await adapter.record(row,recorded.option);
     const value=plainDecision(row,adapter.state(row).recorded,now);

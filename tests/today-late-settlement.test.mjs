@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {makeAskChoiceAdapter} from '../web/today/ask-choice-adapter.mjs';
+import {choiceStore} from './choice-store-fixture.mjs';
 import {choiceReads} from '../web/today/ask-choice-reads.mjs';
 import {batchChoicesReader} from '../web/today/asks/model.mjs';
 import {latest,plainDecision} from '../web/today/outcome/model.mjs';
@@ -28,11 +29,11 @@ const drops={
 
 // The writer commits at once. The read side shows only what settle() projects.
 function deployment(drop){
-  const posts=[],commits=[];
+  const posts=[],commits=[],phone=new Map();
   const rows=new Map([sample,other].map(item=>[item,{item,revision:3,options:'Blue | Green',rec:''}]));
   const settle=(item,choice)=>rows.set(item,{...rows.get(item),revision:4,decided:1,decision:comment(choice)});
   return {
-    posts,commits,
+    posts,commits,phone,
     row:item=>({item,title:'Sample choice',revision:rows.get(item).revision}),
     settleCommitted:()=>{for(const {item,option:choice} of commits)settle(item,choice);},
     settleUnrelated:()=>settle(other,option),
@@ -50,11 +51,12 @@ function deployment(drop){
   };
 }
 
-// One page load. Nothing is shared between two pages except the deployment.
+// One page load. Two pages share only the deployment and the phone's storage.
+// These pages do not send again, so only the read side can settle the choice.
 function openPage(server){
   const phases=[],receipts=[];
   const adapter=makeAskChoiceAdapter({endpoint:origin+'/choice'},{
-    readerOrigin:origin,fetcher:server.fetcher,onRecorded:(...args)=>receipts.push(args)});
+    readerOrigin:origin,openStore:()=>choiceStore(server.phone),fetcher:server.fetcher,onRecorded:(...args)=>receipts.push(args)});
   const batch=batchChoicesReader({endpoint:origin,definition,request:server.request});
   const reads=choiceReads(batch);
   return {
@@ -73,6 +75,7 @@ function openPage(server){
   };
 }
 
+const batchProof=server=>batchChoicesReader({endpoint:origin,definition,request:server.request})(sample,4);
 function assertUnknown({card,outcome}){
   assert.deepEqual(card,{state:'read',options:'Blue | Green',rec:''});
   assert.equal(outcome,null);
@@ -85,8 +88,8 @@ async function loseReplyAndReload(drop){
   await first.adapter.record(row,option);
   await first.adapter.record(row,option);
   await first.adapter.record({...row,revision:4},option);
-  assert.deepEqual(first.phases,['idle','recording','refused']);
-  assert.equal(first.adapter.state(row).code,'unknown');
+  assert.deepEqual(first.phases,['idle','saving','sending','waiting']);
+  assert.equal(server.phone.size,1);
   assert.equal(server.commits.length,1);
   assertUnknown(await first.read(row));
 
@@ -99,7 +102,7 @@ async function loseReplyAndReload(drop){
 function assertNoReceipt({server,first,page}){
   assert.deepEqual(server.posts.map(({item,itemRevision,option:choice})=>({item,itemRevision,choice})),
     [{item:sample,itemRevision:3,choice:option}]);
-  assert.equal(first.adapter.state({item:sample,revision:4}).code,'unknown');
+  assert.equal(first.adapter.state({item:sample,revision:4}).phase,'waiting');
   for(const {phases,receipts} of [first,page]){
     assert.ok(!phases.includes('recorded'));
     assert.deepEqual(receipts,[]);
@@ -119,6 +122,11 @@ for(const [name,drop] of Object.entries(drops)){
     const old=await page.read({...server.row(sample),revision:3});
     assert.deepEqual(old,{card:{state:'failed'},outcome:null});
     assertNoReceipt(run);
+    // The read-back decision ends the saved choice. An old card does not.
+    const proof=(await batchProof(server)).writerChoice;
+    await run.first.adapter.settle(server.row(sample),proof);
+    assert.equal(run.first.adapter.state({item:sample}).phase,'idle');
+    assert.equal(server.phone.size,0);
   });
 
   test(`reply lost ${name}: an unrelated settlement leaves the choice unknown after reload`,async()=>{

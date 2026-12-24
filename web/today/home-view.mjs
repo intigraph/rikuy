@@ -7,7 +7,7 @@ import {countControls} from './counts.mjs';
 import {decisionView,questionLabel,deploymentGroups,deploymentLines,deployTotal,deployScope} from './home-model.mjs';
 import {DeckRefusal,showReason} from '../deck/reason.mjs';
 import {mountAskDecision} from './ask-decisions.mjs';
-import {mountPlainChoice} from './ask-choice-view.mjs';
+import {mountPlainChoice,mountSavedChoices} from './ask-choice-view.mjs';
 import {askChoices} from './ask-choices.mjs';
 import {choiceReads} from './ask-choice-reads.mjs';
 import {NOT_ADMITTED} from './ask-decision-adapter.mjs';
@@ -26,9 +26,12 @@ export function cite(node,href,label='Query definition'){
 export function unavailable(node,reason,at=Date.now()){
   mark(node).replaceChildren(el('p','Unavailable: '+reason,'unavailable'),el('time','Checked '+stamp(at),'source-time'));
 }
-let plainChoiceAdapter,plainChoiceCheck,outcome;
+let plainChoiceAdapter,plainChoiceCheck,disposeSaved,outcome;
 export function setOutcome(panel){outcome=panel;}
-export function setAskChoiceAdapter(adapter,check){plainChoiceAdapter=adapter;plainChoiceCheck=check;}
+export function setAskChoiceAdapter(adapter,check){
+  plainChoiceAdapter=adapter;plainChoiceCheck=check;
+  disposeSaved?.();disposeSaved=adapter&&$('ask-top')?mountSavedChoices($('ask-top'),adapter):undefined;
+}
 let explorerPromise,recordReader,recordPanel,recordRoot,askDecisionAdapter,askChoicesReader,cardReads,requestBatch;
 const decisionCards=new Map();
 let controlledAsks;
@@ -65,7 +68,7 @@ function decisionCard(card,row){
   const startReason=()=>checkPlain?'Checking whether you can choose here…':decisionReason();
   const readOptions=cardReads&&!row.options&&!row.rec&&!row.decision;
   let plain=false,disposePlain,admissionFailed=false,optionsReady,readNumber=0;
-  let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision}:{state:'none'};
+  let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision,writerChoice:row.writerChoice}:{state:'none'};
   if(checkPlain)card.dataset.plainChoice='true';
   const draw=reason=>{
     disposePlain?.();
@@ -91,18 +94,23 @@ function decisionCard(card,row){
     if(choices.decision){
       card.dataset.decided='true';card.classList.add('unclamped');
       note.textContent=note.title=choices.decision;
-      if(plainChoiceAdapter)disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter,choices.decision);
+      if(plainChoiceAdapter){
+        plainChoiceAdapter.settle(row,choices.writerChoice);
+        disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter,{decision:choices.decision});
+      }
     }else if(parsed.source==='unknown'){
       card.classList.add('unclamped');
       note.textContent=note.title='The options could not be read in full, so none are shown. Refresh before deciding.';
       const refresh=el('button','Refresh','retry-choices');refresh.type='button';
       refresh.addEventListener('click',()=>location.reload());
       section.append(refresh);
-    }else if(plain){
+    }else if(plain||checkPlain&&plainChoiceAdapter.holds(row)){
+      // A choice that this phone holds shows at once. Only an admitted card with
+      // its options read accepts a new one, so check again when it is let go.
       const pending=choices.state==='loading'||choices.state==='failed';
-      if(pending&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){
+      if(pending&&!plainChoiceAdapter.holds(row)){
         note.textContent=note.title='Checking whether this is already decided…';
-      }else disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter);
+      }else disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter,{admitted:plain&&!pending,release:admit});
     }
   };
   // A late options read must preserve the admission failure and its Retry control.
@@ -163,7 +171,7 @@ function decisionCard(card,row){
         if(curated===false){
           if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
           if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
-          if(optionsReady&&!['recorded','recording'].includes(plainChoiceAdapter.state(row).phase)){
+          if(optionsReady&&!plainChoiceAdapter.holds(row)){
             waitingForOptions=true;
             await bounded(()=>optionsReady);
             if(current!==attempt||!section.isConnected||choices.decision)return;
@@ -180,7 +188,7 @@ function decisionCard(card,row){
         if(current===attempt&&actions.isConnected&&!choices.decision)outcome?.signed(row,answers,request,boundary);
       }));
       if(current!==attempt||!section.isConnected||choices.decision){actions.remove();return;}
-      section.dataset.mounted='true';section.hidden=true;actions.hidden=false;
+      disposePlain?.();section.dataset.mounted='true';section.hidden=true;actions.hidden=false;
     }catch(error){
       actions?.remove();
       if(current!==attempt||!section.isConnected||choices.decision)return;

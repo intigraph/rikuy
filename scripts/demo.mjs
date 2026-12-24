@@ -22,7 +22,7 @@ const server=createServer(async(req,res)=>{
    let text='';for await(const chunk of req){text+=chunk;if(text.length>4096)throw Error('budget');}
    const packet=JSON.parse(text),labels=['Verify','Wait','Stop','Later'];
    res.setHeader('content-type','application/json');
-   if(packet.item!=='https://example.test/item/sample-choice'||packet.itemRevision!==3||labels[packet.option?.index]!==packet.option?.text){res.statusCode=409;return res.end(JSON.stringify({refused:'unknown-option',reason:'The demo option did not match.'}));}
+   if(packet.item!=='https://example.test/item/sample-choice'||packet.itemRevision!==3||labels[packet.option?.index]!==packet.option?.text){res.statusCode=422;return res.end(JSON.stringify({error:'unknown-option'}));}
    return res.end(JSON.stringify({recorded:{item:packet.item,itemRevision:packet.itemRevision,option:packet.option,at:new Date().toISOString(),by:'https://example.test/actor/demo',record:'demo-choice-receipt'}}));
   }
   if(name==='/today/layout/config.mjs'){res.setHeader('content-type','text/javascript');return res.end('export const enabled=true; export const sources='+JSON.stringify({today:layoutSource('today')})+';');}

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {ask,boundary,who,evidence} from '../../../tests/deck-fixture.mjs';
 import {readAnswer} from '../../deck/evidence.mjs';
 import {makeAskChoiceAdapter} from '../ask-choice-adapter.mjs';
+import {choiceStore} from '../../../tests/choice-store-fixture.mjs';
 import {RECORD_GRAPH} from '../record-reader.mjs';
 import {plainDecision,signedDecision,execution,latest,workOwner} from './model.mjs';
 
@@ -12,7 +13,7 @@ const option={index:1,text:'Blue'};
 const recorded={item:row.item,itemRevision:row.revision,option,at,by:'urn:example:writer',record:'sample'};
 async function receipt(){
   const adapter=makeAskChoiceAdapter({endpoint:'https://example.test/choice'},{
-    readerOrigin:'https://example.test',fetcher:async()=>Response.json({recorded})});
+    readerOrigin:'https://example.test',openStore:choiceStore,fetcher:async()=>Response.json({recorded})});
   await adapter.record(row,option);
   return adapter.state(row).recorded;
 }
