@@ -172,6 +172,20 @@ test('fetch failures, HTTP errors and deadlines are transport; content and bound
   await assert.rejects(() => f.reader.read(ask.id), e => e.kind === 'transport');
 });
 
+test('a deadline that expires before the first request is a transport failure, not an unhandled rejection', async () => {
+  const f = await fixture({deadlineMs: 1}), unhandled = [];
+  const record = reason => unhandled.push(reason);
+  process.on('unhandledRejection', record);
+  try {
+    const read = assert.rejects(f.reader.read(ask.id), e => e.kind === 'transport');
+    // Hold the thread so the timer is due while the definitions are still being hashed.
+    for (const until = performance.now() + 20; performance.now() < until;);
+    await read;
+    await new Promise(resolve => setImmediate(resolve));
+  } finally {process.off('unhandledRejection', record);}
+  assert.deepEqual(unhandled, []);
+  assert.equal(f.calls.length, 0);
+});
 
 test('invalid UTF-8 and malformed JSON stay integrity failures through the real adapter', async () => {
   for (const bytes of [new Uint8Array([255]), '{']) {
