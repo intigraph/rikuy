@@ -201,8 +201,8 @@ try{
   const broken=[
     ['missing stylesheet',{'/offline/style.css':404},/^stylesheet: .* did not load$/],
     ['heading too wide',style('.rk-cord h1{white-space:nowrap;font-size:4rem}'),/^clipping: h1 /],
-    ['focus ring removed',style('a:focus-visible{outline:none}'),/^focus: a .* has no visible ring$/],
-    ['focus ring too faint',style('a:focus-visible{outline-color:var(--c-field)}'),/^focus: a .* has no visible ring$/],
+    ['focus ring removed',style('a.rk-choice:focus-visible{outline:none}'),/^focus: a .* has no visible ring$/],
+    ['focus ring too faint',style('a.rk-choice:focus-visible{outline-color:var(--c-field)}'),/^focus: a .* has no visible ring$/],
     ['links covered',style('main::after{content:"";position:fixed;inset:0}'),/^control: a .* cannot be reached/],
     ['install button enabled',edit('<button class="rk-choice" id="install-cache" disabled>','<button class="rk-choice" id="install-cache">'),/^state: enabled buttons are \["Prepare/],
     ['status claims ready',{'/offline/app.mjs':"document.getElementById('offline-status').textContent='Ready';"},/^state: status reads Ready$/],

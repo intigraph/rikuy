@@ -150,5 +150,29 @@ try{
     assert.deepEqual(failures,[]);
     await context.close();
   }
+  // Navigation must fit before scripts load, including the last tab on each row.
+  for(const width of [320,390]){
+    const {context,page,failures}=await open({viewport:{width,height:844},javaScriptEnabled:false});
+    for(const [path,selector,count] of [
+      ['today','.tabs button, #app-settings',8],
+      ['legacy','.tabs button',6],
+      ['economics','header a',1],
+      ['offline','nav a',2],
+    ]){
+      await page.goto(origin+'/'+path+'/');
+      const targets=await page.locator(selector).evaluateAll(nodes=>nodes.map(node=>{
+        const {left,right,width,height}=node.getBoundingClientRect();
+        return {fit:left>=0&&right<=innerWidth&&width>=48&&height>=48&&node.scrollWidth<=node.clientWidth};
+      }));
+      assert.equal(targets.length,count);
+      assert.ok(targets.every(t=>t.fit),path+' navigation at '+width+'px: '+JSON.stringify(targets));
+      if(path==='today'||path==='legacy'){
+        const rows=await page.locator('.tabs button').evaluateAll(tabs=>new Set(tabs.map(t=>t.offsetTop)).size);
+        assert.equal(rows,2,path+' phone tabs use two rows');
+      }
+    }
+    assert.deepEqual(failures,[]);
+    await context.close();
+  }
   console.log('Today console-look browser checks passed.');
 }finally{await browser.close();server.close();}
