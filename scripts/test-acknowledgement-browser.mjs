@@ -4,7 +4,7 @@ import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const browser = await chromium.launch({executablePath: process.env.RIKUY_BROWSER_EXECUTABLE || undefined, args: ['--no-sandbox', '--disable-dev-shm-usage']});
 try {
-  const context = await browser.newContext({viewport: {width: 390, height: 844}, reducedMotion: 'reduce'});
+  const context = await browser.newContext({viewport: {width: 390, height: 844}, reducedMotion: 'reduce', locale: 'en-US', timezoneId: 'America/New_York'});
   const blocked = [], errors = [];
   await context.route('**/*', async route => {
     const url = new URL(route.request().url());
@@ -41,7 +41,7 @@ try {
   for (const state of ['Sent', 'Heard', 'Unknown']) {
     if (state !== 'Sent') {await page.evaluate(state => {window.demoMode = state;}, state); await page.getByRole('button', {name: 'Refresh delivery'}).click();}
     const mark = page.locator('[data-delivery="' + state + '"]'); await mark.waitFor();
-    if (state === 'Heard') assert.match(await mark.textContent(), /2030-01-01T12:00:00Z/);
+    if (state === 'Heard') assert.match(await mark.textContent(), /Jan 1, 2030, 7:00\s*AM/);
     if (state === 'Unknown') assert.match(await mark.textContent(), /last good read 60s ago/);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
     assert.deepEqual(await mark.evaluate(el => {const s = getComputedStyle(el); return [s.color, s.backgroundColor, s.animationName, s.transitionDuration, matchMedia('(prefers-reduced-motion: reduce)').matches];}), ['rgb(239, 226, 195)', 'rgb(14, 24, 34)', 'none', '0s', true]);

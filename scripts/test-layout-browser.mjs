@@ -32,7 +32,7 @@ try{
   });
   await page.goto(origin+'/today/#'+screen);
   const status=screen==='today'?'#today-layout-status':'#metrics-panels>.source-status:first-child';
-  await page.waitForFunction(({status,mode})=>document.querySelector(status)?.textContent===(mode==='valid'?'layout: Quipu record':`layout: built-in (${mode==='off'?'reader off':mode})`),{status,mode});
+  await page.waitForFunction(({status,mode})=>document.querySelector(status)?.textContent===(mode==='valid'?'layout: Quipu record':mode==='off'?'Using the standard layout':`layout: built-in (${mode})`),{status,mode});
   const selector=screen==='today'?'#today-layout-panels [data-layout-panel]':'#metrics-panels>[data-panel]';
   const panels=await page.locator(selector).evaluateAll(ns=>ns.map(n=>n.dataset.layoutPanel||n.dataset.panel));
   assert.deepEqual(panels,mode==='valid'?[...PANELS[screen]].reverse():PANELS[screen]);assert.equal(reads.length,mode==='off'?0:1);assert.deepEqual(errors,[]);

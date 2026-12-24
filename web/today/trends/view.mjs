@@ -1,3 +1,4 @@
+import {localTime} from '../local-time.mjs';
 import {observations,comparison,duration,dayState,riskOwners} from './model.mjs';
 import {element as el,inspectButton,detailsDialog} from '../evidence.mjs';
 import {evidenceRow} from '../counts.mjs';
@@ -24,7 +25,7 @@ function inspect(trigger,point,key,label,read,current){
   dialog.append(status,el('p',definitions[key][1]));
   if(!metric){dialog.append(el('p','UNKNOWN · No verified sample for this day.'));return;}
   dialog.append(el('p',(metric.partial?'Partial · ':'')+format(key,metric.value)),
-    el('p','Needs you · '+sources+' · checked '+new Date(point.at).toISOString(),'note'));
+    el('p','Needs you · '+sources+' · checked '+localTime(point.at),'note'));
   if(metric.partial)dialog.append(el('p','Incomplete coverage. Additional contributors UNKNOWN.'));
   if(!metric.rows.length&&!metric.partial)dialog.append(el('p','No matching records.'));
   for(const row of metric.rows){
@@ -36,7 +37,7 @@ function inspect(trigger,point,key,label,read,current){
 
 const states=[['partial','partial'],['stale','stale'],['missing','no sample']];
 const sources='daily_brief_asks_v6 + daily_brief_ask_titles_v2 + daily_brief_ask_items_v4';
-const clock=at=>new Date(at).toISOString().slice(5,16).replace('T',' ')+' UTC';
+const clock=at=>localTime(at);
 
 // Today's value, or the word for why there is none. A partial or stale number
 // always carries its word, so it is never read as a verified total.
@@ -82,13 +83,13 @@ function chart(days,key,read,visitAt){
 function evidence(days,key,visitAt){
   const [title,definition]=definitions[key],{delta,gap,from,to}=comparison(days,key,visitAt);
   const baseline=visitAt==null?'Last visit UNKNOWN · Last 24 hours':
-    'Since last visit '+(Number.isSafeInteger(visitAt)&&days.some(p=>p.at===visitAt)?new Date(visitAt).toISOString():'');
+    'Since last visit '+(Number.isSafeInteger(visitAt)&&days.some(p=>p.at===visitAt)?localTime(visitAt):'');
   const count=state=>days.filter(p=>dayState(p,key)===state).length;
   const coverage=[(count('complete')+count('zero'))+'/7 complete',
     ...states.filter(([s])=>count(s)).map(([s,name])=>count(s)+' '+name)].join(' · ');
   const result=delta==null?'UNKNOWN ('+gap+')':(delta>0?'+':'')+format(key,delta);
   const nodes=[el('h5',title),el('p',definition,'note'),el('p',coverage+' · '+baseline+' '+result,'note')];
-  if(from!=null)nodes.push(el('p','Checks '+new Date(from).toISOString()+' and '+new Date(to).toISOString()+' · '+duration(to-from)+' apart','note'));
+  if(from!=null)nodes.push(el('p','Checks '+localTime(from)+' and '+localTime(to)+' · '+duration(to-from)+' apart','note'));
   return nodes;
 }
 
@@ -111,7 +112,7 @@ function inspectOwners(trigger,found,read){
   const status=el('p',state==='stale'?'STALE · last successful read':'Current read','note');
   status.setAttribute('role','status');
   dialog.append(status,el('p',definitions.risk[1]+' Owners are the recorded assignees.'),
-    el('p','Needs you · '+sources+' · checked '+new Date(at).toISOString(),'note'));
+    el('p','Needs you · '+sources+' · checked '+localTime(at),'note'));
   if(partial)dialog.append(el('p','Incomplete coverage. Additional items and owners UNKNOWN.'));
   if(!rows.length&&!partial)dialog.append(el('p','No matching records.'));
   for(const owner of owners)for(const row of owner.rows){
@@ -151,13 +152,13 @@ export function trendPanel(series,visitAt){
     more.open=!!root.querySelector('details')?.open;
     summary.dataset.inspect='trend-evidence';
     more.append(summary,legend(),
-      el('p','Updated '+(latest?new Date(latest.at).toISOString():'UNKNOWN')+' · '+(days.some(p=>p.daily)?'Daily snapshots · today uses a page read if missing':'This page only'),'note'),
+      el('p','Updated '+(latest?localTime(latest.at):'UNKNOWN')+' · '+(days.some(p=>p.daily)?'Daily snapshots · today uses a page read if missing':'This page only'),'note'),
       ...evidence(days,'age',visitAt),...evidence(days,'risk',visitAt));
     const charts=el('div',undefined,'trend-charts');
     charts.append(chart(days,'age',read,visitAt),chart(days,'risk',read,visitAt));
     root.replaceChildren(el('h3','Change and risk'),
       // UTC is said once, so the line stays whole on a phone with wide system fonts.
-      el('p',days[0].day+' to '+days[6].day.slice(5)+(latest?' · last check '+clock(latest.at):' UTC · last check UNKNOWN'),'note'),
+      el('p',days[0].day+' to '+days[6].day.slice(5)+' UTC'+(latest?' · last check '+clock(latest.at):' · last check UNKNOWN'),'note'),
       charts,ownerLine(riskOwners(view,at,stale,now),read),more);
     if(focus)root.querySelector('[data-inspect="'+focus+'"]')?.focus({preventScroll:true});
   };

@@ -33,7 +33,7 @@ async function open(options={}){
     return route.continue();});
   return {context,page,failures};
 }
-const ready=page=>page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'),{},{timeout:5000});
+const ready=page=>page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'),{},{timeout:5000});
 // A synthetic Ask with a long unbroken title proves the ask card wraps.
 const fixture=()=>import('./home-view.mjs').then(view=>view.renderAsks({rows:[{id:'synthetic-ask-1',title:'Which signing key should the phone use for decisions once enrollment opens: a security key or a synced passkey?',kind:'ask',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],options:'Security key | Synced passkey',rec:'Security key',unblocks:'https://example.invalid/item/synthetic-linked',default:'Security key applies',expires:'2026-12-01T12:00:00Z'}],incomplete:false},null,Date.now()));
 try{
@@ -123,7 +123,7 @@ try{
     assert.ok(m.statusOneLine,`the page status line is one line on a phone (font ${scale})`);
     // A long signing reason is cut to one line on a phone. More must appear and
     // reveal all of it in place, because a title tooltip never shows on touch.
-    const long='Signing not admitted on this deployment · no enrolled signer for this audience, origin and relying party, so every choice stays disabled';
+    const long='Signing is off here · no signing key is registered for this audience, origin and relying party, so every choice stays disabled';
     const before=await page.evaluate(long=>{const note=document.querySelector('#ask-top .ask .decision-status');note.textContent=long;dispatchEvent(new Event('resize'));return new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(()=>{const more=note.closest('.ask').querySelector('.clamp-more');r({cut:note.scrollWidth>note.clientWidth+1,moreShown:!!more&&!more.hidden});})));},long);
     assert.ok(before.cut,`the long reason is cut to one line before More (font ${scale})`);
     assert.ok(before.moreShown,`More is offered when only the reason is cut (font ${scale})`);

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 
 export async function checkRecords(browser,origin){
-  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block'});
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,serviceWorkers:'block',timezoneId:'America/New_York'});
   const page=await context.newPage(),errors=[];
   page.setDefaultTimeout(5000);
   page.on('pageerror',error=>errors.push(error.message));
@@ -63,7 +63,7 @@ export async function checkRecords(browser,origin){
       const evidence=graph.getByRole('button',{name:'Evidence for unblocks · Decision'});
       await evidence.tap();
       const dialog=page.locator('dialog[open]');
-      assert.match(await dialog.textContent(),/urn:record:decision:demo unblocks .*item\/demo.*Synthetic catalog.*2026-01-02/s);
+      assert.match(await dialog.textContent(),/urn:record:decision:demo unblocks .*item\/demo.*Synthetic catalog.*Jan 1(?: 2026)?, 19:00 EST/s);
       await fits();
       await dialog.getByText('Back to record',{exact:false}).press('Enter');
       await page.waitForFunction(()=>document.activeElement?.dataset.inspect==='edge-0');

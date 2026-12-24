@@ -30,13 +30,13 @@ import {PendingStore} from '../deck/storage.mjs';
 //   openStore,         optional; defaults to the Deck PendingStore
 // }
 export const NOT_ADMITTED = Object.freeze({
-  signer: 'Signing not admitted on this deployment · no enrolled signer',
-  origin: 'Signing not admitted on this deployment · this page is not the enrolled secure origin',
-  curator: 'Signing not admitted on this deployment · no admitted curator read',
-  transport: 'Signing not admitted on this deployment · no admitted signed-write transport',
-  settlement: 'Signing not admitted on this deployment · no native Seeds settlement',
-  boundary: 'Signing not admitted on this deployment · decision boundary not admitted',
-  store: 'Signing not admitted on this deployment · durable intent storage unavailable',
+  signer: 'Signing is off here · no signing key is registered',
+  origin: 'Signing is off here · open the secure site where you registered',
+  curator: 'Signing is off here · we can’t check the request',
+  transport: 'Signing is off here · we can’t send a signed answer',
+  settlement: 'Signing is off here · we can’t confirm your answer',
+  boundary: 'Signing is off here · we can’t verify what this answer would authorize',
+  store: 'Signing is off here · this device can’t save your answer',
   ask: 'Not a typed Ask · no curated decision request exists'
 });
 const refuse = key => Object.freeze({enabled: false, reason: NOT_ADMITTED[key]});

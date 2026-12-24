@@ -143,7 +143,8 @@ describe('Needs you card metadata',{skip},()=>{
     assert.equal((await look(page)).cards[0].fields.id,undefined,'Less puts them away again');
     assert.equal(await more.innerText(),'More');
     await card.locator('.ask-details summary').click();
-    assert.deepEqual(await card.locator('.ask-metadata dd').allTextContents(),[LONG,row.expires],'the record details keep the exact source values');
+    assert.deepEqual(await card.locator('.ask-metadata dd').allTextContents(),[LONG,'Dec 31, 12:00 UTC']);
+    assert.equal(await card.locator('.ask-metadata time').getAttribute('datetime'),row.expires,'the record keeps the exact deadline');
     await done();
   });
 

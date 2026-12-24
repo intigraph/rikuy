@@ -66,7 +66,7 @@ export class AcknowledgementReader {
 }
 
 export function deliveryLabel(value, now = Date.now()) {
-  if (value?.state === 'Heard') return `Heard · ${value.heardAt}`;
+  if (value?.state === 'Heard') return `Heard · ${new Date(value.heardAt).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})}`;
   if (value?.state === 'Sent') return 'Sent';
   return value?.lastGoodAt != null ? `Unknown · last good read ${Math.max(0, Math.floor((now - value.lastGoodAt) / 1000))}s ago` : 'Unknown · no successful acknowledgement read';
 }

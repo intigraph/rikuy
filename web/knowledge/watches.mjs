@@ -47,7 +47,7 @@ export async function readWatches({config,request,signal,now}){
   // default or merely because the existing Brief has been enabled.
   for(const watch of WATCHES){
     const def=watchDefinition(watch),admission=config.watches;
-    if(!admission?.enabled||!def||!admission.registrationReceipt||!admission.readCostReceipt||admission.graph!==WATCH_GRAPH){result[watch.key]={state:'UNKNOWN',reason:'Watch coverage UNKNOWN · producer mapping / registration / read-cost admission pending',rows:[]};continue;}
+    if(!admission?.enabled||!def||!admission.registrationReceipt||!admission.readCostReceipt||admission.graph!==WATCH_GRAPH){result[watch.key]={state:'UNKNOWN',reason:'This check isn’t ready yet.',rows:[]};continue;}
     try{const params=watchParams(now);const response=await request('/ask',{name:def.name,params},signal);result[watch.key]={state:'observed',rows:validateWatch(response,def,params,now),query:def.name};}
     catch(error){result[watch.key]={state:'UNKNOWN',reason:error.message,rows:[]};}
   }
@@ -56,16 +56,18 @@ export async function readWatches({config,request,signal,now}){
 export function renderWatches(doc,view){
   const make=(tag,text)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;return e;};
   const section=make('section');section.append(make('h2','Watches'));
-  section.append(make('p','Query-derived findings; separate run reads, no atomic snapshot. No agent-written headlines or automatic picks.'));
+  section.append(make('p','These results come from separate checks. They may cover different times.'));
   for(const watch of WATCHES){
     const group=make('section'),panel=view.watches?.[watch.key];group.append(make('h3',watch.title));
-    if(panel?.state!=='observed'){group.append(make('p',panel?.reason??'Watch coverage UNKNOWN · producer/query coverage not admitted'));section.append(group);continue;}
-    group.append(make('p','Query '+(panel.query??'UNKNOWN')+' · default ROOT · 30-day selection, not complete watch history'));
+    if(panel?.state!=='observed'){group.append(make('p',panel?.reason??'No results yet. This check is off.'));section.append(group);continue;}
+    const source=make('details');
+    source.append(make('summary','Source for the last 30 days'),make('p',(panel.query??'UNKNOWN')+' · default ROOT'));
+    group.append(source);
     const runs=new Map();for(const row of panel.rows){if(!runs.has(row.run))runs.set(row.run,[]);runs.get(row.run).push(row);}
     const seen=view.watchSeen?.[watch.key];
-    group.append(make('p',Number.isFinite(seen)?'New since previous successful view in this browser: '+new Date(seen).toISOString():'Previous browser view UNKNOWN; no new-count claim'));
+    group.append(make('p',Number.isFinite(seen)?'New since previous successful view in this browser: '+new Date(seen).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'}):'No earlier check on this device to compare with'));
     for(const rows of runs.values()){
-      const run=rows[0];group.append(make('p',`Run ${run.runDate} · checked ${run.checked} · status ${run.runStatus} · confidence ${run.confidence}`));
+      const run=rows[0];group.append(make('p',`Run ${run.runDate} · checked ${new Date(run.checked).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'})} · status ${run.runStatus} · confidence ${run.confidence}`));
       if(Number.isFinite(seen))group.append(make('p',Date.parse(run.checked)>seen?'New since previous browser view':'Previously covered by browser view'));
       const provenance=make('a','Quipu run / findings');provenance.href=run.run;provenance.rel='noopener noreferrer';group.append(provenance);
       group.append(make('p',`Episode ${run.episode} · source ${run.sourceKind}`));

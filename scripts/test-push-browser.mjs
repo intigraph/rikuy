@@ -20,7 +20,7 @@ try{
   await context.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){blocked.push(route.request().url());return route.abort();}return route.continue();});
   const page=await context.newPage();
   await page.goto(origin+'/today/');
-  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('deployment admission'));
+  await page.waitForFunction(()=>document.querySelector('#connection').textContent.includes('Live updates are off on this site'));
   assert.equal(await page.locator('#notification-settings').isVisible(),false);
   const key=Buffer.concat([Buffer.from([4]),Buffer.alloc(64,1)]).toString('base64url');
   await page.evaluate(async key=>{

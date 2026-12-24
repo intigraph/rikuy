@@ -87,7 +87,7 @@ try {
       assert.deepEqual(calls.slice(1), [['/attest/challenge', 'fixture'],
         ['/attest/receipt', JSON.stringify({nonce: 'synthetic'})]]);
     } else {
-      await page.getByRole('status').filter({hasText: 'Preview · signing is not configured.'}).waitFor();
+      await page.getByRole('status').filter({hasText: 'Preview · You can’t sign here yet.'}).waitFor();
       assert.equal(await page.getByRole('button').count(), 0);
       assert.deepEqual(calls, []);
     }

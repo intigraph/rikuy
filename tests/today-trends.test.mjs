@@ -86,10 +86,10 @@ describe('Change and risk below the urgent question',{skip},()=>{
   const full='complete',C=n=>Array(n).fill(full),Z=n=>Array(n).fill('zero');
   const age=[...Z(2),...C(4)],risk=['zero',...C(3),'zero',full];
   const expected={
-    complete:[[...age,full],[...risk,full],'108 h','3','Up 1 · last 24 hours · 7/7 complete',full,'Risk owners unassigned (1) · demo-owner (2) checked 01-07 12:00 UTC'],
-    partial:[['zero','zero',full,'partial',full,full,'partial'],['zero',full,full,'partial','zero',full,'partial'],'108 h partial','2 partial','Change UNKNOWN · 2026-01-07 partial · 5/7 complete','partial','Risk owners demo-owner (2) partial · checked 01-07 12:00 UTC'],
-    stale:[[...age,'stale'],[...risk,'stale'],'108 h stale','3 stale','Change UNKNOWN · 2026-01-07 stale · 6/7 complete','stale','Risk owners unassigned (1) · demo-owner (2) stale · checked 01-07 12:00 UTC'],
-    zero:[[...age,'zero'],[...risk,'zero'],'0 h none waiting','0','Down 2 · last 24 hours · 7/7 complete','zero','Risk owners none, nothing at risk checked 01-07 12:00 UTC'],
+    complete:[[...age,full],[...risk,full],'108 h','3','Up 1 · last 24 hours · 7/7 complete',full,'Risk owners unassigned (1) · demo-owner (2) checked Jan 7, 12:00 UTC'],
+    partial:[['zero','zero',full,'partial',full,full,'partial'],['zero',full,full,'partial','zero',full,'partial'],'108 h partial','2 partial','Change UNKNOWN · 2026-01-07 partial · 5/7 complete','partial','Risk owners demo-owner (2) partial · checked Jan 7, 12:00 UTC'],
+    stale:[[...age,'stale'],[...risk,'stale'],'108 h stale','3 stale','Change UNKNOWN · 2026-01-07 stale · 6/7 complete','stale','Risk owners unassigned (1) · demo-owner (2) stale · checked Jan 7, 12:00 UTC'],
+    zero:[[...age,'zero'],[...risk,'zero'],'0 h none waiting','0','Down 2 · last 24 hours · 7/7 complete','zero','Risk owners none, nothing at risk checked Jan 7, 12:00 UTC'],
     missing:[['zero','zero','missing',full,full,'missing','missing'],['zero',full,'missing',full,'zero','missing','missing'],'UNKNOWN no sample','UNKNOWN no sample','Change UNKNOWN · no sample 2026-01-06 · 4/7 complete','missing','Risk owners UNKNOWN · no verified read'],
     empty:[Array(7).fill('missing'),Array(7).fill('missing'),'UNKNOWN no sample','UNKNOWN no sample','Change UNKNOWN · no sample 2026-01-06 · 0/7 complete','missing','Risk owners UNKNOWN · no verified read']
   };
@@ -114,7 +114,7 @@ describe('Change and risk below the urgent question',{skip},()=>{
           else assert.equal(/^(partial|stale) /.exec(text)?.[1]??'complete',state);
         });
       }
-      assert.equal(seen.note,'2026-01-01 to 01-07'+(name==='empty'?' UTC · last check UNKNOWN':` · last check ${name==='missing'?'01-05':'01-07'} 12:00 UTC`));
+      assert.equal(seen.note,'2026-01-01 to 01-07'+(name==='empty'?' UTC · last check UNKNOWN':` UTC · last check ${name==='missing'?'Jan 5':'Jan 7'}, 12:00 UTC`));
       assert.equal(seen.wide,false,name+' has no horizontal scroll');
       assert.deepEqual(seen.clipped,[],name);
       if(seen.below!=null)assert.ok(seen.below>=0&&seen.below<=20,'directly below the question, gap '+seen.below);
@@ -160,10 +160,10 @@ describe('Change and risk below the urgent question',{skip},()=>{
     await page.keyboard.press('Tab');
     assert.ok(await owners.evaluate(n=>n===document.activeElement),'owners follow the last day');
     assert.ok(await owners.evaluate(n=>{const s=getComputedStyle(n);return s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2;}),'focus ring');
-    assert.match(await owners.getAttribute('aria-label'),/risk owners · unassigned \(1\) · demo-owner \(2\) · checked 01-07 12:00 UTC/);
+    assert.match(await owners.getAttribute('aria-label'),/risk owners · unassigned \(1\) · demo-owner \(2\) · checked Jan 7, 12:00 UTC/);
     await page.keyboard.press('Enter');
     const text=await proof.textContent();
-    assert.match(text,/Risk owners · 3 items.*Current read.*checked 2026-01-07T12:00:00\.000Z/s);
+    assert.match(text,/Risk owners · 3 items.*Current read.*checked Jan 7, 12:00 UTC/s);
     assert.match(text,/unassigned · in_progress · due 2026-01-07.*Owner demo-owner · blocked.*Owner demo-owner · blocked/s);
     await draw('complete',false);
     await page.keyboard.press('Escape');
@@ -176,7 +176,7 @@ describe('Change and risk below the urgent question',{skip},()=>{
     assert.ok(await evidence.evaluate(n=>n.open));
     await draw('stale',false);
     assert.ok(await evidence.evaluate(n=>n.open&&n.contains(document.activeElement)),'an open disclosure stays open and focused');
-    assert.match(await evidence.textContent(),/complete.*zero.*partial.*stale.*\? no sample.*Updated 2026-01-07T12:00:00\.000Z.*6\/7 complete · 1 stale/s);
+    assert.match(await evidence.textContent(),/complete.*zero.*partial.*stale.*\? no sample.*Updated Jan 7, 12:00 UTC.*6\/7 complete · 1 stale/s);
     await owners.press('Enter');
     assert.match(await proof.textContent(),/STALE · last successful read/);
     await page.keyboard.press('Escape');

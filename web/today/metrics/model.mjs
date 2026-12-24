@@ -81,7 +81,7 @@ export function decodeSource(key,body,source){
   return storedRows(body,source.definition,source.params);
 }
 export function metricsView(results={},sources={}){
-  const out={frequency:unknown('Reader not admitted'),lead:unknown('No merge source to measure from yet'),failure:unknown('Reader not admitted'),restore:unknown('Reader not admitted'),weeks:null,asks:unknown('Reader not admitted'),layout:fallback('metrics','reader off'),errors:{}};
+  const out={frequency:unknown('No measurement yet'),lead:unknown('No merge source to measure from yet'),failure:unknown('No measurement yet'),restore:unknown('No measurement yet'),weeks:null,asks:unknown('No measurement yet'),layout:fallback('metrics','reader off'),errors:{}};
   const rows=key=>decodeSource(key,results[key],sources[key]);
   const attempt=(key,fn)=>{try{fn();}catch{out.errors[key]='Source read or validation failed';}};
   attempt('deployments',()=>Object.assign(out,deploymentMetrics(rows('deployments'),sources.deployments.params)));

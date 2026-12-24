@@ -120,7 +120,7 @@ export function heldReason(row,stale,now=Date.now()){
 // Signing inside the card would print the private question on Today.
 export const handoffOnly=adapter=>async row=>{
   const deps=await adapter(row);
-  if(!deps?.handoff)throw Object.assign(Error('Signed handoff required'),{controlledReason:'Held · signing is not admitted on this deployment'});
+  if(!deps?.handoff)throw Object.assign(Error('Signed handoff required'),{controlledReason:'Held · signing is off on this site'});
   return {handoff:deps.handoff};
 };
 

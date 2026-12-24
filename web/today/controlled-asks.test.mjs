@@ -93,7 +93,7 @@ test('designated records are withheld and renamed wherever another record links 
 
 test('only a Deck handoff is accepted, and refusals never quote the request',async()=>{
   for(const deps of [undefined,{enabled:false,reason:SECRET},{enabled:true,read(){},nativeSettlement:{}}])
-    await assert.rejects(handoffOnly(async()=>deps)(row()),error=>refusalText(error)==='Held · signing is not admitted on this deployment');
+    await assert.rejects(handoffOnly(async()=>deps)(row()),error=>refusalText(error)==='Held · signing is off on this site');
   const handoff={url:'https://sign.example.test/deck/'};
   assert.deepEqual(await handoffOnly(async()=>({enabled:true,handoff}))(row()),{handoff});
   for(const error of [Error(SECRET),{code:'changed',reason:SECRET},{code:'expired',reason:SECRET},undefined])

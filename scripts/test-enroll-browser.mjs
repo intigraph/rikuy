@@ -33,7 +33,7 @@ const admittedModel = `
   export async function createPublicCredential() { window.ceremonies.push('model'); throw new Error('blocked'); }
 `;
 const states = {
-  default: {disabled: true, status: 'Enrollment is not enabled for this origin.', tabs: ['textarea']},
+  default: {disabled: true, status: 'You can’t register a key on this site yet.', tabs: ['textarea']},
   unavailable: {disabled: true, status: 'WebAuthn is unavailable in this browser.', tabs: ['textarea'],
     files: {'/enroll/model.mjs': admittedModel}, withoutWebAuthn: true},
   enabled: {disabled: false, status: 'Ready to create a credential.', tabs: ['button', 'textarea'], files: {'/enroll/model.mjs': admittedModel}}
@@ -120,7 +120,7 @@ async function layoutProblems(page) {
 async function stateProblems(page, state) {
   const problems = [];
   const button = page.getByRole('button', {name: 'Create signing credential', exact: true});
-  const packet = page.getByRole('textbox', {name: 'Public registration packet', exact: true});
+  const packet = page.getByRole('textbox', {name: 'Public details for registration', exact: true});
   if (await button.count() !== 1 || await button.isDisabled() !== state.disabled) problems.push('state:button');
   const status = await page.locator('[role="status"]').textContent();
   if (status !== state.status) problems.push('state:status');
@@ -203,7 +203,7 @@ try {
     ['covered packet', style('main::after { content: ""; position: fixed; inset: 0; } button { position: relative; z-index: 1; }'), ['control:textarea']],
     ['enabled button without admission', {'/enroll/app.mjs': replaced(app, 'button.disabled = !enabled;', 'button.disabled = false;')},
       ['state:button', 'focus-order:textarea']],
-    ['wrong status', {'/enroll/app.mjs': replaced(app, 'Enrollment is not enabled for this origin.', 'Ready.')}, ['state:status']],
+    ['wrong status', {'/enroll/app.mjs': replaced(app, 'You can’t register a key on this site yet.', 'Ready.')}, ['state:status']],
     ['packet without a label', {'/enroll/index.html': replaced(html, ' for="packet"', '')}, ['state:packet']]
   ];
   for (const [name, broken, expected] of fixtures) {

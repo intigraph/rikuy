@@ -244,7 +244,7 @@ async function reopen(page, sources, elapsed) {
 }
 
 // ---- What a reader can rely on ----
-const stamp = ms => iso(ms).replace('.000Z', 'Z');
+import {localTime as stamp} from '../web/today/local-time.mjs';
 const pick = (page, selector) => page.document.querySelectorAll(selector);
 const texts = (page, selector) => pick(page, selector).map(node => node.textContent);
 const card = (page, id) => pick(page, '#ask-top .ask').find(node => node.dataset.item === id);
@@ -271,7 +271,7 @@ async function assertAsksUsable(page) {
   assert.equal(plain.querySelector('.decision-status').textContent, 'Choose an option to record');
   // The curated Ask needs a signature, so it must not offer a plain choice.
   assert.ok(curated.querySelectorAll('.decision-choice').every(button => button.disabled));
-  assert.match(curated.querySelector('.decision-status').textContent, /^Signing not admitted/);
+  assert.match(curated.querySelector('.decision-status').textContent, /^Signing is off here/);
   buttons[1].click();
   const sheet = page.document.querySelector('.choice-confirm');
   assert.equal(sheet.querySelector('.choice-option').textContent, 'Green');

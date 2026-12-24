@@ -86,12 +86,12 @@ describe('Needs you summary on a phone',{skip},()=>{
 
   const NONE='No featured questions. ',EMPTY='Nothing is waiting on you in the verified board.';
   const cases=[
-    {name:'nothing',rows:[],status:'0 asks · every',heading:'No other decisions',notes:[EMPTY],links:[]},
-    {name:'one gate',rows:gates(1),status:'1 ask · every',heading:'1 other decision',notes:[NONE+'Go to the decision ↓'],links:['Go to the decision ↓']},
-    {name:'many gates',rows:gates(8),status:'8 asks · every',heading:'8 other decisions',notes:[NONE+'Go to the decisions ↓'],links:['Go to the decisions ↓']},
-    {name:'one question',rows:asks(1),status:'1 ask · 1 featured · every',heading:'No other decisions',notes:[],links:[]},
-    {name:'questions and one gate',rows:[...gates(1),...asks(2)],status:'3 asks · 2 featured · every',heading:'1 other decision',notes:[],links:['Go to the other decision ↓']},
-    {name:'questions and many more',rows:[...gates(6),...asks(5)],status:'11 asks · 3 featured · every',heading:'8 other decisions',notes:[],links:['Go to the other decisions ↓']}
+    {name:'nothing',rows:[],status:'0 asks · questions and work waiting for you',heading:'No other decisions',notes:[EMPTY],links:[]},
+    {name:'one gate',rows:gates(1),status:'1 ask · questions and work waiting for you',heading:'1 other decision',notes:[NONE+'Go to the decision ↓'],links:['Go to the decision ↓']},
+    {name:'many gates',rows:gates(8),status:'8 asks · questions and work waiting for you',heading:'8 other decisions',notes:[NONE+'Go to the decisions ↓'],links:['Go to the decisions ↓']},
+    {name:'one question',rows:asks(1),status:'1 ask · 1 featured · questions and work waiting for you',heading:'No other decisions',notes:[],links:[]},
+    {name:'questions and one gate',rows:[...gates(1),...asks(2)],status:'3 asks · 2 featured · questions and work waiting for you',heading:'1 other decision',notes:[],links:['Go to the other decision ↓']},
+    {name:'questions and many more',rows:[...gates(6),...asks(5)],status:'11 asks · 3 featured · questions and work waiting for you',heading:'8 other decisions',notes:[],links:['Go to the other decisions ↓']}
   ];
   for(const size of SIZES){
     const at=size.join('x');
@@ -134,7 +134,7 @@ describe('Needs you summary on a phone',{skip},()=>{
   test('a partial or stale read never claims that nothing is waiting',async()=>{
     const {page,draw,done}=await open(SIZES[0],[],{incomplete:true});
     let seen=await look(page);
-    assert.match(seen.status,/^0 asks · .* · coverage incomplete · checked 2026-12-10T20:00:00Z/);
+    assert.match(seen.status,/^0 asks · .* · coverage incomplete · checked Dec 10(?: 2026)?, 20:00 UTC/);
     assert.deepEqual(seen.notes,['No asks in this partial read. More may be waiting on you.']);
     assert.equal(seen.heading,'No other decisions in this partial read');
     await page.locator('[data-inspect=remaining]').tap();

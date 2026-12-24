@@ -1,3 +1,4 @@
+import {localTime} from '../local-time.mjs';
 import {layoutLabel} from '../layout/model.mjs';
 import {element as el,inspectButton,detailsDialog} from '../evidence.mjs';
 
@@ -7,8 +8,8 @@ function point(week,key,graph=false){
     const dialog=detailsDialog(trigger,label,'Back to Metrics');
     const proof=week.evidence;
     if(!proof){dialog.append(el('p','Daily evidence UNKNOWN'));return;}
-    dialog.append(el('p',`${week.partial?'Partial week':'Full week'} · UTC coverage from ${proof.from} to ${proof.until} (exclusive)`),
-      el('p',`board_items · tx ${proof.tx??'UNKNOWN'} · read window ${proof.start} to ${proof.end} (exclusive)`,'note'),
+    dialog.append(el('p',`${week.partial?'Partial week':'Full week'} · From ${localTime(proof.from)} to ${localTime(proof.until)} (exclusive)`),
+      el('p',`board_items · tx ${proof.tx??'UNKNOWN'} · read window ${localTime(proof.start)} to ${localTime(proof.end)} (exclusive)`,'note'),
       el('p','Partial evidence · aggregates only. Individual item IDs and revisions are unavailable.'),
       el('h3','Certified daily buckets · UTC'));
     const list=el('ul');
@@ -34,7 +35,7 @@ export function renderMetrics(root,view){
   for(const [key,label]of [['frequency','Deployment frequency'],['lead','Lead time for changes'],['failure','Change failure rate'],['restore','Time to restore']])tiles.append(tile(label,view[key],key));delivery.append(tiles);
   const throughput=panel('throughput','Created vs closed · UTC weeks','tiles');
   throughput.append(el('p','Created (left) / closed (right) · tap a bar or table count for evidence. 200 per week cap · partial weeks show observed days only.','note'));
-  if(!view.weeks?.length)throughput.append(el('p','UNKNOWN · no verified weekly source.','tile unknown'));
+  if(!view.weeks?.length)throughput.append(el('p','UNKNOWN · weekly counts aren’t available.','tile unknown'));
   else{
     const chart=el('div',undefined,'metrics-chart');chart.setAttribute('role','group');chart.setAttribute('aria-label','Created and closed counts per UTC week with a 200 per week cap line. Exact values follow in the table.');
     const max=Math.max(200,...view.weeks.flatMap(w=>[w.created,w.closed]));
@@ -49,5 +50,5 @@ export function renderMetrics(root,view){
   }
   const asks=panel('asks','Asks','ask'),card=el('div',undefined,'ask');card.append(tile('Needs you',view.asks,'asks'),el('p','Read-only · decisions remain in Today.','note'));asks.append(card);
   for(const key of view.layout.panels)root.append(panels[key]);
-  root.append(el('p','Checked '+new Date().toISOString()+' · each source is checked independently.','source-status'));
+  root.append(el('p','Checked '+localTime(Date.now())+' · each source is checked independently.','source-status'));
 }

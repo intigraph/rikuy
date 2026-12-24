@@ -61,9 +61,9 @@ function render(next) {
   if(next.view.stats)expiryTimer=setTimeout(()=>renderStats(null),Math.max(0,next.view.stats.observedMs+900001-Date.now()));
   $('asof').textContent='Rows checked '+new Date(next.appliedAt).toLocaleString();
 }
-function status(text){$('connection').textContent=text;$('connection').dataset.stale=/Stale|Unavailable|Paused/.test(text)?'true':'false';}
+function status(text){if(!config.enabled){$('connection').hidden=true;$('asof').textContent='Saved view';return;}$('connection').textContent=text;$('connection').dataset.stale=/Stale|Unavailable|Paused/.test(text)?'true':'false';}
 renderStats(null);
-const provenance=el('p','Rows: daily_brief_rows_v1 · source-bound rows. Provenance is checked before rendering.','note');
+const provenance=el('p','Each item is checked against its source before it appears here.','note');
 $('v-next').append(provenance);$('v-today').append(provenance.cloneNode(true));
 let client;
 try {

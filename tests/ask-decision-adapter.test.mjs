@@ -14,7 +14,7 @@ test('the public build (no deployment) refuses with a stated reason', async () =
   for (const deployment of [undefined, null, {}]) {
     const deps = await makeAskDecisionAdapter(deployment)(row);
     assert.deepEqual(deps, {enabled: false, reason: NOT_ADMITTED.signer});
-    assert.match(deps.reason, /^Signing not admitted on this deployment/);
+    assert.match(deps.reason, /^Signing is off here/);
   }
 });
 

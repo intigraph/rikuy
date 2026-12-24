@@ -34,7 +34,7 @@ const SIZES=[
 ];
 const TAP=44,RING_CONTRAST=3;
 const BUTTONS=['Refresh asks','Merge pending decisions','Use the first sample colour','Use the second sample colour','Open retained graph snapshot'];
-const INSTALL='Prepare this app for offline use',QUERY='Query cached graph';
+const INSTALL='Set up offline access',QUERY='Query cached graph';
 const enabledConfig='export const config=Object.freeze({enabled:true,installCache:false,sourceVersion:null});';
 // Stands in for the undelivered adapter. Every call that would sign or send throws.
 const syntheticAdapter=`
@@ -49,12 +49,12 @@ const syntheticAdapter=`
     outbox:{transport:{protocol:'quipu-brief-offline-v1',snapshot:never,submit:never,receipt:never},refresh:async()=>{window.__refreshed=(window.__refreshed||0)+1;},flush:async()=>{},decide:never}
   });`;
 const NO_ADAPTER='Unavailable · Quipu offline snapshot/enrollment/settlement adapter is not delivered. No online-challenge or unsigned graph-write fallback is permitted.';
-const PREVIEW='Offline decision submission is disabled in this source preview.';
+const PREVIEW='You can’t send a decision from this preview.';
 const STATES={
-  default:{routes:{},status:'Source preview · offline decision admission is not enabled',content:PREVIEW,enabled:[],disabled:[INSTALL]},
+  default:{routes:{},status:'Preview · Offline decisions are off on this site.',content:PREVIEW,enabled:[],disabled:[INSTALL]},
   'no adapter':{routes:{'/offline/config.mjs':enabledConfig},status:NO_ADAPTER,content:PREVIEW,enabled:[],disabled:[INSTALL]},
   'synthetic session':{routes:{'/offline/config.mjs':enabledConfig,'/offline/adapters.mjs':syntheticAdapter},
-    status:'Ready · enrolled identity and admitted source adapter supplied',content:'Connected · enrolled device synthetic-device · source snapshot 7',
+    status:'Ready · This device can save decisions offline.',content:'Connected · enrolled device synthetic-device · source snapshot 7',
     enabled:BUTTONS,disabled:[INSTALL,QUERY]}
 };
 
@@ -204,7 +204,7 @@ try{
     ['focus ring removed',style('a.rk-choice:focus-visible{outline:none}'),/^focus: a .* has no visible ring$/],
     ['focus ring too faint',style('a.rk-choice:focus-visible{outline-color:var(--c-field)}'),/^focus: a .* has no visible ring$/],
     ['links covered',style('main::after{content:"";position:fixed;inset:0}'),/^control: a .* cannot be reached/],
-    ['install button enabled',edit('<button class="rk-choice" id="install-cache" disabled>','<button class="rk-choice" id="install-cache">'),/^state: enabled buttons are \["Prepare/],
+    ['install button enabled',edit('<button class="rk-choice" id="install-cache" disabled>','<button class="rk-choice" id="install-cache">'),/^state: enabled buttons are \["Set up offline access/],
     ['status claims ready',{'/offline/app.mjs':"document.getElementById('offline-status').textContent='Ready';"},/^state: status reads Ready$/],
     ['nonlocal image',edit('</main>','<img alt="" src="https://example.invalid/x.png"></main>'),/^network: blocked GET nonlocal request$/]
   ];

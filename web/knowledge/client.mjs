@@ -1,3 +1,4 @@
+import {localTime} from '../today/local-time.mjs';
 import {readWatches} from './watches.mjs';
 import {readPRFlow} from './pr-flow.mjs';
 import {GRAPH,Unknown,registryProof,queryRows,validatePanel,windowParams,summarize} from './model.mjs';
@@ -59,7 +60,7 @@ export class KnowledgeClient {
           ?summarize(panels.closes.rows,panels.epics.rows):null};
       for(const panel of withheld)if(panels[panel])panels[panel].withheld=true;
       this.render(view);this.last=view;
-      this.status(failed||withheld.size?'Partial · one or more source views are UNKNOWN':'Live · query views checked '+new Date(view.checkedAt).toISOString());
+      this.status(failed||withheld.size?'Some information is missing':'Live · last checked '+localTime(view.checkedAt));
       if(!failed)this.failures=0;
     }catch(error){
       failed=true;
@@ -85,7 +86,7 @@ export class KnowledgeClient {
   }
   start(){
     if(this.active)return;
-    if(!this.config.enabled){this.status('Preview · production query registration and read-cost admission pending');return;}
+    if(!this.config.enabled){this.status('Preview · Live updates are off on this page.');return;}
     const endpoint=new URL(this.config.endpoint);
     if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.pathname!=='/'||endpoint.search||endpoint.hash)throw new Unknown('HTTPS reader origin required');
     if(!this.config.sourceVersion||!this.config.registration||!this.config.readCostReceipt)throw new Unknown('Production source/coverage/read-cost receipts required');

@@ -69,7 +69,7 @@ async function slowDeploys(stalled){
         window.finishDeploys(Response.json({query:def.name,sparql:renderStored(def,window.deployParams),rows:[],count:0,truncated:false}));
       });
       await page.clock.runFor(5920);
-      assert.match(await source.textContent(),/Governed deploys/);
+      assert.match(await source.textContent(),/Deployments · /);
     }
     assert.deepEqual(remote,[]);
   }finally{await context.close();}
@@ -197,7 +197,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
     await page.waitForTimeout(12000);
     if(load)assert.equal(pages,pageCount+Math.floor(extra/2));
     if(changeAt){
-      assert.match(await page.locator('#board-src').textContent(),/8000 source rows checked · tx 43/);
+      assert.match(await page.locator('#board-src').textContent(),/8000 items checked · version 43/);
       assert.equal(await page.locator('.metrics-chart').count(),1);
     }
     assert.equal(await page.locator('[data-metric="asks"] .v').textContent(),'0');
@@ -251,7 +251,7 @@ async function loadToday({breakDependency=false}={}){
     await page.goto(origin);
     await page.waitForURL('**/today/');
     // Only home.mjs can render this reason. The independent watchdog cannot.
-    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'),{},{timeout:5000});
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'),{},{timeout:5000});
     await page.setViewportSize({width:390,height:844});
     const count=await page.evaluate(async()=>{
       const {renderAsks}=await import('./home-view.mjs');
@@ -287,7 +287,7 @@ async function signingHandoff(){
   await page.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){blocked.push(route.request().url());return route.abort();}return route.continue();});
   try{
     await page.goto(origin+'/today/');
-    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'));
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'));
     const url=await page.evaluate(async()=>{
       const {setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
       const {makeAskDecisionAdapter}=await import('/today/ask-decision-adapter.mjs');
@@ -390,7 +390,7 @@ async function demoDecisionCards(){
     for(const card of cards){
       assert.ok(card.choose>=2,card.id+' has at least two choices');assert.equal(card.rec.length,1,card.id+' marks exactly one REC');
       assert.equal(card.enabled,0,card.id+' choices are disabled under the public config');
-      assert.match(card.reason,/^Signing not admitted on this deployment/);
+      assert.match(card.reason,/^Signing is off here/);
       assert.match(card.fields.priority,/^P[0-4]$/,card.id+' shows priority on the card');assert.match(card.fields.age,/^age \d+ (days?|h)$/,card.id+' shows age');
       assert.ok(card.fields.owner,card.id+' shows owner');assert.equal(card.record,true,card.id+' Open record sits on the metadata line');
       assert.equal(card.hiddenMeta,0,card.id+' metadata is not behind the disclosure');assert.ok(card.decideBeforeDetails,card.id+' choices render inline before the disclosure');
@@ -467,7 +467,7 @@ async function asksPerCardMetadata(){
   page.on('pageerror',e=>failures.push(e.message));
   try{
     await page.goto(origin+'/today/');
-    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'));
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'));
     const shown=await page.evaluate(async()=>{
       const view=await import('./home-view.mjs');
       const base={priority:1,status:'open',created:'2026-11-01T00:00:00Z',options:'',rec:'',revision:1};
@@ -496,11 +496,12 @@ async function asksPerCardMetadata(){
   }finally{await context.close();}
 }
 async function explicitAskRecord(){
-  const context=await browser.newContext(),page=await context.newPage(),remote=[];
+  const context=await browser.newContext({timezoneId:'America/New_York'}),page=await context.newPage(),remote=[];
+  await page.clock.setFixedTime(new Date('2026-11-03T12:00:00Z'));
   await page.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){remote.push(route.request().url());return route.abort();}return route.continue();});
   try{
     await page.goto(origin+'/today/');
-    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'));
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'));
     await page.evaluate(async()=>{
       const view=await import('./home-view.mjs');
       const ask={id:'aegis-synthetic',title:'Choose a color',kind:'ask',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],options:'Blue | Green',rec:'Blue',unblocks:'https://seeds.local/item/aegis-linked',default:'Keep <script>current</script>',expires:'2026-12-01T12:00:00Z'};
@@ -534,7 +535,7 @@ async function explicitAskRecord(){
     await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Color decision');
     assert.match(await page.locator('.record-description').textContent(),/readable synthetic/);
     assert.deepEqual(await page.locator('.record-meta dd').allTextContents(),[
-      'open','design','2026-11-01T00:00:00Z','2026-11-02T12:00:00Z','Keep <script>current</script>','2026-12-01T12:00:00Z'
+      'open','design','Oct 31, 20:00 EDT','Nov 2, 07:00 EST','Keep <script>current</script>','Dec 1, 07:00 EST'
     ]);
     assert.equal(await page.locator('#readable-record script').count(),0);
     assert.equal(await page.locator('#readable-record details').getAttribute('open'),null,'technical JSON is collapsed');
@@ -562,7 +563,7 @@ async function demoHeldWork(){
       assert.equal(held.empty,false,'no per-owner empty cards');
       assert.ok(held.height<=viewport.height+200,`collapsed panel stays short (${held.height}px)`);
       await page.goto(origin+'/today/');
-      await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live readers await deployment admission'));
+      await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'));
       const top=await page.evaluate(()=>document.getElementById('h-held').closest('section').getBoundingClientRect().top);
       assert.ok(top>viewport.height,`held work sits below the fold (${top}px)`);
       assert.deepEqual(failures,[]);assert.deepEqual(live,[]);

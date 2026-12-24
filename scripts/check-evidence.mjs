@@ -4,7 +4,7 @@ import {GRAPH} from '../web/today/knowledge/model.mjs';
 import assert from 'node:assert/strict';
 
 export async function checkEvidence(browser,origin){
-  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,timezoneId:"America/New_York"});
   const page=await context.newPage(),errors=[],requests=[];
   const config=await readFile('dist/today/reader-config.mjs','utf8');
   const now=Date.parse('2026-01-07T12:00:00Z'),day=86400000;
@@ -52,11 +52,11 @@ export async function checkEvidence(browser,origin){
       assert.deepEqual(requests.splice(0).sort(),startup);
       assert.equal(await page.locator('.trend-days button').count(),14);
       assert.match(await page.locator('#trends').textContent(),/7\/7 complete · Last visit UNKNOWN · Last 24 hours \+168 h/);
-      assert.equal((await page.locator('#trends').textContent()).split('Checks 2026-01-06T11:59:59.995Z and 2026-01-07T12:00:00.000Z · 24 h 0 min apart').length,3);
+      assert.equal((await page.locator('#trends').textContent()).split('Checks Jan 6, 06:59 EST and Jan 7, 07:00 EST · 24 h 0 min apart').length,3);
       await fits();
       if(attempt)await selected.press('Enter');
       else await selected.tap();
-      assert.match(await dialog.textContent(),/Daily snapshot.*72 h.*checked 2026-01-03T12:00:00.000Z.*sample · revision 3/s);
+      assert.match(await dialog.textContent(),/Daily snapshot.*72 h.*checked Jan 3, 07:00 EST.*sample · revision 3/s);
       assert.doesNotMatch(await dialog.textContent(),/Private title/);
       await fits();
       await close();
@@ -67,7 +67,7 @@ export async function checkEvidence(browser,origin){
     }
     deployment='\nexport const dailyTrends='+JSON.stringify(dailySeries(samples.slice(1),now))+';\nexport const previousVisitAt='+samples[2].at+';';
     await page.reload();
-    assert.match(await page.locator('#trends').textContent(),/6\/7 complete · 1 no sample · Since last visit 2026-01-03T12:00:00.000Z \+96 h/);
+    assert.match(await page.locator('#trends').textContent(),/6\/7 complete · 1 no sample · Since last visit Jan 3, 07:00 EST \+96 h/);
     assert.equal(await page.locator('[data-inspect=trend-risk-2026-01-01]').getAttribute('data-state'),'missing');
     assert.equal(await page.locator('[data-inspect=trend-age-2026-01-06]').getAttribute('data-state'),'zero');
     await tap('trend-risk-2026-01-01');
@@ -80,7 +80,7 @@ export async function checkEvidence(browser,origin){
     await page.reload();
     const refused=await page.locator('#trends').textContent();
     assert.equal(refused.split('UNKNOWN (samples 25 h 1 min apart, over 25 h)').length,3);
-    assert.equal(refused.split('Checks 2026-01-06T10:59:00.000Z and 2026-01-07T12:00:00.000Z · 25 h 1 min apart').length,3);
+    assert.equal(refused.split('Checks Jan 6, 05:59 EST and Jan 7, 07:00 EST · 25 h 1 min apart').length,3);
     await fits();
     deployment='';
     await page.reload();

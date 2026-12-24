@@ -1,4 +1,4 @@
-// Synthetic "Work held by stopped agents" panel for `just demo` and the browser check.
+// Synthetic "Work waiting on stopped agents" panel for `just demo` and the browser check.
 // The real lifecycle and board decoders run over in-page synthetic replies:
 // no reader, endpoint or network request. Names, items and titles are invented.
 // Titles come through the real heldTitleReader over an in-page request; ?cap=N

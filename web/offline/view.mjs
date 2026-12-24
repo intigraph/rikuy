@@ -1,3 +1,4 @@
+const localTime=value=>new Date(value).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
 const node=(doc,tag,text)=>{const n=doc.createElement(tag);
   if(tag==='button')n.className='rk-choice';
   if(tag==='article')n.className='rk-ask';
@@ -14,7 +15,7 @@ export async function mount({root,status,outbox,store,identity,online=()=>naviga
     const asks=node(doc,'section');asks.append(node(doc,'h2','Cached asks'));
     if(!cached)asks.append(node(doc,'p','No admitted ask snapshot. Reconnect before making decisions.'));
     for(const ask of cached?.asks??[]){
-      const article=node(doc,'article');article.dataset.ask=ask.id;article.append(node(doc,'h3',ask.summary),node(doc,'p',`${ask.id} · revision ${ask.revision} · snapshot tx ${cached.tx} · expires ${ask.expiresAt}`));
+      const article=node(doc,'article');article.dataset.ask=ask.id;article.append(node(doc,'h3',ask.summary),node(doc,'p',`${ask.id} · revision ${ask.revision} · snapshot tx ${cached.tx} · expires ${localTime(ask.expiresAt)}`));
       const label=node(doc,'label','Note (included by hash in your signed decision)'),note=node(doc,'textarea');note.maxLength=8192;label.append(note);article.append(label);
       for(const choice of ask.choices){const button=node(doc,'button',choice);button.dataset.choice=choice;button.disabled=busy;button.onclick=act(async()=>{await outbox.decide(ask.id,choice,note.value);message('PENDING · signed intent saved locally; it is not merged or execution permission');});article.append(button);}
       asks.append(article);
@@ -22,12 +23,12 @@ export async function mount({root,status,outbox,store,identity,online=()=>naviga
     const queue=node(doc,'section');queue.append(node(doc,'h2','Decision outbox'));
     if(!records.length)queue.append(node(doc,'p','No queued decisions.'));
     for(const record of records.sort((a,b)=>a.sequence-b.sequence)){
-      const article=node(doc,'article');article.dataset.state=record.state;article.append(node(doc,'h3',`${record.state} · ${record.envelope.choice}`),node(doc,'p',record.cachedAsk.summary),node(doc,'p',`Revision ${record.envelope.askRevision} · snapshot tx ${record.envelope.snapshotTx} · device time ${record.envelope.deviceTime} (untrusted clock)`));
+      const article=node(doc,'article');article.dataset.state=record.state;article.append(node(doc,'h3',`${record.state} · ${record.envelope.choice}`),node(doc,'p',record.cachedAsk.summary),node(doc,'p',`Revision ${record.envelope.askRevision} · snapshot tx ${record.envelope.snapshotTx} · device time ${localTime(record.envelope.deviceTime)} (untrusted clock)`));
       if(record.reason)article.append(node(doc,'p',record.reason));
       if(record.state==='CONFLICT'){
         article.append(node(doc,'h4','Signed cached version'),node(doc,'pre',JSON.stringify(record.cachedAsk,null,2)),node(doc,'h4','Current server version'),node(doc,'pre',record.current?JSON.stringify(record.current,null,2):'Withdrawn or unavailable. No current version was invented.'),node(doc,'p','Refresh and make a new explicit decision if allowed. This intent will not be overwritten.'));
       }
-      if(record.receipt)article.append(node(doc,'p',`Verified merge · server transaction ${record.receipt.transactionTx} · merged at ${record.receipt.mergedAt} · valid time ${record.receipt.validTime} (device clock untrusted)`));
+      if(record.receipt)article.append(node(doc,'p',`Verified merge · server transaction ${record.receipt.transactionTx} · merged at ${localTime(record.receipt.mergedAt)} · valid time ${localTime(record.receipt.validTime)} (device clock untrusted)`));
       queue.append(article);
     }fragment.append(queue);root.replaceChildren(fragment);
   }

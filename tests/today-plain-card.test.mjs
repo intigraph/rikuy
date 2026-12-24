@@ -162,7 +162,7 @@ describe('plain choice card on a phone',{skip},()=>{
 
   test('a card that needs a signature keeps its own layout and stays closed',async()=>{
     const {page,posts,done}=await open(SIZES[1],heading,{curated:true});
-    await page.getByText(/^Signing not admitted/).first().waitFor();
+    await page.getByText(/^Signing is off here/).first().waitFor();
     assert.equal(await page.locator('.ask').getAttribute('data-plain-choice'),'false');
     assert.equal(await page.locator('.decision-secondary').count(),0);
     assert.equal(await page.locator('.decision-choice:enabled').count(),0);
