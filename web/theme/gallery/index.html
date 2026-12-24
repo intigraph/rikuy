@@ -1,0 +1,680 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Rikuy theme gallery</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../theme.css">
+<link rel="stylesheet" href="gallery.css">
+<!-- Off until chosen below. It holds token values only, and it comes last. -->
+<link rel="stylesheet" href="../tokens-alt.css" id="palette-alt" media="not all">
+<script src="gallery.js" defer></script>
+</head>
+<body class="rk-frame">
+
+<!-- A whole page made of the parts. Every value is invented. -->
+<header class="rk-cord">
+  <span class="rk-elbow" aria-hidden="true"></span>
+  <h1>Control room</h1>
+  <p>Example data, read at 09:42</p>
+</header>
+<nav class="rk-rail rk-tabs" aria-label="Gallery">
+  <a href="#overview" aria-current="page">Overview</a>
+  <a href="#parts">Parts</a>
+  <a href="#starter">Starter</a>
+</nav>
+<main>
+<div id="overview">
+  <div class="rk-rail gallery-row" data-state="failed">
+    <p class="rk-status" data-state="failed">Mail failed</p>
+    <p class="rk-status" data-state="unknown">Water unknown</p>
+  </div>
+  <div class="gallery-board">
+    <section class="rk-panel" data-state="waiting" aria-labelledby="needs-you">
+      <header>
+        <h2 id="needs-you">Needs you</h2>
+        <p class="rk-status" data-state="waiting">Answer by 10:00</p>
+      </header>
+      <article class="rk-ask" data-state="waiting">
+        <h3>When should the backup run?</h3>
+        <p>Tonight keeps the network free for the morning.</p>
+        <div class="rk-choices" role="group" aria-label="When should the backup run?">
+          <button class="rk-choice" type="button" data-recommended="true" commandfor="confirm-tonight" command="show-modal">Tonight at 22:00 <small>Recommended</small></button>
+          <button class="rk-choice" type="button" commandfor="confirm-now" command="show-modal">Start now</button>
+          <button class="rk-choice" type="button" commandfor="confirm-later" command="show-modal">Decide later</button>
+        </div>
+        <dl><dt>No answer</dt><dd>It runs tonight at 22:00</dd></dl>
+      </article>
+    </section>
+    <section class="rk-panel" data-state="ready" aria-labelledby="response">
+      <header>
+        <h2 id="response">Response time</h2>
+        <p class="rk-status" data-state="ready">Verified at 09:42</p>
+      </header>
+      <div class="gallery-reading">
+        <div class="rk-grid">
+          <dl class="rk-metric" data-state="ready"><dt>Today</dt><dd>124 <small>ms</small></dd><dd>32 ms less than Monday</dd></dl>
+          <dl class="rk-metric" data-state="ready"><dt>Slowest</dt><dd>162 <small>ms</small></dd><dd>On Wednesday</dd></dl>
+        </div>
+        <figure class="rk-chart">
+          <figcaption>Last seven days, in milliseconds</figcaption>
+          <svg viewBox="0 0 252 150" role="img" aria-label="Response time fell from 156 milliseconds on Monday to 124 on Sunday. The slowest day was Wednesday at 162.">
+            <line data-axis x1="0" y1="24" x2="252" y2="24"/>
+            <text x="0" y="18">170</text>
+            <line data-axis x1="0" y1="74" x2="252" y2="74"/>
+            <text x="0" y="68">145</text>
+            <line data-axis x1="0" y1="124" x2="252" y2="124"/>
+            <text x="0" y="118">120</text>
+            <path data-series="1" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" d="M34 52L69 68L104 40L139 88L174 82L209 108L244 116"/>
+            <circle data-series="1" fill="currentColor" cx="244" cy="116" r="5"/>
+            <text x="104" y="33" text-anchor="middle">162</text>
+            <text x="252" y="106" text-anchor="end">124</text>
+            <text x="34" y="143" text-anchor="middle">M</text><text x="69" y="143" text-anchor="middle">T</text><text x="104" y="143" text-anchor="middle">W</text><text x="139" y="143" text-anchor="middle">T</text><text x="174" y="143" text-anchor="middle">F</text><text x="209" y="143" text-anchor="middle">S</text><text x="244" y="143" text-anchor="middle">S</text>
+          </svg>
+        </figure>
+      </div>
+    </section>
+    <section class="rk-panel gallery-full" data-state="failed" aria-labelledby="services">
+      <header>
+        <h2 id="services">Services</h2>
+        <p class="rk-status" data-state="failed">1 of 5 failed</p>
+      </header>
+      <div class="rk-grid">
+        <dl class="rk-metric" data-state="failed"><dt>Mail refused</dt><dd>3</dd><dd>Failed at 09:12</dd></dl>
+        <dl class="rk-metric" data-state="unknown"><dt>Water flow</dt><dd>Unknown</dd><dd>No reading yet</dd></dl>
+        <dl class="rk-metric" data-state="stale"><dt>Disk used</dt><dd>71 <small>%</small></dd><dd>Stale: read at 07:10</dd></dl>
+        <dl class="rk-metric" data-state="waiting"><dt>Updates</dt><dd>2</dd><dd>Waiting for approval</dd></dl>
+        <dl class="rk-metric" data-state="ready"><dt>Backups</dt><dd>7 <small>of 7</small></dd><dd>Verified at 09:40</dd></dl>
+      </div>
+    </section>
+  </div>
+</div>
+<dialog class="rk-sheet" id="confirm-tonight" aria-labelledby="confirm-tonight-title">
+  <h2 id="confirm-tonight-title">Confirm your answer</h2>
+  <p>When should the backup run?</p>
+  <blockquote>Tonight at 22:00</blockquote>
+  <p>This is an example. Nothing is sent.</p>
+  <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
+    <button class="rk-choice" value="cancel">Go back</button>
+  </form>
+</dialog>
+<dialog class="rk-sheet" id="confirm-now" aria-labelledby="confirm-now-title">
+  <h2 id="confirm-now-title">Confirm your answer</h2>
+  <p>When should the backup run?</p>
+  <blockquote>Start now</blockquote>
+  <p>This is an example. Nothing is sent.</p>
+  <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
+    <button class="rk-choice" value="cancel">Go back</button>
+  </form>
+</dialog>
+<dialog class="rk-sheet" id="confirm-later" aria-labelledby="confirm-later-title">
+  <h2 id="confirm-later-title">Confirm your answer</h2>
+  <p>When should the backup run?</p>
+  <blockquote>Decide later</blockquote>
+  <p>This is an example. Nothing is sent.</p>
+  <form class="rk-choices" method="dialog">
+    <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
+    <button class="rk-choice" value="cancel">Go back</button>
+  </form>
+</dialog>
+
+<!-- The manual. -->
+<div class="gallery-manual" id="parts">
+<section class="rk-panel" aria-labelledby="parts-title">
+  <header><h2 id="parts-title">Parts in five states</h2></header>
+  <p>The page above uses only these parts. Read a part, open its HTML, and copy it. The buttons in the examples do nothing.</p>
+  <nav class="rk-tabs" aria-label="Parts">
+    <a href="#part-frame">Frame</a>
+    <a href="#part-panel">Panel</a>
+    <a href="#part-status">Status</a>
+    <a href="#part-metric">Metric</a>
+    <a href="#part-ask">Ask</a>
+    <a href="#part-choice">Choice</a>
+    <a href="#part-sheet">Sheet</a>
+    <a href="#part-tabs">Tabs</a>
+    <a href="#part-table">Table</a>
+    <a href="#part-chart">Chart</a>
+    <a href="#focus">Focus</a>
+    <a href="#palette">Palette</a>
+  </nav>
+  <div class="rk-table" role="region" aria-label="The five states" tabindex="0">
+    <table>
+      <caption>The five states. No state means that the part makes no claim.</caption>
+      <thead><tr><th scope="col">State</th><th scope="col">Say it when</th><th scope="col">Never</th></tr></thead>
+      <tbody>
+        <tr><th scope="row"><span class="rk-status" data-state="ready">Ready</span></th><td>It was read and verified</td><td>For good news, or as decoration</td></tr>
+        <tr><th scope="row"><span class="rk-status" data-state="waiting">Waiting</span></th><td>It needs attention or an answer</td><td>To mark the open tab</td></tr>
+        <tr><th scope="row"><span class="rk-status" data-state="failed">Failed</span></th><td>It failed or was refused</td><td>For a number that only went down</td></tr>
+        <tr><th scope="row"><span class="rk-status" data-state="stale">Stale</span></th><td>The last reading is old. Say how old</td><td>To hide an old number</td></tr>
+        <tr><th scope="row"><span class="rk-status" data-state="unknown">Unknown</span></th><td>There is no reading</td><td>As zero, a dash or an empty space</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<section class="rk-panel" id="part-frame" data-part="rk-frame rk-cord rk-elbow rk-rail" aria-labelledby="part-frame-title">
+  <header><h2 id="part-frame-title">Page frame</h2><code>.rk-frame .rk-cord .rk-elbow .rk-rail</code></header>
+  <p>One cord runs across the top and turns down the left side, so a page reads as one line from its name to its end.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Put <code>rk-frame</code> on <code>body</code>, once. Start with one cord: an elbow, the page name, and when it was read. The rail carries the page state.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not colour the cord or the elbow by state. They stay cream so that a coloured rail stands out.</dd></div>
+  </dl>
+  <div class="gallery-states">
+    <div>
+      <header class="rk-cord">
+        <span class="rk-elbow" aria-hidden="true"></span>
+        <h1 aria-level="3">Garden</h1>
+        <p>Read at 09:42</p>
+      </header>
+      <div class="rk-rail" data-state="ready"><p class="rk-status" data-state="ready">All 6 sensors verified</p></div>
+    </div>
+    <div>
+      <header class="rk-cord">
+        <span class="rk-elbow" aria-hidden="true"></span>
+        <h1 aria-level="3">Printer</h1>
+        <p>Read at 09:41</p>
+      </header>
+      <div class="rk-rail" data-state="waiting"><p class="rk-status" data-state="waiting">2 jobs wait for paper</p></div>
+    </div>
+    <div>
+      <header class="rk-cord">
+        <span class="rk-elbow" aria-hidden="true"></span>
+        <h1 aria-level="3">Doors</h1>
+        <p>Read at 09:42</p>
+      </header>
+      <div class="rk-rail" data-state="failed"><p class="rk-status" data-state="failed">Back door did not lock</p></div>
+    </div>
+    <div>
+      <header class="rk-cord">
+        <span class="rk-elbow" aria-hidden="true"></span>
+        <h1 aria-level="3">Weather</h1>
+        <p>Read at 07:10</p>
+      </header>
+      <div class="rk-rail" data-state="stale"><p class="rk-status" data-state="stale">Last reading is 2 hours old</p></div>
+    </div>
+    <div>
+      <header class="rk-cord">
+        <span class="rk-elbow" aria-hidden="true"></span>
+        <h1 aria-level="3">Water</h1>
+        <p>Never read</p>
+      </header>
+      <div class="rk-rail" data-state="unknown"><p class="rk-status" data-state="unknown">Unknown: no reading yet</p></div>
+    </div>
+  </div>
+  <details>
+    <summary>HTML for page frame</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for page frame"><code>&lt;div&gt;
+  &lt;header class="rk-cord"&gt;
+    &lt;span class="rk-elbow" aria-hidden="true"&gt;&lt;/span&gt;
+    &lt;h1&gt;Garden&lt;/h1&gt;
+    &lt;p&gt;Read at 09:42&lt;/p&gt;
+  &lt;/header&gt;
+  &lt;div class="rk-rail" data-state="ready"&gt;&lt;p class="rk-status" data-state="ready"&gt;All 6 sensors verified&lt;/p&gt;&lt;/div&gt;
+&lt;/div&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-panel" data-part="rk-panel" aria-labelledby="part-panel-title">
+  <header><h2 id="part-panel-title">Panel</h2><code>.rk-panel</code></header>
+  <p>A numbered section. Its rail shows the state of what is inside.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Give it a heading, a status in words, and one subject. The number counts itself.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not put a panel inside a panel, or leave out the words because the rail has a colour.</dd></div>
+  </dl>
+  <div class="gallery-states">
+    <section class="rk-panel" data-state="ready" aria-label="Backups">
+      <header>
+        <h3>Backups</h3>
+        <p class="rk-status" data-state="ready">Verified at 09:40</p>
+      </header>
+      <p>Seven of seven nights are complete.</p>
+    </section>
+    <section class="rk-panel" data-state="waiting" aria-label="Updates">
+      <header>
+        <h3>Updates</h3>
+        <p class="rk-status" data-state="waiting">One answer needed</p>
+      </header>
+      <p>An update is ready to install.</p>
+    </section>
+    <section class="rk-panel" data-state="failed" aria-label="Deliveries">
+      <header>
+        <h3>Deliveries</h3>
+        <p class="rk-status" data-state="failed">Failed at 09:12</p>
+      </header>
+      <p>Three messages were refused. Next try at 09:50.</p>
+    </section>
+    <section class="rk-panel" data-state="stale" aria-label="Disk space">
+      <header>
+        <h3>Disk space</h3>
+        <p class="rk-status" data-state="stale">Last read at 07:10</p>
+      </header>
+      <p>It was 71% full two hours ago.</p>
+    </section>
+    <section class="rk-panel" data-state="unknown" aria-label="Water leak">
+      <header>
+        <h3>Water leak</h3>
+        <p class="rk-status" data-state="unknown">Unknown</p>
+      </header>
+      <p>The sensor has never answered.</p>
+    </section>
+  </div>
+  <details>
+    <summary>HTML for panel</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for panel"><code>&lt;section class="rk-panel" data-state="ready" aria-label="Backups"&gt;
+  &lt;header&gt;
+    &lt;h3&gt;Backups&lt;/h3&gt;
+    &lt;p class="rk-status" data-state="ready"&gt;Verified at 09:40&lt;/p&gt;
+  &lt;/header&gt;
+  &lt;p&gt;Seven of seven nights are complete.&lt;/p&gt;
+&lt;/section&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-status" data-part="rk-status" aria-labelledby="part-status-title">
+  <header><h2 id="part-status-title">Status</h2><code>.rk-status</code></header>
+  <p>The state in words, with a mark whose shape also changes.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Say what happened and when. Put one beside every panel, question or row that has a state.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not use it as a tag or a badge for things that are not a state.</dd></div>
+  </dl>
+  <div class="gallery-row gallery-spaced">
+    <p class="rk-status" data-state="ready">Verified at 09:40</p>
+    <p class="rk-status" data-state="waiting">Waiting for an answer</p>
+    <p class="rk-status" data-state="failed">Failed at 09:12</p>
+    <p class="rk-status" data-state="stale">Last read 2 hours ago</p>
+    <p class="rk-status" data-state="unknown">Unknown: no reading yet</p>
+  </div>
+  <details>
+    <summary>HTML for status</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for status"><code>&lt;p class="rk-status" data-state="ready"&gt;Verified at 09:40&lt;/p&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-metric" data-part="rk-metric" aria-labelledby="part-metric-title">
+  <header><h2 id="part-metric-title">Metric</h2><code>.rk-metric</code></header>
+  <p>One number with its name, its unit and its age.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Say what the number is compared with. Keep better or worse in the note, apart from the state.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not show 0 or a dash for a missing reading. Write Unknown.</dd></div>
+  </dl>
+  <div class="rk-grid">
+    <dl class="rk-metric" data-state="ready"><dt>Response</dt><dd>124 <small>ms</small></dd><dd>Verified at 09:42</dd></dl>
+    <dl class="rk-metric" data-state="waiting"><dt>To approve</dt><dd>2</dd><dd>Waiting since 08:30</dd></dl>
+    <dl class="rk-metric" data-state="failed"><dt>Refused</dt><dd>3</dd><dd>Failed at 09:12</dd></dl>
+    <dl class="rk-metric" data-state="stale"><dt>Disk used</dt><dd>71 <small>%</small></dd><dd>Stale: read at 07:10</dd></dl>
+    <dl class="rk-metric" data-state="unknown"><dt>Water flow</dt><dd>Unknown</dd><dd>No reading yet</dd></dl>
+  </div>
+  <details>
+    <summary>HTML for metric</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for metric"><code>&lt;dl class="rk-metric" data-state="ready"&gt;&lt;dt&gt;Response&lt;/dt&gt;&lt;dd&gt;124 &lt;small&gt;ms&lt;/small&gt;&lt;/dd&gt;&lt;dd&gt;Verified at 09:42&lt;/dd&gt;&lt;/dl&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-ask" data-part="rk-ask" aria-labelledby="part-ask-title">
+  <header><h2 id="part-ask-title">Ask</h2><code>.rk-ask</code></header>
+  <p>One question for a person, with what happens if nobody answers.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Make the question the heading. Give one reason, the choices, a deadline and the result of no answer.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not ask two things in one card, or remove the card before the answer is recorded.</dd></div>
+  </dl>
+  <div class="gallery-states">
+    <article class="rk-ask" data-state="ready">
+      <h3>When should the backup run?</h3>
+      <p class="rk-status" data-state="ready">Recorded at 09:41</p>
+      <p>Your answer: tonight at 22:00.</p>
+    </article>
+    <article class="rk-ask" data-state="waiting">
+      <h3>Install the update now?</h3>
+      <p class="rk-status" data-state="waiting">Answer by 18:00</p>
+      <p>It restarts the example service for a minute.</p>
+      <dl><dt>No answer</dt><dd>It installs tonight at 23:00</dd></dl>
+      <div class="rk-choices" role="group" aria-label="Install the update now?">
+        <button class="rk-choice" type="button" aria-pressed="false" data-recommended="true">Tonight <small>Recommended</small></button>
+        <button class="rk-choice" type="button" aria-pressed="false">Now</button>
+        <button class="rk-choice" type="button" aria-pressed="false">Decide later</button>
+      </div>
+    </article>
+    <article class="rk-ask" data-state="failed">
+      <h3>Which printer is the default?</h3>
+      <p class="rk-status" data-state="failed">Your answer was not sent</p>
+      <p>It is saved on this device. Nothing has changed yet.</p>
+      <div class="rk-choices">
+        <button class="rk-choice" type="button">Send again</button>
+      </div>
+    </article>
+    <article class="rk-ask" data-state="stale">
+      <h3>Keep the old photo folder?</h3>
+      <p class="rk-status" data-state="stale">Last checked yesterday</p>
+      <p>Somebody may have answered since. Reload before you choose.</p>
+    </article>
+    <article class="rk-ask" data-state="unknown">
+      <h3>Is the side gate closed?</h3>
+      <p class="rk-status" data-state="unknown">Unknown: question could not be read</p>
+      <p>The choices stay hidden until the question can be read.</p>
+    </article>
+    <article class="rk-ask">
+      <h3>Which name fits the new room?</h3>
+      <p>No state and no recommendation: both answers are equal.</p>
+      <fieldset class="rk-choices gallery-plain">
+        <label class="rk-choice"><input type="radio" name="room-name" checked> Studio</label>
+        <label class="rk-choice"><input type="radio" name="room-name"> Workshop</label>
+      </fieldset>
+    </article>
+  </div>
+  <details>
+    <summary>HTML for ask</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for ask"><code>&lt;article class="rk-ask" data-state="waiting"&gt;
+  &lt;h3&gt;Install the update now?&lt;/h3&gt;
+  &lt;p class="rk-status" data-state="waiting"&gt;Answer by 18:00&lt;/p&gt;
+  &lt;p&gt;It restarts the example service for a minute.&lt;/p&gt;
+  &lt;dl&gt;&lt;dt&gt;No answer&lt;/dt&gt;&lt;dd&gt;It installs tonight at 23:00&lt;/dd&gt;&lt;/dl&gt;
+  &lt;div class="rk-choices" role="group" aria-label="Install the update now?"&gt;
+    &lt;button class="rk-choice" type="button" aria-pressed="false" data-recommended="true"&gt;Tonight &lt;small&gt;Recommended&lt;/small&gt;&lt;/button&gt;
+    &lt;button class="rk-choice" type="button" aria-pressed="false"&gt;Now&lt;/button&gt;
+    &lt;button class="rk-choice" type="button" aria-pressed="false"&gt;Decide later&lt;/button&gt;
+  &lt;/div&gt;
+&lt;/article&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-choice" data-part="rk-choice" aria-labelledby="part-choice-title">
+  <header><h2 id="part-choice-title">Choice</h2><code>.rk-choice</code></header>
+  <p>A button that answers a question. Three looks must never be confused: recommended, chosen and recorded.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>An amber edge is advice. A cream fill is the reader’s own answer. A teal fill means that the answer is recorded.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not fill a recommendation, and do not show an answer as recorded before the record exists.</dd></div>
+  </dl>
+  <div class="gallery-row gallery-spaced">
+    <button class="rk-choice" type="button" aria-pressed="true" data-state="ready">Tonight <small>Recorded</small></button>
+    <button class="rk-choice" type="button" aria-pressed="true" data-state="waiting">Tonight <small>Sending</small></button>
+    <button class="rk-choice" type="button" aria-pressed="true" data-state="failed">Tonight <small>Not sent</small></button>
+    <button class="rk-choice" type="button" data-state="stale">Tonight <small>From yesterday</small></button>
+    <button class="rk-choice" type="button" data-state="unknown">Tonight <small>Result unknown</small></button>
+  </div>
+  <h3>Before and after an answer</h3>
+  <div class="gallery-row gallery-spaced">
+    <button class="rk-choice" type="button" aria-pressed="false">Plain</button>
+    <button class="rk-choice" type="button" aria-pressed="false" data-recommended="true">Advised <small>Recommended</small></button>
+    <button class="rk-choice" type="button" aria-pressed="true">Chosen</button>
+    <button class="rk-choice" type="button" aria-pressed="true" data-recommended="true">Both <small>Recommended</small></button>
+    <button class="rk-choice" type="button" disabled>Not available</button>
+  </div>
+  <details>
+    <summary>HTML for choice</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for choice"><code>&lt;button class="rk-choice" type="button" aria-pressed="false" data-recommended="true"&gt;Advised &lt;small&gt;Recommended&lt;/small&gt;&lt;/button&gt;
+&lt;button class="rk-choice" type="button" aria-pressed="true"&gt;Chosen&lt;/button&gt;
+&lt;button class="rk-choice" type="button" aria-pressed="true" data-state="ready"&gt;Tonight &lt;small&gt;Recorded&lt;/small&gt;&lt;/button&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-sheet" data-part="rk-sheet" aria-labelledby="part-sheet-title">
+  <header><h2 id="part-sheet-title">Confirm sheet</h2><code>.rk-sheet</code></header>
+  <p>A last look before something is sent. It rises from the bottom on a phone and sits in the middle on a desktop.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Repeat the question and the answer in full, then offer one filled action and a way back. After sending, say what happened.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not use it for news or for choices that can be undone with one tap.</dd></div>
+  </dl>
+  <div class="gallery-states">
+    <dialog open class="rk-sheet gallery-held" data-state="ready" aria-label="Recorded">
+      <h2>Recorded</h2>
+      <p>The backup runs tonight at 22:00.</p>
+      <form class="rk-choices" method="dialog">
+        <button class="rk-choice" value="cancel">Close</button>
+      </form>
+    </dialog>
+    <dialog open class="rk-sheet gallery-held" data-state="waiting" aria-label="Confirm your answer">
+      <h2>Confirm your answer</h2>
+      <p>When should the backup run?</p>
+      <blockquote>Tonight at 22:00</blockquote>
+      <form class="rk-choices" method="dialog">
+        <button class="rk-choice" value="confirm" data-confirm="true">Confirm</button>
+        <button class="rk-choice" value="cancel">Go back</button>
+      </form>
+    </dialog>
+    <dialog open class="rk-sheet gallery-held" data-state="failed" aria-label="Not sent">
+      <h2>Not sent</h2>
+      <p>The connection was lost. Your answer is saved on this device.</p>
+      <form class="rk-choices" method="dialog">
+        <button class="rk-choice" value="confirm" data-confirm="true">Send again</button>
+        <button class="rk-choice" value="cancel">Go back</button>
+      </form>
+    </dialog>
+    <dialog open class="rk-sheet gallery-held" data-state="stale" aria-label="This has changed">
+      <h2>This has changed</h2>
+      <p>The question is older than its last update. Read it again first.</p>
+      <form class="rk-choices" method="dialog">
+        <button class="rk-choice" value="cancel">Read it again</button>
+      </form>
+    </dialog>
+    <dialog open class="rk-sheet gallery-held" data-state="unknown" aria-label="Result unknown">
+      <h2>Result unknown</h2>
+      <p>The answer was sent, but no reply came. Check before you send it again.</p>
+      <form class="rk-choices" method="dialog">
+        <button class="rk-choice" value="cancel">Check the result</button>
+      </form>
+    </dialog>
+  </div>
+  <details>
+    <summary>HTML for confirm sheet</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for confirm sheet"><code>&lt;dialog class="rk-sheet" data-state="waiting" aria-label="Confirm your answer"&gt;
+  &lt;h2&gt;Confirm your answer&lt;/h2&gt;
+  &lt;p&gt;When should the backup run?&lt;/p&gt;
+  &lt;blockquote&gt;Tonight at 22:00&lt;/blockquote&gt;
+  &lt;form class="rk-choices" method="dialog"&gt;
+    &lt;button class="rk-choice" value="confirm" data-confirm="true"&gt;Confirm&lt;/button&gt;
+    &lt;button class="rk-choice" value="cancel"&gt;Go back&lt;/button&gt;
+  &lt;/form&gt;
+&lt;/dialog&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-tabs" data-part="rk-tabs" aria-labelledby="part-tabs-title">
+  <header><h2 id="part-tabs-title">Tabs</h2><code>.rk-tabs</code></header>
+  <p>The few views of one page. The open tab is underlined.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Two to five short names. A tab has no colour of its own, so put a status inside it when a view needs attention.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not use tabs for steps or for links to other sites, and do not hide a failure behind a closed tab.</dd></div>
+  </dl>
+  <div class="gallery-tabs">
+    <nav class="rk-tabs" aria-label="Example views">
+      <a href="#part-tabs" aria-current="page"><span>Backups <span class="rk-status" data-state="ready">Ready</span></span></a>
+      <a href="#part-tabs"><span>Updates <span class="rk-status" data-state="waiting">Waiting</span></span></a>
+      <a href="#part-tabs"><span>Mail <span class="rk-status" data-state="failed">Failed</span></span></a>
+      <a href="#part-tabs"><span>Disk <span class="rk-status" data-state="stale">Stale</span></span></a>
+      <a href="#part-tabs"><span>Water <span class="rk-status" data-state="unknown">Unknown</span></span></a>
+    </nav>
+  </div>
+  <details>
+    <summary>HTML for tabs</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for tabs"><code>&lt;nav class="rk-tabs" aria-label="Example views"&gt;
+  &lt;a href="#part-tabs" aria-current="page"&gt;&lt;span&gt;Backups &lt;span class="rk-status" data-state="ready"&gt;Ready&lt;/span&gt;&lt;/span&gt;&lt;/a&gt;
+  &lt;a href="#part-tabs"&gt;&lt;span&gt;Updates &lt;span class="rk-status" data-state="waiting"&gt;Waiting&lt;/span&gt;&lt;/span&gt;&lt;/a&gt;
+  &lt;a href="#part-tabs"&gt;&lt;span&gt;Mail &lt;span class="rk-status" data-state="failed"&gt;Failed&lt;/span&gt;&lt;/span&gt;&lt;/a&gt;
+  &lt;a href="#part-tabs"&gt;&lt;span&gt;Disk &lt;span class="rk-status" data-state="stale"&gt;Stale&lt;/span&gt;&lt;/span&gt;&lt;/a&gt;
+  &lt;a href="#part-tabs"&gt;&lt;span&gt;Water &lt;span class="rk-status" data-state="unknown"&gt;Unknown&lt;/span&gt;&lt;/span&gt;&lt;/a&gt;
+&lt;/nav&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-table" data-part="rk-table" aria-labelledby="part-table-title">
+  <header><h2 id="part-table-title">Table</h2><code>.rk-table</code></header>
+  <p>Rows to compare. It scrolls sideways inside itself, so the page never does.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Add a caption, column headings and a status in words. Align numbers to the end.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not leave a cell empty, and do not use a table to place things on the page.</dd></div>
+  </dl>
+  <div class="gallery-tables">
+    <div class="rk-table" role="region" aria-label="Example jobs" tabindex="0">
+      <table>
+        <caption>Example jobs, read at 09:42</caption>
+        <thead><tr><th scope="col">Job</th><th scope="col">State</th><th scope="col" data-align="end">Minutes</th></tr></thead>
+        <tbody>
+          <tr data-state="ready"><th scope="row">Backup</th><td><span class="rk-status" data-state="ready">Ready</span></td><td data-align="end">14</td></tr>
+          <tr data-state="waiting"><th scope="row">Update</th><td><span class="rk-status" data-state="waiting">Waiting</span></td><td data-align="end">Not started</td></tr>
+          <tr data-state="failed"><th scope="row">Mail</th><td><span class="rk-status" data-state="failed">Failed</span></td><td data-align="end">2</td></tr>
+          <tr data-state="stale"><th scope="row">Disk check</th><td><span class="rk-status" data-state="stale">Stale</span></td><td data-align="end">6</td></tr>
+          <tr data-state="unknown"><th scope="row">Water meter</th><td><span class="rk-status" data-state="unknown">Unknown</span></td><td data-align="end">Unknown</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <details>
+    <summary>HTML for table</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for table"><code>&lt;div class="rk-table" role="region" aria-label="Example jobs" tabindex="0"&gt;
+  &lt;table&gt;
+    &lt;caption&gt;Example jobs, read at 09:42&lt;/caption&gt;
+    &lt;thead&gt;&lt;tr&gt;&lt;th scope="col"&gt;Job&lt;/th&gt;&lt;th scope="col"&gt;State&lt;/th&gt;&lt;th scope="col" data-align="end"&gt;Minutes&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;
+    &lt;tbody&gt;
+      &lt;tr data-state="ready"&gt;&lt;th scope="row"&gt;Backup&lt;/th&gt;&lt;td&gt;&lt;span class="rk-status" data-state="ready"&gt;Ready&lt;/span&gt;&lt;/td&gt;&lt;td data-align="end"&gt;14&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr data-state="waiting"&gt;&lt;th scope="row"&gt;Update&lt;/th&gt;&lt;td&gt;&lt;span class="rk-status" data-state="waiting"&gt;Waiting&lt;/span&gt;&lt;/td&gt;&lt;td data-align="end"&gt;Not started&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr data-state="failed"&gt;&lt;th scope="row"&gt;Mail&lt;/th&gt;&lt;td&gt;&lt;span class="rk-status" data-state="failed"&gt;Failed&lt;/span&gt;&lt;/td&gt;&lt;td data-align="end"&gt;2&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr data-state="stale"&gt;&lt;th scope="row"&gt;Disk check&lt;/th&gt;&lt;td&gt;&lt;span class="rk-status" data-state="stale"&gt;Stale&lt;/span&gt;&lt;/td&gt;&lt;td data-align="end"&gt;6&lt;/td&gt;&lt;/tr&gt;
+      &lt;tr data-state="unknown"&gt;&lt;th scope="row"&gt;Water meter&lt;/th&gt;&lt;td&gt;&lt;span class="rk-status" data-state="unknown"&gt;Unknown&lt;/span&gt;&lt;/td&gt;&lt;td data-align="end"&gt;Unknown&lt;/td&gt;&lt;/tr&gt;
+    &lt;/tbody&gt;
+  &lt;/table&gt;
+&lt;/div&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="part-chart" data-part="rk-chart" aria-labelledby="part-chart-title">
+  <header><h2 id="part-chart-title">Chart</h2><code>.rk-chart</code></header>
+  <p>A figure with a title, a unit and the same facts in words.</p>
+  <dl class="gallery-guide">
+    <div><dt>Use it</dt><dd>Use series colours to tell things apart and state colours only for a state. Label the values that matter.</dd></div>
+    <div><dt>Common mistakes</dt><dd>Do not draw a missing day as zero. Leave a dashed outline and say that it is unknown.</dd></div>
+  </dl>
+  <div class="gallery-states">
+    <figure class="rk-chart">
+      <figcaption>Files saved per day, in thousands</figcaption>
+      <svg viewBox="0 0 252 118" role="img" aria-label="Files saved per day in thousands: Monday 4, Tuesday 5, Wednesday 4, Thursday 6, Friday 5, Saturday 6, Sunday 7. All verified.">
+        <line data-axis x1="0" y1="92" x2="252" y2="92"/>
+        <rect data-state="ready" fill="currentColor" x="6" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="41" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="76" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="111" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="216" y="22" width="22" height="70" rx="2"/>
+        <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
+      </svg>
+      <p class="rk-status" data-state="ready">All seven days verified</p>
+    </figure>
+    <figure class="rk-chart">
+      <figcaption>Files saved per day, in thousands</figcaption>
+      <svg viewBox="0 0 252 118" role="img" aria-label="Files saved per day in thousands: Monday 4, Tuesday 5, Wednesday 4, Thursday 6, Friday 5, Saturday 6, Sunday 3 so far.">
+        <line data-axis x1="0" y1="92" x2="252" y2="92"/>
+        <rect data-state="ready" fill="currentColor" x="6" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="41" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="76" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="111" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="waiting" fill="currentColor" x="216" y="62" width="22" height="30" rx="2"/>
+        <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
+      </svg>
+      <p class="rk-status" data-state="waiting">Sunday is still running</p>
+    </figure>
+    <figure class="rk-chart">
+      <figcaption>Files saved per day, in thousands</figcaption>
+      <svg viewBox="0 0 252 118" role="img" aria-label="Files saved per day in thousands: Monday 4, Tuesday 5, Wednesday 4, Thursday 6, Friday 5, Saturday 6, Sunday failed after 2.">
+        <line data-axis x1="0" y1="92" x2="252" y2="92"/>
+        <rect data-state="ready" fill="currentColor" x="6" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="41" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="76" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="111" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="failed" fill="currentColor" x="216" y="72" width="22" height="20" rx="2"/>
+        <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
+      </svg>
+      <p class="rk-status" data-state="failed">Sunday failed after 2 thousand</p>
+    </figure>
+    <figure class="rk-chart">
+      <figcaption>Files saved per day, in thousands</figcaption>
+      <svg viewBox="0 0 252 118" role="img" aria-label="Files saved per day in thousands: Monday 4, Tuesday 5, Wednesday 4, Thursday 6, Friday 5, Saturday 6, Sunday 5 at the last reading.">
+        <line data-axis x1="0" y1="92" x2="252" y2="92"/>
+        <rect data-state="ready" fill="currentColor" x="6" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="41" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="76" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="111" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="stale" fill="currentColor" x="216" y="42" width="22" height="50" rx="2"/>
+        <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
+      </svg>
+      <p class="rk-status" data-state="stale">Sunday last read at 07:10</p>
+    </figure>
+    <figure class="rk-chart">
+      <figcaption>Files saved per day, in thousands</figcaption>
+      <svg viewBox="0 0 252 118" role="img" aria-label="Files saved per day in thousands: Monday 4, Tuesday 5, Wednesday 4, Thursday 6, Friday 5, Saturday 6, Sunday unknown.">
+        <line data-axis x1="0" y1="92" x2="252" y2="92"/>
+        <rect data-state="ready" fill="currentColor" x="6" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="41" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="76" y="52" width="22" height="40" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="111" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/>
+        <rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/>
+        <rect data-state="unknown" fill="currentColor" x="216" y="32" width="22" height="60" rx="2"/>
+        <text x="17" y="112" text-anchor="middle">M</text><text x="52" y="112" text-anchor="middle">T</text><text x="87" y="112" text-anchor="middle">W</text><text x="122" y="112" text-anchor="middle">T</text><text x="157" y="112" text-anchor="middle">F</text><text x="192" y="112" text-anchor="middle">S</text><text x="227" y="112" text-anchor="middle">S</text>
+      </svg>
+      <p class="rk-status" data-state="unknown">Sunday is unknown, not zero</p>
+    </figure>
+    <figure class="rk-chart">
+      <figcaption>Space used, in gigabytes</figcaption>
+      <svg viewBox="0 0 252 118" role="img" aria-label="Space used in gigabytes: photos 80, video 64, music 48, mail 30, other 16.">
+        <line data-axis x1="0" y1="92" x2="252" y2="92"/>
+        <rect data-series="1" fill="currentColor" x="8" y="24" width="32" height="68" rx="2"/><text x="24" y="110" text-anchor="middle">80</text>
+        <rect data-series="2" fill="currentColor" x="58" y="37.6" width="32" height="54.4" rx="2"/><text x="74" y="110" text-anchor="middle">64</text>
+        <rect data-series="3" fill="currentColor" x="108" y="51.2" width="32" height="40.8" rx="2"/><text x="124" y="110" text-anchor="middle">48</text>
+        <rect data-series="4" fill="currentColor" x="158" y="66.5" width="32" height="25.5" rx="2"/><text x="174" y="110" text-anchor="middle">30</text>
+        <rect data-series="5" fill="currentColor" x="208" y="78.4" width="32" height="13.6" rx="2"/><text x="224" y="110" text-anchor="middle">16</text>
+      </svg>
+      <ul><li data-series="1">Photos</li><li data-series="2">Video</li><li data-series="3">Music</li><li data-series="4">Mail</li><li data-series="5">Other</li></ul>
+    </figure>
+  </div>
+  <details>
+    <summary>HTML for chart</summary>
+    <pre class="gallery-code" tabindex="0" aria-label="HTML for chart"><code>&lt;figure class="rk-chart"&gt;
+  &lt;figcaption&gt;Files saved per day, in thousands&lt;/figcaption&gt;
+  &lt;svg viewBox="0 0 252 118" role="img" aria-label="Files saved per day in thousands: Monday 4, Tuesday 5, Wednesday 4, Thursday 6, Friday 5, Saturday 6, Sunday 7. All verified."&gt;
+    &lt;line data-axis x1="0" y1="92" x2="252" y2="92"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="6" y="52" width="22" height="40" rx="2"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="41" y="42" width="22" height="50" rx="2"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="76" y="52" width="22" height="40" rx="2"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="111" y="32" width="22" height="60" rx="2"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="146" y="42" width="22" height="50" rx="2"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="181" y="32" width="22" height="60" rx="2"/&gt;
+    &lt;rect data-state="ready" fill="currentColor" x="216" y="22" width="22" height="70" rx="2"/&gt;
+    &lt;text x="17" y="112" text-anchor="middle"&gt;M&lt;/text&gt;&lt;text x="52" y="112" text-anchor="middle"&gt;T&lt;/text&gt;&lt;text x="87" y="112" text-anchor="middle"&gt;W&lt;/text&gt;&lt;text x="122" y="112" text-anchor="middle"&gt;T&lt;/text&gt;&lt;text x="157" y="112" text-anchor="middle"&gt;F&lt;/text&gt;&lt;text x="192" y="112" text-anchor="middle"&gt;S&lt;/text&gt;&lt;text x="227" y="112" text-anchor="middle"&gt;S&lt;/text&gt;
+  &lt;/svg&gt;
+  &lt;p class="rk-status" data-state="ready"&gt;All seven days verified&lt;/p&gt;
+&lt;/figure&gt;</code></pre>
+  </details>
+</section>
+<section class="rk-panel" id="focus" aria-labelledby="focus-title">
+  <header><h2 id="focus-title">Focus and motion</h2></header>
+  <p>Press Tab to move through these controls. Each one shows an outline when the keyboard reaches it.</p>
+  <div class="gallery-row gallery-spaced">
+    <button class="rk-choice" type="button">First</button>
+    <button class="rk-choice" type="button" data-recommended="true">Second <small>Recommended</small></button>
+    <button class="rk-choice" type="button" aria-pressed="true">Third</button>
+  </div>
+  <p>The cord draws itself once and a sheet slides in. When the device asks for less motion, nothing moves and nothing is lost.</p>
+</section>
+<section class="rk-panel" id="palette" aria-labelledby="palette-title">
+  <header><h2 id="palette-title">Palette</h2></header>
+  <p>The second palette is one more stylesheet with new token values. No part and no HTML changes.</p>
+  <div class="rk-choices" role="group" aria-label="Palette">
+    <button class="rk-choice" type="button" data-palette="navy" aria-pressed="true">Navy</button>
+    <button class="rk-choice" type="button" data-palette="daylight" aria-pressed="false">Daylight</button>
+  </div>
+  <noscript><p>Switching needs a script. To see daylight without one, remove <code>media="not all"</code> from this page.</p></noscript>
+</section>
+</div>
+
+<section class="rk-panel" id="starter" aria-labelledby="starter-title">
+  <header><h2 id="starter-title">Starter</h2></header>
+  <p>One small page to copy. It has the frame, a question, two readings and a table, with notes about what to change.</p>
+  <ol>
+    <li>Copy the theme folder next to your page.</li>
+    <li>Copy <a href="../starter.html">starter.html</a> and rename it.</li>
+    <li>Replace the example values. Keep the words beside every state.</li>
+  </ol>
+</section>
+</main>
+<footer class="rk-rail">Example data only. This page reads nothing and sends nothing.</footer>
+</body>
+</html>

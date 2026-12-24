@@ -1,0 +1,82 @@
+<!doctype html>
+<!-- Starter page. Copy this file, keep the theme folder beside it, and change the words.
+
+     Which part for what
+       a section with one subject ...... rk-panel
+       a state in words ................ rk-status
+       a number ........................ rk-metric
+       a question for a person ......... rk-ask, with rk-choice buttons
+       a last look before sending ...... rk-sheet
+       rows to compare ................. rk-table
+       a picture of numbers ............ rk-chart
+
+     States: data-state="ready", "waiting", "failed", "stale" or "unknown".
+     Leave data-state out when you make no claim.
+
+     Do not
+       show 0, a dash or nothing for a missing reading: write Unknown
+       let a colour speak alone: put the words beside it
+       mark an answer as recorded before the record exists
+       write colours or fonts here: they come from the theme
+       load anything from the internet
+
+     Every part in every state, with its HTML: gallery/index.html -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Example service</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="theme.css">
+<!-- Light palette: add this line last. <link rel="stylesheet" href="tokens-alt.css"> -->
+</head>
+<body class="rk-frame">
+<header class="rk-cord">
+  <span class="rk-elbow" aria-hidden="true"></span>
+  <h1>Example service</h1>
+  <p>Example data, read at 09:42</p>
+</header>
+<nav class="rk-rail rk-tabs" aria-label="Views">
+  <a href="#now" aria-current="page">Now</a>
+  <a href="#jobs">Jobs</a>
+</nav>
+<main>
+  <section class="rk-panel" id="now" data-state="waiting" aria-labelledby="now-title">
+    <header>
+      <h2 id="now-title">Needs you</h2>
+      <p class="rk-status" data-state="waiting">Answer by 18:00</p>
+    </header>
+    <article class="rk-ask" data-state="waiting">
+      <h3>Install the update tonight?</h3>
+      <p>It restarts the service for a minute.</p>
+      <div class="rk-choices" role="group" aria-label="Install the update tonight?">
+        <button class="rk-choice" type="button" aria-pressed="false" data-recommended="true">Tonight <small>Recommended</small></button>
+        <button class="rk-choice" type="button" aria-pressed="false">Decide later</button>
+      </div>
+      <dl><dt>No answer</dt><dd>It installs tonight at 23:00</dd></dl>
+    </article>
+  </section>
+  <section class="rk-panel" id="jobs" data-state="ready" aria-labelledby="jobs-title">
+    <header>
+      <h2 id="jobs-title">Jobs</h2>
+      <p class="rk-status" data-state="ready">Verified at 09:42</p>
+    </header>
+    <div class="rk-grid">
+      <dl class="rk-metric" data-state="ready"><dt>Finished</dt><dd>12 <small>today</small></dd><dd>Two more than yesterday</dd></dl>
+      <dl class="rk-metric" data-state="unknown"><dt>Queue</dt><dd>Unknown</dd><dd>No reading yet</dd></dl>
+    </div>
+    <div class="rk-table" role="region" aria-label="Recent jobs" tabindex="0">
+      <table>
+        <caption>Recent jobs</caption>
+        <thead><tr><th scope="col">Job</th><th scope="col">State</th><th scope="col" data-align="end">Minutes</th></tr></thead>
+        <tbody>
+          <tr data-state="ready"><th scope="row">Backup</th><td><span class="rk-status" data-state="ready">Ready</span></td><td data-align="end">14</td></tr>
+          <tr data-state="stale"><th scope="row">Disk check</th><td><span class="rk-status" data-state="stale">Stale since 07:10</span></td><td data-align="end">6</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
+<footer class="rk-rail">Example data. Replace it with your own.</footer>
+</body>
+</html>
