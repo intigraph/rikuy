@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.17.3](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.2...rikuy-v0.17.3) (2026-12-24)
+
+
+### Bug Fixes
+
+* **web:** serve Deck and enrollment styles beside each page ([e310c60](https://github.com/intigraph/rikuy/commit/e310c601fa18d10f1ac46446eb4c786cf96bea4e))
+* **web:** serve Deck and enrollment styles beside each page ([cb7c95f](https://github.com/intigraph/rikuy/commit/cb7c95f6afede39feeb1564ecdaee096c571a39a))
+
 ## [0.17.2](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.1...rikuy-v0.17.2) (2026-12-24)
 
 
