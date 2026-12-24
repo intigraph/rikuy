@@ -85,10 +85,12 @@ function decisionCard(card,row){
   const draw=reason=>{
     disposePlain?.();
     if(checkPlain)card.dataset.choiceState=admissionFailed?'unchecked':'checking';
-    const parsed=askChoices({title:row.title,default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
+    const parsed=askChoices({title:row.title,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
     // Only a plain card groups its buttons; a card for signing keeps its layout.
     const plainCard=checkPlain&&card.dataset.plainChoice==='true';
     const why=el('div',undefined,'decision-why');for(const line of plainCard?plainReasons(parsed):parsed.why)why.append(el('p',line,'decision-context'));
+    // A reply default is a consequence, not a recommendation excerpt.
+    if(row.default)why.append(el('p','If unanswered: '+row.default,'decision-context reply-default'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
     const note=el('p',reason,'decision-status');note.title=reason;note.id='decision-reason-'+row.id;note.setAttribute('role','status');
     let secondary,commentNote;
