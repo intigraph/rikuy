@@ -4,7 +4,7 @@ import {handoffUrl} from '../web/deck/handoff.mjs';
 import {Unknown} from '../web/deck/value.mjs';
 export const reasonCases = {
   none: 'No decision selected', malformed: 'incomplete or damaged', foreign: "isn't for a decision on this Deck",
-  missing: "isn't available", superseded: 'revision 2 is current', expired: 'expired at',
+  missing: "isn't available", superseded: 'use version 2 instead', expired: 'expired at',
   changed: 'work behind this decision changed', unreachable: "Can't reach the decision service", unverified: 'could not verify'
 };
 export function reasonFixture(code) {

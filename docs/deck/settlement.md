@@ -82,11 +82,11 @@ this proof succeeds.
 | Situation | What happens |
 |---|---|
 | The write's outcome is uncertain | The signed intent stays pending in the browser |
-| The person presses *Recover receipt* | A read-only reconciliation runs. The transition is never sent again. |
+| The person presses *Check status* | A read-only reconciliation runs. The transition is never sent again. |
 | A crash before the first native send | The intent can stay unproven until an operator handles it |
 | Evidence is absent | Absence is never treated as permission to retry |
 
-A separate *Check linked ruling* action is also read-only.
+A separate *Check linked work* action is also read-only.
 
 ## What the card says
 
