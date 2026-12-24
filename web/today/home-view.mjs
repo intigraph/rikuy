@@ -105,7 +105,12 @@ function decisionCard(card,row){
       (choice.action==='choose'?group:secondary??group).append(button);
     }
     if(secondary){secondary.append(commentNote);group.append(secondary);}
-    section.replaceChildren(why,group,note);
+    // Only the static signing notice can share the final action row.
+    if(row.kind==='ask'&&!checkPlain&&!choices.decision&&parsed.choices.length&&reason===NOT_ADMITTED.signer){
+      note.textContent=note.title='Signing is off here · no key registered';
+      group.append(note);
+      section.replaceChildren(why,group);
+    }else section.replaceChildren(why,group,note);
     if(section.isConnected)requestAnimationFrame(()=>checkClamp(card));
     if(choices.state==='loading'&&!admissionFailed)section.append(el('p','Reading recorded options…','note'));
     if(choices.state==='failed'&&!checkPlain){

@@ -127,6 +127,13 @@ describe('Change and risk below the urgent question',{skip},()=>{
     const {page,draw,shot,done}=await open(PHONE);
     await draw('several');
     await shot('several');
+    const layout=await page.locator('#ask-top .ask').evaluate(card=>{
+      const comment=card.querySelector('[data-action=comment]'),note=card.querySelector('.decision-status');
+      const a=comment.getBoundingClientRect(),b=note.getBoundingClientRect();
+      return {button:[a.x,a.y,a.width,a.height],note:[b.x,b.y,b.width,b.height],bottom:card.getBoundingClientRect().bottom,
+        beside:a.right<=b.left&&b.top<a.bottom&&a.top<b.bottom,full:note.scrollWidth<=note.clientWidth};
+    });
+    assert.ok(layout.beside&&layout.full,JSON.stringify(layout));
     assert.equal(await page.locator('#ask-top .ask').count(),1);
     assert.equal(await page.locator('#asks .ask').count(),5);
     assert.equal(await page.getByRole('link',{name:'5 more decisions'}).isVisible(),true);
