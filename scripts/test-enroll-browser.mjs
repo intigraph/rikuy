@@ -45,6 +45,7 @@ const server = createServer(async (req, res) => {
   try {
     let path = new URL(req.url, 'http://localhost').pathname;
     if (path === '/favicon.ico') { res.writeHead(204); return res.end(); }
+    if (!path.startsWith('/enroll/')) throw new Error('outside enrollment');
     if (path.endsWith('/')) path += 'index.html';
     const file = resolve(root, '.' + path);
     if (!file.startsWith(root + sep)) throw new Error('outside root');
@@ -194,8 +195,8 @@ try {
   const fixtures = [
     ['wide heading', style('h1 { width: 60rem; }'), ['scroll:document', 'clip:h1']],
     ['clipping hidden by overflow', style('main { overflow-x: hidden; } h1 { white-space: nowrap; }'), ['clip:main', 'clip:h1']],
-    ['missing theme', {'/theme/theme.css': null}, ['stylesheet']],
-    ['missing tokens', {'/theme/tokens.css': null}, ['stylesheet']],
+    ['missing theme', {'/enroll/theme.css': null}, ['stylesheet']],
+    ['missing tokens', {'/enroll/tokens.css': null}, ['stylesheet']],
     ['missing stylesheet', {'/enroll/style.css': null}, ['stylesheet']],
     ['empty stylesheet', {'/enroll/style.css': ''}, ['stylesheet']],
     ['no focus mark', style('textarea:focus { outline: none; }'), ['focus:textarea']],
