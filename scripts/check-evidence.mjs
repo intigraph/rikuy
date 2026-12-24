@@ -162,7 +162,7 @@ export async function checkEvidence(browser,origin){
     assert.equal(await proof.locator('article').count(),5);
     assert.match(await proof.textContent(),/coverage incomplete/);
     await close();
-    const more=page.locator('[data-inspect=more]');
+    const more=page.locator('[data-inspect=remaining]');
     await more.evaluate(n=>n.scrollIntoView({block:'center'}));
     const top=await page.evaluate(()=>scrollY);
     await more.tap();

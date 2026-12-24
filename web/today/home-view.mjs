@@ -279,7 +279,7 @@ export function renderAsks(view,reason,at,stale){
   if(!view){unavailable(top,reason,at);unavailable(root,reason,at);mark($('asks-status')).textContent='Live asks · count unavailable';if($('ask-order'))$('ask-order').textContent='';$('ask-rest-count').textContent='';$('h-remaining').textContent='Other decisions';return;}
   const decisions=decisionView(view);
   const inspect=controls('asks',view,at,stale);
-  mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+' asks','All asks',view.rows,$('ask-count')),` · every active Ask, human-gated or “ASK Stiwi” seed${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
+  mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+(decisions.total===1?' ask':' asks'),'All asks',view.rows,$('ask-count')),` · every active Ask, human-gated or “ASK Stiwi” seed${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
   if(decisions.featured.length)$('asks-status').firstChild.after(' · ',inspect('featured',decisions.featured.length+' featured','Featured asks',decisions.featured));
   cite($('asks-status'),'./asks/query.json');
   cite($('asks-status'),'./asks/titles.json','Title query');
@@ -360,12 +360,18 @@ export function renderAsks(view,reason,at,stale){
   };
   place(top,decisions.featured,true);place(root,decisions.remaining,false);
   watchClamps();
-  $('h-remaining').replaceChildren(inspect('remaining',decisions.remaining.length+' other decisions','Other decisions',decisions.remaining));
-  const count=$('ask-rest-count');count.replaceChildren();
-  if(decisions.remaining.length){count.append(inspect('more',decisions.remaining.length+' more decisions','Other decisions',decisions.remaining),' ');
-    const link=el('a','Jump below ↓');link.href='#remaining-decisions';count.append(link);}
-  if(!decisions.total)top.append(el('p','Nothing is waiting on you in the verified board.','empty'));
-  else if(!decisions.featured.length)top.append(el('p','No titled questions; human-gated work is listed below.','note'));
+  // The section heading holds the only remaining count, and it opens the evidence.
+  // The panel holds one link to that section, beside the text that needs it.
+  const left=decisions.remaining.length,partial=!!view.incomplete;
+  const leftText=left?left+(left===1?' other decision':' other decisions'):'No other decisions'+(partial?' in this partial read':'');
+  $('h-remaining').replaceChildren(inspect('remaining',leftText,'Other decisions',decisions.remaining));
+  const rest=$('ask-rest-count');rest.replaceChildren();
+  if(!decisions.total)top.append(el('p',partial?'No asks in this partial read. More may be waiting on you.':
+    stale?'Nothing was waiting on you at the last successful read.':'Nothing is waiting on you in the verified board.','empty'));
+  if(!left)return;
+  const link=el('a',`Go to the ${decisions.featured.length?'other ':''}${left===1?'decision':'decisions'} ↓`);link.href='#remaining-decisions';
+  if(decisions.featured.length){rest.append(link);return;}
+  const note=el('p','No featured questions. ','note');note.append(link);top.append(note);
 }
 
 export function renderLater(rows,reason,at,stale){
