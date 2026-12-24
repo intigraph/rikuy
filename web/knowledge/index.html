@@ -1,10 +1,47 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Aegis Brief — knowledge views</title><link rel="stylesheet" href="../site.css">
-<style>main{max-width:70rem;margin:auto;padding:1rem}section{margin:1rem 0;padding:1rem;border:1px solid #7775;border-radius:.5rem}li{margin-bottom:1rem;overflow-wrap:anywhere}small{opacity:.8}dl{display:grid;grid-template-columns:auto 1fr;gap:.5rem}p{overflow-wrap:anywhere}</style>
-</head><body><main><h1>Aegis Brief</h1><p>Read-only views of authoritative Quipu facts. Priority, rank and status come from Seeds.</p>
-<p id="knowledge-status" role="status" aria-live="polite">Preview · source and read-cost admission pending</p>
-<p><a href="../index.html">Retained 27-row brief fallback</a> · <a id="snapshot-link" href="../index.html#explore">Existing snapshot explorer</a></p>
-<div id="knowledge-panels"><p>Query views are not activated. No board totals or event statistics are invented.</p></div>
-<p>This preview is read-only. Offline decision capture is not available yet.</p>
-</main><script type="module" src="./app.mjs"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Aegis Brief — knowledge views</title>
+  <link rel="stylesheet" href="../theme/theme.css">
+  <style>
+    main { max-width: 70rem; margin: auto; }
+    #knowledge-panels { overflow-wrap: anywhere; }
+    #knowledge-panels li { margin-bottom: 1rem; }
+    #knowledge-panels small { color: var(--c-dim); }
+    #knowledge-panels dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: .5rem; }
+    #knowledge-panels dd { margin: 0; }
+    #knowledge-panels > p { padding-left: calc(var(--rk-rail) + 12px); }
+  </style>
+</head>
+<body class="rk-frame">
+<main>
+  <header class="rk-cord">
+    <span class="rk-elbow" aria-hidden="true"></span>
+    <h1>Aegis Brief</h1>
+    <p>Read only</p>
+  </header>
+  <section class="rk-panel" aria-labelledby="views-title">
+    <h2 id="views-title">Knowledge views</h2>
+    <p>Quipu supplies the facts. Priority, rank and status come from Seeds.</p>
+    <p class="rk-status" id="knowledge-status" role="status" aria-live="polite">Preview · source and read-cost admission pending</p>
+  </section>
+  <div id="knowledge-panels">
+    <section class="rk-panel" data-state="unknown">
+      <h2>Board and event data</h2>
+      <p>Totals and event statistics are unknown while query views are off.</p>
+    </section>
+  </div>
+  <nav class="rk-panel" aria-labelledby="links-title">
+    <h2 id="links-title">Other views</h2>
+    <div class="rk-choices">
+      <a class="rk-choice" href="../index.html">Open the 27-row brief</a>
+      <a class="rk-choice" id="snapshot-link" href="../index.html#explore">Open the snapshot explorer</a>
+    </div>
+  </nav>
+  <footer class="rk-rail">This preview cannot save decisions offline.</footer>
+</main>
+<script type="module" src="./app.mjs"></script>
+</body>
+</html>

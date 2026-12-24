@@ -88,9 +88,14 @@ test('a cancelled flight cannot commit or strand a visible-tab resume',async()=>
   assert.equal(h.views.length,0);const timer=h.timers.findLast(t=>!t.cancelled);assert.equal(timer.ms,0);timer.fn();for(let i=0;i<35&&h.c.busy;i++)await Promise.resolve();assert.equal(h.views.length,1);h.c.pause();
 });
 test('render source text literally and name every panel query plus explicit unknowns',()=>{
-  class Node{constructor(tag,doc){this.tag=tag;this.ownerDocument=doc;this.children=[];this.textContent='';}append(...n){this.children.push(...n);}replaceChildren(...n){this.children=n;}set innerHTML(_){throw Error('Unsafe markup');}}
+  class Node{constructor(tag,doc){this.tag=tag;this.dataset={};this.ownerDocument=doc;this.children=[];this.textContent='';}append(...n){this.children.push(...n);}replaceChildren(...n){this.children=n;}set innerHTML(_){throw Error('Unsafe markup');}}
   const doc={createElement:t=>new Node(t,doc),createDocumentFragment:()=>new Node('fragment',doc)},root=new Node('root',doc);
   renderView(root,{checkedAt:now,panels:{next:{state:'observed',rows:validatePanel('next',[row('demo-one',{title:'<script>hostile</script>'})],now)}},sourceVersion:'fixture',snapshotTx:null},definitions);
+  const sections=root.children[0].children.filter(node=>node.tag==='section');
+  assert.equal(sections.length,7);
+  assert.ok(sections.every(node=>node.className==='rk-panel'));
+  assert.equal(sections[0].dataset.state,undefined);
+  assert.equal(sections[1].dataset.state,'unknown');
   const text=n=>[n.textContent,...n.children.map(text)].join(' ');assert.match(text(root),/<script>hostile<\/script>/);for(const k of ['next','asks','closes','dependencies','epics'])assert(text(root).includes(definitions[k].name));assert.match(text(root),/snapshot tx UNKNOWN/);assert.match(text(root),/typed event\/query\/producer coverage not yet attributed/);
 });
 

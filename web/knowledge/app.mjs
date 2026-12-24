@@ -27,7 +27,11 @@ explorerLink.href='../index.html#explore';
 explorerLink.textContent='Open the existing dated snapshot explorer (not live coverage)';
 // attachExplorer remains in its existing page: its worker uses ./worker.js.
 // Do not mount it here under a different base URL or call it a live graph.
-const start=()=>client.start().catch(error=>{status.textContent='UNKNOWN · '+error.message;});
+// Disabled and already-active readers return synchronously.
+const start=async()=>{
+  try{await client.start();}
+  catch(error){status.textContent='UNKNOWN · '+error.message;}
+};
 if(!document.hidden)await start();
 document.addEventListener('visibilitychange',()=>document.hidden?client.pause():start());
 window.addEventListener('pagehide',()=>client.pause(),{once:true});

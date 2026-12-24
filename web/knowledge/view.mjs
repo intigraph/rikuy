@@ -21,7 +21,10 @@ export function renderView(root,view,definitions){
   if(view.unavailable){fragment.append(m('p','UNKNOWN · '+view.unavailable));if(view.lastCheckedAt)fragment.append(m('p','Last successful view '+new Date(view.lastCheckedAt).toISOString()+'; it is not current evidence'));}
   const panels=[['next','Next'],['asks','Needs you'],['closes','Pace and done-with-reason'],['dependencies','Dependencies and gates'],['epics','Epic progress']];
   for(const [key,title]of panels){
-    const section=m('section'),def=definitions[key],panel=view.panels[key];section.append(m('h2',title));
+    const section=m('section'),def=definitions[key],panel=view.panels[key];
+    section.className='rk-panel';
+    if(panel?.state!=='observed'||panel.withheld)section.dataset.state='unknown';
+    section.append(m('h2',title));
     section.append(m('p','Query '+def.name+' · graph '+GRAPH+' · '+def.scope));
     if(!panel||panel.state!=='observed'){section.append(m('p','UNKNOWN · '+(panel?.reason??'Source query unavailable')));fragment.append(section);continue;}
     if(panel.withheld)section.append(m('p','Private rows withheld · coverage UNKNOWN'));
@@ -44,6 +47,7 @@ export function renderView(root,view,definitions){
     if(key==='epics'&&view.summary)for(const e of view.summary.epics)section.append(m('p',`${e.title}: ${e.closed}/${e.children} closed in selected-parent child scope; ${e.unknown} unknown status`));
     fragment.append(section);
   }
-  const activity=m('section');activity.append(m('h2','PR / CD / stop evidence'),m('p',prFlowLine(view.prFlow)),m('p','CD / stop evidence UNKNOWN · typed event/query/producer coverage not yet attributed'));
-  fragment.append(activity,renderWatches(doc,view));root.replaceChildren(fragment);
+  const activity=m('section');activity.className='rk-panel';activity.append(m('h2','PR / CD / stop evidence'),m('p',prFlowLine(view.prFlow)),m('p','CD / stop evidence UNKNOWN · typed event/query/producer coverage not yet attributed'));
+  const watches=renderWatches(doc,view);watches.className='rk-panel';
+  fragment.append(activity,watches);root.replaceChildren(fragment);
 }
