@@ -1,5 +1,6 @@
 // Plain choice buttons, confirmation sheet and states. All evidence and refusal text stays textContent.
 import {questionLabel} from './home-model.mjs';
+import {execution,plainDecision} from './outcome/model.mjs';
 const element=doc=>(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
 const when=at=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
 // Plain words for each adapter phase. `state` is the CSS hook (data-choice-state).
@@ -17,6 +18,47 @@ export function choiceStatus(s){
     case 'unsaved':return {state:'refused',headline:'Not saved: '+text,detail:'This phone could not save your choice, so nothing was sent.',reason:s.reason};
     default:return {state:'idle',headline:'Choose an option to record'};
   }
+}
+// Execution evidence for the choice that this page has a receipt for. A missing,
+// late, expired or mismatched result gives null, and so does a missing lookup.
+export function provenExecution(row,s,lookup,now=Date.now()){
+  return s.phase==='recorded'&&s.recorded?execution(plainDecision(row,s.recorded,now),lookup,now):null;
+}
+const UNPROVEN='Not known. A recorded choice is not proof of the work.';
+// `fact` comes only from provenExecution. “Later” asks for no work.
+function carriedOut(option,fact){
+  if(option==='Later')return [];
+  const proof=fact&&` ${when(fact.at)}. Proof: ${fact.source}`;
+  return [['Carried out',!fact?UNPROVEN:fact.state==='succeeded'?'Yes.'+proof:fact.state==='failed'?'No, it failed.'+proof:'Not finished.'+proof]];
+}
+// What is known about each step, as [step, words]. The local save, the send,
+// the receipt and the work are separate facts, and none is read from another.
+export function choiceSteps(s,fact=null){
+  const tries=s.record?.attempts??0,times=tries===1?'1 try':tries+' tries';
+  const steps=(phone,sending,recorded)=>[['On this phone',phone],['Sending',sending],['Recorded',recorded],
+    ...(s.record?.option??s.option)?.text==='Later'?[]:[['Carried out','Not known yet']]];
+  switch(s.phase){
+    case 'saving':return steps('Saving now','Not yet','Not yet');
+    case 'unsaved':return [['On this phone','Not saved'],['Sending','Nothing was sent']];
+    case 'sending':return steps('Saved',tries?`Trying again now, after ${times}`:'In progress','No receipt yet');
+    case 'waiting':return steps('Saved',tries?times+' so far':'Not sent yet','No receipt yet');
+    case 'changed':case 'closed':return steps('Saved',tries?'Stopped after '+times:'Stopped','No receipt for this choice');
+    case 'recorded':return [['On this phone','Nothing left to send'],['Recorded','Yes, with a receipt from the service'],...carriedOut(s.recorded.option.text,fact)];
+    default:return [];
+  }
+}
+// The steps stay outside the live status, so that they are not announced each time.
+function stepList(doc){
+  const node=element(doc),root=node('div',undefined,'choice-saved');let shown='[]';
+  root.setAttribute('role','list');root.setAttribute('aria-label','What is known about this choice');root.hidden=true;
+  return {root,paint(steps){
+    const key=JSON.stringify(steps);if(key===shown)return;shown=key;
+    root.replaceChildren(...steps.map(([step,words])=>{
+      const line=node('div',undefined,'choice-reason');line.setAttribute('role','listitem');
+      line.append(node('strong',step),' ',node('span',words));return line;
+    }));
+    root.hidden=!steps.length;
+  }};
 }
 // An unchanged status is not announced again.
 const spoken=new WeakMap();
@@ -74,12 +116,12 @@ function reveal(first,last){
   const by=Math.min(top,Math.max(below,0));
   if(Math.abs(by)>=1)view.scrollTo({top:view.scrollY+by,behavior:view.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
 }
-export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admitted=true,release=()=>{}}={}){
+export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admitted=true,release=()=>{},verifiedExecution}={}){
   card.dataset.plainChoice='true';
   const doc=section.ownerDocument,node=element(doc);
   const buttons=[...section.querySelectorAll('.decision-choice')],note=section.querySelector('.decision-status');
-  const extra=decision&&node('p',undefined,'saved-status'),saved=node('div',undefined,'choice-saved');
-  saved.hidden=true;section.append(...(extra?[extra]:[]),saved);
+  const extra=decision&&node('p',undefined,'saved-status'),saved=node('div',undefined,'choice-saved'),known=stepList(doc);
+  saved.hidden=true;section.append(...(extra?[extra]:[]),saved,known.root);
   const labels=parsed.choices.filter(choice=>choice.action==='choose').map(choice=>choice.label);
   const open=s=>admitted&&!decision&&(['idle','unsaved'].includes(s.phase)||s.phase==='changed'&&row.revision>s.record.revision);
   const record=option=>adapter.record(row,option,labels);
@@ -101,13 +143,22 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
     const [,headline,at]=/^(.+) · (\d{4}-\d\d-\d\dT[\d:.]+Z)$/s.exec(decision)??[,decision];
     show({state:'recorded',headline,detail:at&&when(at)});
   }
+  // A result expires, and its reader can withdraw it sooner. Read it again by then.
+  let expiry;
+  const steps=s=>{
+    clearTimeout(expiry);
+    if(decision&&s.phase==='idle'){known.paint(carriedOut(/^Decided: Later · /.test(decision)?'Later':undefined));return;}
+    const fact=provenExecution(row,s,verifiedExecution);
+    if(fact)expiry=setTimeout(()=>steps(s),Math.max(1,Math.min(60000,Date.parse(fact.validUntil)-Date.now()+1)));
+    known.paint(choiceSteps(s,fact));
+  };
   // Runs after the card is painted and, on a new card, placed in the page. The
   // phase is read now: it can change before the card is told, and so painted.
   const track=({phase})=>{
     if(followed===row.item)requestAnimationFrame(()=>{
       if(followed!==row.item||!section.isConnected)return;
       if(!['saving','sending'].includes(phase))unfollow();
-      reveal(note,saved.hidden?note:saved);
+      reveal(note,[known.root,saved].find(part=>!part.hidden)??note);
     });
   };
   const unsubscribe=adapter.subscribe(row,s=>{
@@ -116,7 +167,7 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
       if(s.phase==='recorded')show(choiceStatus(s));
       extra.hidden=['idle','recorded'].includes(s.phase);
       if(!extra.hidden)saySaved(extra,choiceStatus(s));
-      paint(s);return;
+      paint(s);steps(s);return;
     }
     if(held&&!adapter.holds(row)){held=false;release();return;}
     card.dataset.decided=String(s.phase==='recorded');
@@ -126,10 +177,10 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
       button.dataset.chosen=String(!free&&s.phase!=='idle'&&chosen?.index===i&&chosen.text===parsed.choices[i].label);
     }
     show(choiceStatus(s));
-    paint(s);
+    paint(s);steps(s);
   });
   // Refreshes replace cards. Release subscriptions after detachment.
-  const observer=new MutationObserver(()=>{if(!section.isConnected){unsubscribe();sheet?.remove();observer.disconnect();}});
+  const observer=new MutationObserver(()=>{if(!section.isConnected){unsubscribe();clearTimeout(expiry);sheet?.remove();observer.disconnect();}});
   observer.observe(doc.body,{childList:true,subtree:true});
   function confirm(option){
     if(sheet||!open(adapter.state(row)))return;
@@ -157,7 +208,7 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
     sheet.append(body);doc.body.append(sheet);sheet.showModal();
   }
   if(!decision)buttons.forEach((button,index)=>{if(button.dataset.action!=='comment')button.addEventListener('click',()=>confirm({index,text:parsed.choices[index].label}));});
-  return ()=>{unsubscribe();sheet?.remove();observer.disconnect();};
+  return ()=>{unsubscribe();clearTimeout(expiry);sheet?.remove();observer.disconnect();};
 }
 // Saved choices without a card on the page: the list cannot be read, or the
 // card is gone. They must stay visible until they are recorded or removed.
@@ -171,10 +222,11 @@ export function mountSavedChoices(before,adapter){
       let entry=shown.get(state.record.id);
       if(!entry){
         const box=node('article'),text=node('p',undefined,'saved-status'),actions=node('div',undefined,'choice-saved');
-        text.setAttribute('role','status');box.append(node('p',questionLabel(state.record.title),'q'),text,actions);root.append(box);
-        entry={box,text,paint:controls(actions,adapter,row)};shown.set(state.record.id,entry);
+        const known=stepList(before.ownerDocument);
+        text.setAttribute('role','status');box.append(node('p',questionLabel(state.record.title),'q'),text,actions,known.root);root.append(box);
+        entry={box,text,known,paint:controls(actions,adapter,row)};shown.set(state.record.id,entry);
       }
-      saySaved(entry.text,choiceStatus(state));entry.paint(state);
+      saySaved(entry.text,choiceStatus(state));entry.paint(state);entry.known.paint(choiceSteps(state));
     }
     root.hidden=!shown.size;
   });
