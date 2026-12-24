@@ -496,7 +496,8 @@ async function asksPerCardMetadata(){
   }finally{await context.close();}
 }
 async function explicitAskRecord(){
-  const context=await browser.newContext(),page=await context.newPage(),remote=[];
+  const context=await browser.newContext({timezoneId:'America/New_York'}),page=await context.newPage(),remote=[];
+  await page.clock.setFixedTime(new Date('2026-11-03T12:00:00Z'));
   await page.route('**/*',route=>{if(new URL(route.request().url()).origin!==origin){remote.push(route.request().url());return route.abort();}return route.continue();});
   try{
     await page.goto(origin+'/today/');
@@ -534,7 +535,7 @@ async function explicitAskRecord(){
     await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Color decision');
     assert.match(await page.locator('.record-description').textContent(),/readable synthetic/);
     assert.deepEqual(await page.locator('.record-meta dd').allTextContents(),[
-      'open','design','2026-11-01T00:00:00Z','2026-11-02T12:00:00Z','Keep <script>current</script>','2026-12-01T12:00:00Z'
+      'open','design','Oct 31, 20:00 EDT','Nov 2, 07:00 EST','Keep <script>current</script>','Dec 1, 07:00 EST'
     ]);
     assert.equal(await page.locator('#readable-record script').count(),0);
     assert.equal(await page.locator('#readable-record details').getAttribute('open'),null,'technical JSON is collapsed');
