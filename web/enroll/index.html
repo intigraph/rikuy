@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'">
-  <title>Signing credential</title>
+  <title>Signing key</title>
   <link rel="stylesheet" href="./tokens.css">
   <link rel="stylesheet" href="./theme.css">
   <link rel="stylesheet" href="./style.css">
@@ -13,22 +13,22 @@
   <main>
     <header class="rk-cord">
       <span class="rk-elbow" aria-hidden="true"></span>
-      <h1>Create a signing credential</h1>
+      <h1>Create a signing key</h1>
     </header>
     <section class="rk-panel">
-      <h2>Authenticator</h2>
-      <p>Your device keeps your private key. Share only the public details below with the person setting up your account.</p>
-      <p class="rk-status" role="status" aria-live="polite">Enrollment is not enabled.</p>
-      <button class="rk-choice" type="button" disabled>Create signing credential</button>
+      <h2>Your device</h2>
+      <p>Your private key stays on your device. Only share the public details below.</p>
+      <p class="rk-status" role="status" aria-live="polite">Setup is unavailable until this page checks your device and site.</p>
+      <button class="rk-choice" type="button" disabled>Create signing key</button>
     </section>
     <section class="rk-panel">
       <h2 id="fingerprint-label">Fingerprint</h2>
-      <p>Compare this fingerprint with the one the operator registers.</p>
+      <p>After registration, ask for the fingerprint and check that it matches the code below.</p>
       <output id="fingerprint" aria-labelledby="fingerprint-label"></output>
       <label for="packet">Public details for registration</label>
       <textarea id="packet" readonly rows="8" spellcheck="false"></textarea>
     </section>
-    <footer class="rk-rail">Creating a credential does not register it or enable signed actions.</footer>
+    <footer class="rk-rail">Creating a key does not register it or turn on signing.</footer>
   </main>
   <script type="module" src="./app.mjs"></script>
 </body>

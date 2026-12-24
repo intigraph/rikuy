@@ -2,7 +2,8 @@
 
 The shipped page is disabled and creates no credential. In this synthetic
 configured fixture, an explicit click creates one virtual WebAuthn credential
-and displays its public packet and fingerprint, with **Not enrolled** visible.
+and displays its public packet and fingerprint. The recording says **Not enrolled**.
+The current page says **Your key is not registered yet**.
 The exported packet also passes the clean candidate Quipu signer CLI at commit
 `2ad619f2df76b51753011583f0d4c2c7fb59d84c` in a disposable store; its fingerprint
 matches and its switch remains off.
@@ -54,8 +55,8 @@ const CLI=process.env.JJY_FIXTURE_CLI;
      const url=new URL(route.request().url());
      if(url.origin!==ORIGIN){blocked.push(url.origin);await route.abort();return;}
      let file=decodeURIComponent(url.pathname).replace(/^\/enroll\//,'');if(file===''||file==='index.html')file='index.html';
-     if(!['index.html','app.mjs','model.mjs','cose.mjs','config.mjs','style.css'].includes(file)){blocked.push(url.pathname);await route.abort();return;}
-     let body=fs.readFileSync(path.join(ROOT,'web/enroll',file),'utf8');
+     if(!['index.html','app.mjs','model.mjs','cose.mjs','config.mjs','style.css','tokens.css','theme.css'].includes(file)){blocked.push(url.pathname);await route.abort();return;}
+     let body=fs.readFileSync(path.join(ROOT,['tokens.css','theme.css'].includes(file)?'web/theme':'web/enroll',file),'utf8');
      if(file==='config.mjs'&&scenario!=='disabled')body=`export const config=Object.freeze({enabled:true,origin:${JSON.stringify(scenario==='wrong-origin'?'https://other.example.test':ORIGIN)},rpId:'enroll.example.test'});`;
      await route.fulfill({status:200,body,contentType:file.endsWith('.mjs')?'text/javascript':file.endsWith('.css')?'text/css':'text/html'});
     });
@@ -64,15 +65,15 @@ const CLI=process.env.JJY_FIXTURE_CLI;
     await page.addInitScript(()=>{if(navigator.credentials?.create){const original=navigator.credentials.create.bind(navigator.credentials);Object.defineProperty(navigator.credentials,'create',{value:async options=>{const credential=await original(options);globalThis.__fixtureAuthFlags=new Uint8Array(credential.response.getAuthenticatorData())[32];return credential;}});}});
     if(scenario==='unsupported')await page.addInitScript(()=>Object.defineProperty(navigator,'credentials',{value:{}}));
     if(scenario==='cancelled')await page.addInitScript(()=>Object.defineProperty(navigator,'credentials',{value:{create:async()=>{throw new DOMException('cancelled','NotAllowedError');}}}));
-    await page.goto(ORIGIN+'/enroll/index.html');await page.waitForFunction(()=>document.querySelector('[role=status]').textContent.includes('origin')||document.querySelector('[role=status]').textContent.includes('unavailable')||!document.querySelector('button').disabled);
-    const button=page.getByRole('button',{name:'Create signing credential'});
+    await page.goto(ORIGIN+'/enroll/index.html');await page.waitForFunction(()=>document.querySelector('[role=status]').textContent.includes('Setup is off')||document.querySelector('[role=status]').textContent.includes('This browser can’t')||!document.querySelector('button').disabled);
+    const button=page.getByRole('button',{name:'Create signing key'});
     if(['disabled','wrong-origin','unsupported'].includes(scenario)){
      assert.equal(await button.isDisabled(),true);assert.equal(await page.locator('textarea').inputValue(),'');
     }else{
      if(scenario==='enabled')await page.waitForTimeout(1000);
      await button.click();await page.waitForFunction(()=>!document.querySelector('button').disabled,{timeout:10000});
      if(scenario==='enabled'){
-      const packet=JSON.parse(await page.locator('textarea').inputValue());assert.equal(packet.backup_eligible,false);assert.equal(packet.scheme,'webauthn-es256');assert.match(await page.locator('[role=status]').innerText(),/Not enrolled/);
+      const packet=JSON.parse(await page.locator('textarea').inputValue());assert.equal(packet.backup_eligible,false);assert.equal(packet.scheme,'webauthn-es256');assert.match(await page.locator('[role=status]').innerText(),/not registered yet/);
       const fixture=fs.mkdtempSync(path.join(OUT,'native-'));const db=path.join(fixture,'fixture.db');const env={...process.env,HOME:fixture};
       const response=execFileSync(CLI,['signer','enroll','--credential-id',packet.credential_id,'--cose-key',packet.cose_key,'--scheme',packet.scheme,'--origin',packet.origin,'--rp-id',packet.rp_id,'--actor','fixture-operator','--graph','https://example.test/answers','--expires-at',String(Math.floor(Date.now()/1000)+86400),'--db',db],{encoding:'utf8',env});
       assert.ok(response.includes(packet.fingerprint));const status=JSON.parse(execFileSync(CLI,['signer','status','--db',db],{encoding:'utf8',env}));assert.equal(status.enabled,false);assert.equal(status.signers.length,1);assert.equal(status.signers[0].fingerprint,packet.fingerprint);assert.equal(status.signers[0].id,packet.credential_id);
