@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {GRAPH} from '../knowledge/model.mjs';
-import {observations,change,changeGap,comparison,dayState,captureDaily,dailySeries} from './model.mjs';
+import {observations,change,changeGap,comparison,dayState,captureDaily,dailySeries,riskOwners} from './model.mjs';
 
 const now=Date.parse('2026-01-02T12:00:00Z'),day=86400000;
 function row(n,extra={}){
@@ -204,4 +204,34 @@ test('daylight saving changes in the local zone do not alter the elapsed gap or 
   }finally{
     if(zone===undefined)delete process.env.TZ;else process.env.TZ=zone;
   }
+});
+
+test('risk owners come from the current at-risk rows, with unowned work first',()=>{
+  const found=riskOwners(view(row(1,{owner:'https://example.test/principal/calm'}),
+    blocked(2),row(3,{status:'blocked',owner:'https://example.test/principal/alpha'}),
+    row(4,{due:'2026-01-01',owner:'https://example.test/principal/beta'}),
+    row(5,{status:'blocked',owner:'https://example.test/principal/beta'}),
+    row(6,{status:'blocked',owner:{}}),row(7,{status:'blocked',owner:' '})),now,false,now);
+  assert.equal(found.state,'complete');
+  assert.equal(found.at,now);
+  assert.deepEqual(found.owners.map(o=>[o.name,o.rows.length]),[['unassigned',1],['owner UNKNOWN',2],['beta',2],['alpha',1]]);
+  assert.equal(found.rows.length,6);
+});
+
+test('partial, stale, zero and missing owners never stand in for each other',()=>{
+  const owners=(v,at=now,stale=false)=>riskOwners(v,at,stale,now);
+  assert.deepEqual(owners(view()),{at:now,partial:false,owners:[],rows:[],state:'zero'});
+  assert.equal(owners({...view(),incomplete:true}).state,'partial');
+  assert.equal(owners({...view(blocked(1)),incomplete:true}).rows.length,1);
+  for(const found of [owners(view(blocked(1)),now,true),owners(view(),now,true),owners(view(),now-day-1)])
+    assert.equal(found.state,'stale');
+  const both=owners({...view(blocked(1)),incomplete:true},now,true);
+  assert.deepEqual([both.state,both.partial],['stale',true]);
+  for(const found of [owners(null),owners(undefined,undefined),owners(view(),NaN),owners(view(),now+1),
+    owners(view(blocked(1),blocked(1))),owners(view(row(1,{revision:0})))])assert.deepEqual(found,{state:'missing'});
+});
+
+test('an owner never enters a daily sample',()=>{
+  const entry=capture(now,row(1,{status:'blocked',owner:'https://example.test/principal/private'}));
+  assert.doesNotMatch(JSON.stringify(entry),/owner|private/);
 });

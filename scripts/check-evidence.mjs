@@ -50,7 +50,7 @@ export async function checkEvidence(browser,origin){
       if(attempt)await page.reload();
       else await page.goto(origin+'/today/');
       assert.deepEqual(requests.splice(0).sort(),startup);
-      assert.equal(await page.locator('#trends button').count(),14);
+      assert.equal(await page.locator('.trend-days button').count(),14);
       assert.match(await page.locator('#trends').textContent(),/7\/7 complete · Last visit UNKNOWN · Last 24 hours \+168 h/);
       assert.equal((await page.locator('#trends').textContent()).split('Checks 2026-01-06T11:59:59.995Z and 2026-01-07T12:00:00.000Z · 24 h 0 min apart').length,3);
       await fits();
@@ -123,8 +123,8 @@ export async function checkEvidence(browser,origin){
       render(root,{rows:[row],incomplete:false},now,false,read,now);
     });
     const age=page.locator('[data-inspect=trend-age-2026-01-02]');
-    assert.equal(await page.locator('#trends button').count(),14);
-    const states=await page.locator('#trends section').first().locator('[data-state]').evaluateAll(ns=>ns.map(n=>n.dataset.state));
+    assert.equal(await page.locator('.trend-days button').count(),14);
+    const states=await page.locator('#trends section').first().locator('.trend-days [data-state]').evaluateAll(ns=>ns.map(n=>n.dataset.state));
     assert.deepEqual(states.slice(-4),['missing','stale','zero','complete']);
     assert.match(await page.locator('#trends').textContent(),/2\/7 complete · 1 stale · 4 no sample · Last visit UNKNOWN · Last 24 hours \+24 h/);
     assert.match(await page.locator('#trends .trend-key').textContent(),/complete.*zero.*partial.*stale.*\? no sample/);
