@@ -1,22 +1,35 @@
+// Plain choice buttons, confirmation sheet and states. All evidence and refusal text stays textContent.
 import {questionLabel} from './home-model.mjs';
-// Plain choice confirmation; all evidence and refusal text stays textContent.
 const element=doc=>(tag,text,cls)=>{const n=doc.createElement(tag);if(text!==undefined)n.textContent=text;if(cls)n.className=cls;return n;};
-const say=(node,text)=>{if(node.textContent!==text)node.textContent=node.title=text;}; // An unchanged status is not announced again.
-function status(s){
-  const text=(s.record?.option??s.option)?.text,mine=`“${text}”`;
+const when=at=>new Date(at).toLocaleString(undefined,{dateStyle:'medium',timeStyle:'short'});
+// Plain words for each adapter phase. `state` is the CSS hook (data-choice-state).
+export function choiceStatus(s){
+  const text=(s.record?.option??s.option)?.text;
   // An attempt without an answer can still have reached the service.
   const maybe=s.record?.attempts>1?' An earlier try may have been recorded. Open the record to check.':'';
   switch(s.phase){
-    case 'saving':return 'Saving on this phone…';
-    case 'unsaved':return `This phone could not save ${mine}, so nothing was sent. ${s.reason}`;
-    case 'sending':return `Saved on this phone, sending: ${text}`;
-    case 'waiting':return `Saved on this phone, not recorded yet: ${text}. ${s.reason?s.reason+' ':''}It will be sent again.`;
-    case 'changed':return `This card changed after you chose ${mine}. That choice is not sent again.`;
-    case 'closed':return `${mine} is not sent again. ${s.reason}${maybe}`;
-    case 'recorded':return `Recorded: ${s.recorded.option.text} · ${s.recorded.at}`;
-    default:return 'Choose an option to record';
+    case 'saving':return {state:'recording',headline:'Saving: '+text,detail:'Saving on this phone…'};
+    case 'sending':return {state:'recording',headline:'Sending: '+text,detail:'Saved on this phone.'};
+    case 'recorded':return {state:'recorded',headline:'Recorded: '+s.recorded.option.text,detail:when(s.recorded.at)+'. Nothing more to do here.'};
+    case 'waiting':return {state:'waiting',headline:'Waiting to send: '+text,detail:'Saved on this phone, not recorded yet. It will be sent again.',reason:s.reason};
+    case 'changed':return {state:'changed',headline:'This card changed',detail:`You chose “${text}” before the change. That choice is not sent again.`};
+    case 'closed':return {state:'refused',headline:'Not sent again: '+text,detail:s.reason+maybe};
+    case 'unsaved':return {state:'refused',headline:'Not saved: '+text,detail:'This phone could not save your choice, so nothing was sent.',reason:s.reason};
+    default:return {state:'idle',headline:'Choose an option to record'};
   }
 }
+// An unchanged status is not announced again.
+const spoken=new WeakMap();
+function say(note,status){
+  const key=JSON.stringify(status);if(spoken.get(note)===key)return;spoken.set(note,key);
+  const node=element(note.ownerDocument);
+  note.replaceChildren(node('strong',status.headline,'choice-headline'));
+  if(status.detail)note.append(' ',node('span',status.detail,'choice-detail'));
+  if(status.reason)note.append(' ',node('span',status.reason,'choice-reason'));
+  note.title=note.textContent;
+}
+// A status that stands on its own, not in a card's main status line.
+function saySaved(note,status){note.dataset.choiceState=status.state;say(note,status);}
 // The buttons for one saved choice. They are rebuilt only when they differ, so
 // that a tap on Retry keeps its focus while the choice is sent.
 function controls(root,adapter,row,compare){
@@ -65,19 +78,26 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
   }
   const paint=controls(saved,adapter,row,!decision&&{changes,again:record});
   let sheet,held=!admitted&&!decision;
+  const show=status=>{card.dataset.choiceState=status.state;say(note,status);};
+  if(decision){
+    const [,headline,at]=/^(.+) · (\d{4}-\d\d-\d\dT[\d:.]+Z)$/s.exec(decision)??[,decision];
+    show({state:'recorded',headline,detail:at&&when(at)});
+  }
   const unsubscribe=adapter.subscribe(row,s=>{
     if(decision){
-      if(s.phase==='recorded')say(note,status(s));
+      if(s.phase==='recorded')show(choiceStatus(s));
       extra.hidden=['idle','recorded'].includes(s.phase);
-      if(!extra.hidden)say(extra,status(s));
+      if(!extra.hidden)saySaved(extra,choiceStatus(s));
       paint(s);return;
     }
     if(held&&!adapter.holds(row)){held=false;release();return;}
     card.dataset.decided=String(s.phase==='recorded');
-    for(const button of buttons)button.disabled=button.dataset.action==='comment'||!open(s);
-    say(note,status(s));
-    // The status must remain readable even on a phone's clamped card.
-    if(s.phase!=='idle')card.classList.add('unclamped');
+    const free=open(s),chosen=s.recorded?.option??s.record?.option??s.option;
+    for(const [i,button] of buttons.entries()){
+      button.disabled=button.dataset.action==='comment'||!free;
+      button.dataset.chosen=String(!free&&s.phase!=='idle'&&chosen?.index===i&&chosen.text===parsed.choices[i].label);
+    }
+    show(choiceStatus(s));
     paint(s);
   });
   // Refreshes replace cards. Release subscriptions after detachment.
@@ -85,13 +105,28 @@ export function mountPlainChoice(section,card,row,parsed,adapter,{decision,admit
   observer.observe(doc.body,{childList:true,subtree:true});
   function confirm(option){
     if(sheet||!open(adapter.state(row)))return;
-    sheet=node('dialog',undefined,'choice-confirm');sheet.setAttribute('aria-label','Record this choice');
-    const label=node('p',option.text),submit=node('button','Record this choice'),cancel=node('button','Cancel');
+    sheet=node('dialog',undefined,'choice-confirm');
+    const part=(tag,text,name)=>{const n=node(tag,text,'choice-'+name);n.id='choice-confirm-'+name;return n;};
+    const later=parsed.choices[option.index]?.action==='later';
+    const body=node('div',undefined,'choice-sheet'),heading=part('h2','Confirm your choice','heading');
+    const question=part('p',questionLabel(row.title),'question'),chosen=part('p',option.text,'option');
+    const next=part('p',later?'Next: “Later” is saved and this card locks. The question stays open.':'Next: your answer is saved and this card locks.','next');
+    sheet.setAttribute('aria-labelledby',heading.id);
+    sheet.setAttribute('aria-describedby',[question,chosen,next].map(n=>n.id).join(' '));
+    const actions=node('div',undefined,'choice-buttons'),submit=node('button','Record this choice','choice-submit'),cancel=node('button','Cancel','choice-cancel');
     submit.type=cancel.type='button';
     const close=()=>{sheet?.close();sheet?.remove();sheet=undefined;};
     cancel.addEventListener('click',close);sheet.addEventListener('cancel',event=>{event.preventDefault();close();});
-    submit.addEventListener('click',()=>{if(!section.isConnected||!submit.isConnected)return;submit.disabled=true;close();record(option);});
-    sheet.append(label,submit,cancel);doc.body.append(sheet);sheet.showModal();
+    // The body covers the whole sheet, so a click on the dialog itself is on the backdrop.
+    sheet.addEventListener('click',event=>{if(event.target===sheet)close();});
+    submit.addEventListener('click',()=>{
+      if(!section.isConnected||!submit.isConnected)return;
+      submit.disabled=true;close();record(option);
+      // The tapped option is now disabled. Keep keyboard focus beside the result.
+      note.tabIndex=-1;note.focus?.({preventScroll:true});
+    });
+    actions.append(submit,cancel);body.append(heading,question,chosen,next,actions);
+    sheet.append(body);doc.body.append(sheet);sheet.showModal();
   }
   if(!decision)buttons.forEach((button,index)=>{if(button.dataset.action!=='comment')button.addEventListener('click',()=>confirm({index,text:parsed.choices[index].label}));});
   return ()=>{unsubscribe();sheet?.remove();observer.disconnect();};
@@ -111,7 +146,7 @@ export function mountSavedChoices(before,adapter){
         text.setAttribute('role','status');box.append(node('p',questionLabel(state.record.title),'q'),text,actions);root.append(box);
         entry={box,text,paint:controls(actions,adapter,row)};shown.set(state.record.id,entry);
       }
-      say(entry.text,status(state));entry.paint(state);
+      saySaved(entry.text,choiceStatus(state));entry.paint(state);
     }
     root.hidden=!shown.size;
   });

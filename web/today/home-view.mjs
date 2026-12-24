@@ -65,11 +65,14 @@ function watchClamps(){
 function decisionCard(card,row){
   const section=el('section',undefined,'ask-decide');section.dataset.item=row.id;
   const checkPlain=plainChoiceAdapter&&plainChoiceCheck;
+  const startReason=()=>checkPlain?'Checking whether you can choose here…':decisionReason();
   const readOptions=cardReads&&!row.options&&!row.rec&&!row.decision;
   let plain=false,disposePlain,admissionFailed=false,optionsReady,readNumber=0;
   let choices=row.options||row.rec||row.decision?{state:'read',options:row.options||'',rec:row.rec||'',decision:row.decision,writerChoice:row.writerChoice}:{state:'none'};
+  if(checkPlain)card.dataset.plainChoice='true';
   const draw=reason=>{
     disposePlain?.();
+    if(checkPlain)card.dataset.choiceState=admissionFailed?'unchecked':'checking';
     const parsed=askChoices({title:row.title,default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
     const why=el('div',undefined,'decision-why');for(const line of parsed.why)why.append(el('p',line,'decision-context'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
@@ -97,7 +100,7 @@ function decisionCard(card,row){
       }
     }else if(parsed.source==='unknown'){
       card.classList.add('unclamped');
-      note.textContent=note.title='Options UNKNOWN · The list is incomplete or ambiguous. Refresh before deciding.';
+      note.textContent=note.title='The options could not be read in full, so none are shown. Refresh before deciding.';
       const refresh=el('button','Refresh','retry-choices');refresh.type='button';
       refresh.addEventListener('click',()=>location.reload());
       section.append(refresh);
@@ -106,7 +109,7 @@ function decisionCard(card,row){
       // its options read accepts a new one, so check again when it is let go.
       const pending=choices.state==='loading'||choices.state==='failed';
       if(pending&&!plainChoiceAdapter.holds(row)){
-        note.textContent=note.title='Decision status UNKNOWN';
+        note.textContent=note.title='Checking whether this is already decided…';
       }else disposePlain=mountPlainChoice(section,card,row,parsed,plainChoiceAdapter,{admitted:plain&&!pending,release:admit});
     }
   };
@@ -128,7 +131,7 @@ function decisionCard(card,row){
     if(retry)redraw();
   }
   if(readOptions)load(false);
-  draw(decisionReason());
+  draw(startReason());
   card.append(section);
   if(choices.decision)return;
   let attempt=0;
@@ -144,8 +147,8 @@ function decisionCard(card,row){
   };
   async function admit(){
     const current=++attempt;
-    admissionFailed=false;draw(decisionReason());
-    let actions,timer,waitingForOptions=false;
+    admissionFailed=false;draw(startReason());
+    let actions,timer,waitingForOptions=false,checkingPlain=false;
     // Coverage, options and signing race the same deadline, even when a reader ignores abort.
     const timeout=Error('Signing admission timed out');
     const deadline=new Promise((_,reject)=>{
@@ -160,9 +163,11 @@ function decisionCard(card,row){
         if(cardReads)load();
       }
       if(checkPlain){
+        checkingPlain=true;
         const curated=await bounded(()=>plainChoiceCheck(row));
         if(current!==attempt||!section.isConnected||choices.decision)return;
         if(typeof curated!=='boolean')throw Error('Request coverage UNKNOWN');
+        checkingPlain=false;card.dataset.plainChoice=String(!curated);
         if(curated===false){
           if(row.askMetadata==='incomplete'){draw('Decision unavailable · Ask metadata incomplete');return;}
           if(!['open','in_progress','blocked','deferred'].includes(row.status)){draw('Decision unavailable · item is not open for choices');return;}
@@ -171,7 +176,7 @@ function decisionCard(card,row){
             await bounded(()=>optionsReady);
             if(current!==attempt||!section.isConnected||choices.decision)return;
             waitingForOptions=false;
-            if(choices.state!=='read'){fail('Decision status UNKNOWN · recorded options unavailable');return;}
+            if(choices.state!=='read'){fail('Could not check whether this is already decided. The read failed.');return;}
           }
           plain=true;draw('Choose an option to record');return;
         }
@@ -187,7 +192,8 @@ function decisionCard(card,row){
     }catch(error){
       actions?.remove();
       if(current!==attempt||!section.isConnected||choices.decision)return;
-      if(waitingForOptions)fail('Decision status UNKNOWN · recorded options timed out');
+      if(waitingForOptions)fail('Could not check whether this is already decided. The read took too long.');
+      else if(checkingPlain)fail('Could not check this question, so choosing is off. The check '+(error===timeout?'took too long.':'failed.'));
       else if(error===timeout)fail('Signing admission UNKNOWN · check timed out');
       else if(typeof error?.reason==='string')fail(error.reason);
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}

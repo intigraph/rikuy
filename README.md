@@ -222,3 +222,5 @@ The phone flow is shown in [tap](docs/demos/plain-choice/tap-phone.png),
 [saved without a card](docs/demos/plain-choice/saved-list-phone.png),
 [changed](docs/demos/plain-choice/changed-phone.png), and
 [recorded](docs/demos/plain-choice/recorded-phone.png) screenshots.
+Every state is on one sheet for a [phone](docs/demos/plain-choice/after-phone.png)
+and a [desktop](docs/demos/plain-choice/after-desktop.png).

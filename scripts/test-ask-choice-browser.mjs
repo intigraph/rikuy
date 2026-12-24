@@ -18,7 +18,7 @@ const server=createServer(async(req,res)=>{
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const origin=`http://127.0.0.1:${server.address().port}`;
 const browser=await chromium.launch({headless:process.env.RIKUY_HEADED!=='1',executablePath:process.env.RIKUY_BROWSER_EXECUTABLE||undefined});
-const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:390,height:844}}),page=await context.newPage(),remote=[],errors=[];
+const context=await browser.newContext({...devices['Pixel 7'],viewport:{width:390,height:844},locale:'en-US',timezoneId:'UTC'}),page=await context.newPage(),remote=[],errors=[];
 let mode='recorded',posts=0,revision=3,bodies=[],release;
 page.on('pageerror',e=>errors.push(e.message));
 await page.route('**/*',async route=>{
@@ -37,6 +37,27 @@ await page.route('**/*',async route=>{
 });
 const card=()=>page.locator('#ask-top .ask, #asks .ask');
 const open=async()=>{await page.goto(origin+'/today/demo-choice/');await page.getByRole('button',{name:'Verify',exact:true}).waitFor();await page.waitForFunction(()=>!document.querySelector('.decision-choice').disabled);};
+// The open sheet names the card, the option and the result, sits at the bottom
+// within thumb reach, and starts on its one main button.
+const confirmLook=async()=>{
+  await page.waitForFunction(()=>document.getAnimations().every(a=>a.playState==='finished'));
+  const look=await page.evaluate(()=>{
+    const sheet=document.querySelector('dialog'),box=n=>n.getBoundingClientRect(),css=n=>getComputedStyle(n);
+    const [main,cancel]=sheet.querySelectorAll('button'),probe=document.createElement('i');
+    probe.style.color='var(--c-ask)';document.body.append(probe);
+    const ask=css(probe).color;probe.remove();
+    return {name:document.getElementById(sheet.getAttribute('aria-labelledby')).textContent,
+      about:sheet.getAttribute('aria-describedby').split(' ').map(id=>document.getElementById(id).textContent),
+      bottom:Math.round(box(sheet).bottom)===innerHeight,width:box(sheet).width===innerWidth,fits:sheet.scrollWidth<=sheet.clientWidth,
+      mainOnly:css(main).backgroundColor===ask&&css(cancel).backgroundColor!==ask,focus:document.activeElement===main,
+      heights:[main,cancel,...document.querySelectorAll('.decision-choice')].map(n=>Math.round(box(n).height)),
+      font:css(main).fontFamily===css(document.querySelector('.decision-choice')).fontFamily};
+  });
+  const {heights,...rest}=look;
+  assert.deepEqual(rest,{name:'Confirm your choice',about:['Choose the next step (Verify / Wait / Stop)','Verify','Next: your answer is saved and this card locks.'],
+    bottom:true,width:true,fits:true,mainOnly:true,focus:true,font:true});
+  assert.ok(heights.every(h=>h>=48),'48 px targets: '+heights);
+};
 try{
   await open();
   const definition=JSON.parse(await readFile('web/today/asks/items.json','utf8'));
@@ -60,7 +81,7 @@ try{
     assert.deepEqual(await enabled.allTextContents(),labels);
     assert.deepEqual(await enabled.evaluateAll(nodes=>nodes.map(n=>n.dataset.choice)),['choose-1-yes','choose-2-no','choose-3-request-changes','later']);
     await enabled.nth(index).tap();
-    assert.equal(await page.locator('dialog p').textContent(),text);
+    assert.equal(await page.locator('dialog .choice-option').textContent(),text);
     const sent=page.waitForRequest(origin+'/demo-choice');
     await page.getByRole('button',{name:'Record this choice',exact:true}).tap();
     assert.deepEqual((await sent).postDataJSON().option,{index,text});
@@ -90,7 +111,7 @@ try{
   await card().locator('.decision-choice:enabled').first().waitFor();
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
   await renderText('Options (pick one)\nA. x\nB. y');
-  await card().getByText(/Options UNKNOWN/).waitFor();
+  await card().getByText(/options could not be read in full/).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
   const dashed='OPTIONS: A — Ship B — Hold C — Decline\nREC: A for one-click play if public access is acceptable. No publication before approval.';
@@ -99,7 +120,7 @@ try{
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Ship · Recommended','Hold','Decline','Later']);
   for(const text of [dashed.slice(dashed.indexOf('REC:')),dashed.replace('Hold','Hold '+'x'.repeat(280))]){
     await renderText(text);
-    await card().getByText(/Options UNKNOWN · The list is incomplete or ambiguous/).waitFor();
+    await card().getByText(/options could not be read in full/).waitFor();
     assert.equal(await card().locator('.decision-choice').count(),0);
     assert.equal(await card().locator('.rec-badge').count(),0);
   }
@@ -107,7 +128,7 @@ try{
   await card().locator('.decision-choice:enabled').first().waitFor();
   assert.deepEqual(await card().locator('.decision-choice:enabled').allTextContents(),['Yes','No','Later']);
   await renderOptions('Yes | | No');
-  await card().getByText(/Options UNKNOWN/).waitFor();
+  await card().getByText(/options could not be read in full/).waitFor();
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   assert.equal(await card().getByRole('button',{name:'Refresh'}).count(),1);
   assert.equal(posts,8);
@@ -126,20 +147,32 @@ try{
   const shots=process.env.RIKUY_CHOICE_SCREENSHOTS;if(shots)await mkdir(shots,{recursive:true});
   if(shots)await page.screenshot({path:shots+'/tap-phone.png',fullPage:true});
   await page.getByRole('button',{name:'Verify',exact:true}).click();
-  assert.equal(posts,0,'tap alone never posts');assert.equal(await page.locator('dialog').textContent(),'VerifyRecord this choiceCancel');
+  assert.equal(posts,0,'tap alone never posts');await confirmLook();
   if(shots)await page.screenshot({path:shots+'/confirm-phone.png',fullPage:true});
   await page.getByRole('button',{name:'Cancel',exact:true}).click();assert.equal(posts,0);
-  await page.getByRole('button',{name:'Later',exact:true}).click();await page.keyboard.press('Escape');assert.equal(posts,0);
+  await page.getByRole('button',{name:'Later',exact:true}).click();
+  assert.match(await page.locator('dialog .choice-next').textContent(),/The question stays open/);
+  await page.keyboard.press('Escape');assert.equal(posts,0);
+  assert.equal(await page.evaluate(()=>document.activeElement.textContent),'Later','focus returns to the option');
+  await page.getByRole('button',{name:'Verify',exact:true}).click();
+  await page.mouse.click(195,20);assert.equal(await page.locator('dialog').count(),0,'a tap outside closes the sheet');assert.equal(posts,0);
+  await page.emulateMedia({reducedMotion:'reduce'});
+  await page.getByRole('button',{name:'Verify',exact:true}).click();
+  assert.equal(await page.evaluate(()=>document.getAnimations().length),0,'reduced motion: the sheet and its backdrop do not move');
+  await page.getByRole('button',{name:'Cancel',exact:true}).click();
+  await page.emulateMedia({reducedMotion:null});
   await page.getByRole('button',{name:'Verify',exact:true}).click();mode='delay';
   await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
-  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='Saved on this phone, sending: Verify');
+  await page.waitForFunction(()=>document.querySelector('.decision-status').textContent==='Sending: Verify Saved on this phone.');
   await page.evaluate(async()=>{
     const {renderAsks}=await import('/today/home-view.mjs');
     renderAsks({rows:[{id:'sample-choice',item:'https://example.test/item/sample-choice',revision:3,title:'Choose the next step (Verify / Wait / Stop)',status:'open',priority:1,created:'2026-12-01T00:00:00Z',gates:['ask-type'],options:'',rec:''}],incomplete:false},null,Date.now());
   });
-  await page.getByText('Saved on this phone, sending: Verify',{exact:true}).waitFor();
+  await page.getByText('Sending: Verify',{exact:true}).waitFor();
   assert.equal(posts,1);assert.equal(await page.getByRole('button',{name:'Wait',exact:true}).isDisabled(),true);
-  release();await page.getByText('Recorded: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  release();await page.getByText('Recorded: Verify',{exact:true}).waitFor();
+  assert.match(await card().locator('.choice-detail').textContent(),/^Dec 10, 2026, 8:00\sPM\. Nothing more to do here\.$/);
+  assert.equal(await card().locator('[data-chosen=true]').textContent(),'Verify');
   assert.equal(await card().getAttribute('data-decided'),'true');
   const refresh=(revision,inline=false)=>page.evaluate(async ({revision,inline})=>{
     const view=await import('/today/home-view.mjs');
@@ -158,11 +191,11 @@ try{
     assert.equal(posts,1);
   };
   await refresh(4,true);
-  await locked('Recorded: Verify · 2026-12-10T20:00:00Z');
+  await locked('Recorded: Verify');
   if(shots)await page.screenshot({path:shots+'/recorded-phone.png',fullPage:true});
   await open();
   await refresh(4);
-  await locked('Decided: Verify · 2026-12-10T20:00:00Z');
+  await locked('Decided: Verify');
   await refresh(5);
   await locked('Decided · details unavailable');
   const status=()=>card().locator('.decision-status'),phoneFits=async step=>assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,step+' fits the phone');
@@ -175,6 +208,12 @@ try{
     await page.getByRole('button',{name:text,exact:true}).click();
     await page.getByRole('button',{name:'Record this choice',exact:true}).evaluate(button=>{button.click();button.click();});
   };
+  const looks=async(state,headline,at=card())=>{
+    assert.equal(await at.evaluate(n=>n.dataset.choiceState??n.querySelector('.saved-status').dataset.choiceState),state);
+    assert.equal(await at.locator('.choice-headline').filter({visible:true}).last().textContent(),headline);
+    const small=await at.locator('.retry-choice').evaluateAll(nodes=>nodes.filter(n=>n.getBoundingClientRect().height<48).map(n=>n.textContent));
+    assert.deepEqual(small,[],'48 px targets');
+  };
   const drawCard=changes=>page.evaluate(async changes=>{
     const view=await import('/today/home-view.mjs');
     view.setAskChoicesReader(undefined);
@@ -182,14 +221,17 @@ try{
   },changes);
   // Refused at first, kept over a reload, and recorded by Retry with the same bytes.
   mode=403;posts=0;bodies=[];await open();await choose();
-  await status().filter({hasText:'Saved on this phone, not recorded yet: Verify. The service is not allowed to record it now (403). It will be sent again.'}).waitFor();
+  await status().filter({hasText:'Waiting to send: Verify Saved on this phone, not recorded yet. It will be sent again. The service is not allowed to record it now (403).'}).waitFor();
+  await looks('waiting','Waiting to send: Verify');
+  assert.equal(await card().locator('[data-chosen=true]').textContent(),'Verify');
+  assert.equal(await card().locator('b').count(),0,'an answer is never rendered');
   assert.equal(posts,1);assert.equal(await card().locator('.decision-choice:enabled').count(),0);
   await phoneFits('a waiting choice');
   if(shots)await page.screenshot({path:shots+'/waiting-phone.png',fullPage:true});
   const [kept]=await saved();
   assert.equal(kept.wire,bodies[0]);assert.equal(kept.state,'waiting');
   await page.goto(origin+'/today/demo-choice/');
-  await status().filter({hasText:'not recorded yet: Verify'}).waitFor();
+  await status().filter({hasText:'Waiting to send: Verify'}).waitFor();
   await page.waitForFunction(()=>document.querySelector('.choice-saved .retry-choice')?.getAttribute('aria-disabled')==='false');
   assert.equal(posts,2,'an open page sends once');
   const retry=card().getByRole('button',{name:'Retry',exact:true});
@@ -197,21 +239,23 @@ try{
   await page.waitForFunction(()=>document.activeElement?.getAttribute('aria-disabled')==='false'&&document.activeElement.textContent==='Retry');
   assert.equal(posts,3,'Retry keeps its focus');
   mode='recorded';await retry.click();
-  await page.getByText('Recorded: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  await page.getByText('Recorded: Verify',{exact:true}).waitFor();
+  await looks('recorded','Recorded: Verify');
   assert.equal(new Set(bodies).size,1,'the same bytes each time');assert.equal(bodies.length,4);
   await page.waitForFunction(()=>!document.querySelector('.choice-saved .retry-choice'));
   assert.deepEqual(await saved(),[]);
   // Offline tap, reload, then a real connection event and no tap at all.
   mode='offline';posts=0;bodies=[];await open();await choose('Wait');
-  await status().filter({hasText:'not recorded yet: Wait. The service could not be reached.'}).waitFor();
+  await status().filter({hasText:'The service could not be reached.'}).waitFor();
   await page.goto(origin+'/today/demo-choice/');
-  await status().filter({hasText:'not recorded yet: Wait'}).waitFor();
+  await status().filter({hasText:'Waiting to send: Wait'}).waitFor();
   await page.waitForTimeout(2100);
   await context.setOffline(true);
   // Cards can be unreadable without a connection. The choice stays in sight.
   await page.evaluate(async()=>(await import('/today/home-view.mjs')).renderAsks(null,'offline',Date.now()));
   const panel=page.getByRole('region',{name:'Choices saved on this phone'});
-  await panel.getByText('not recorded yet: Wait',{exact:false}).waitFor();
+  await panel.getByText('Waiting to send: Wait',{exact:true}).waitFor();
+  await looks('waiting','Waiting to send: Wait',panel);
   assert.equal(await panel.getByText('Choose the next step (Verify / Wait / Stop)').count(),1);
   await phoneFits('the saved list');
   if(shots)await page.screenshot({path:shots+'/saved-list-phone.png',fullPage:true});
@@ -219,11 +263,12 @@ try{
   await panel.waitFor({state:'hidden'});
   assert.deepEqual(await saved(),[]);assert.equal(new Set(bodies).size,1);
   await drawCard({revision:3});
-  await page.getByText('Recorded: Wait · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  await page.getByText('Recorded: Wait',{exact:true}).waitFor();
   // The card changed: show both, ask once, and send only the new answer.
   for(const answer of ['same','drop','other']){
     mode=409;posts=0;revision=3;bodies=[];await open();await choose();
-    await page.getByText('This card changed after you chose “Verify”. That choice is not sent again.',{exact:true}).waitFor();
+    await status().filter({hasText:'This card changed You chose “Verify” before the change. That choice is not sent again.'}).waitFor();
+    await looks('changed','This card changed');
     assert.equal(await card().locator('.decision-choice:enabled').count(),0,'the old card takes no answer');
     await card().getByRole('button',{name:'Check again',exact:true}).waitFor();
     await drawCard({title:'Choose the safe step (Verify / Hold)'});
@@ -240,14 +285,16 @@ try{
     }else{
       if(answer==='same')await card().getByRole('button',{name:'Record “Verify” on the new card',exact:true}).click();
       else await choose('Hold');
-      await page.getByText(`Recorded: ${answer==='same'?'Verify':'Hold'} · 2026-12-10T20:00:00Z`,{exact:true}).waitFor();
+      await page.getByText(`Recorded: ${answer==='same'?'Verify':'Hold'}`,{exact:true}).waitFor();
       assert.equal(posts,2);assert.equal(JSON.parse(bodies[1]).option.text,answer==='same'?'Verify':'Hold');
     }
     assert.deepEqual(await saved(),[]);
   }
   // The card is closed: say so, keep the text, and let the reader remove it.
   mode=422;revision=3;posts=0;await open();await choose();
-  await status().filter({hasText:'“Verify” is not sent again. The card is closed.'}).waitFor();
+  await status().filter({hasText:'Not sent again: Verify The card is closed.'}).waitFor();
+  await looks('refused','Not sent again: Verify');
+  if(shots)await page.screenshot({path:shots+'/closed-phone.png',fullPage:true});
   assert.equal((await saved())[0].option.text,'Verify');
   await page.goto(origin+'/today/demo-choice/');
   await card().getByRole('button',{name:'Remove from this phone',exact:true}).click();
@@ -258,15 +305,17 @@ try{
   await page.setViewportSize({width:390,height:844});
   const beforeLoss=posts;
   mode='timeout';await open();await choose();
-  await page.getByText(/not recorded yet: Verify\. The service did not answer in time/).waitFor({timeout:12000});
+  await page.getByText(/The service did not answer in time/).waitFor({timeout:12000});
   assert.equal(await page.locator('dialog').count(),0);
   assert.equal(posts,beforeLoss+1);
   mode=409;
   await refresh(5);
   await page.getByText('Decided · details unavailable',{exact:true}).waitFor();
-  await card().getByText(/not recorded yet: Verify/).waitFor();
+  await card().getByText('Waiting to send: Verify',{exact:true}).waitFor();
+  assert.equal(await card().getAttribute('data-choice-state'),'recorded');
+  assert.equal(await card().locator('.saved-status').getAttribute('data-choice-state'),'waiting');
   await refresh(6);
-  await page.getByText('Decided: Verify · 2026-12-10T20:00:00Z',{exact:true}).waitFor();
+  await page.getByText('Decided: Verify',{exact:true}).waitFor();
   await page.waitForFunction(()=>!document.querySelector('.choice-saved .retry-choice'));
   assert.equal(await card().getByText(/Saved on this phone/).filter({visible:true}).count(),0);
   assert.equal(await card().locator('.decision-choice:enabled').count(),0);
@@ -328,7 +377,7 @@ try{
       await page.clock.runFor(1);
     }
     assert.equal(await card().locator('.decision-choice:enabled').count(),0);
-    assert.match(await card().locator('.decision-status').innerText(),stall?/UNKNOWN .*options timed out/:/UNKNOWN .*options unavailable/);
+    assert.match(await card().locator('.decision-status').innerText(),stall?/already decided\. The read took too long/:/already decided\. The read failed/);
     await checkFailureFits();
     assert.equal(await retry.isEnabled({timeout:1000}),true);
     await retry.evaluate(button=>{button.click();button.click();});
