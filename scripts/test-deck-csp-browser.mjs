@@ -77,13 +77,17 @@ try {
     await page.goto(selected);
     if (enabled) {
       await page.getByRole('heading', {name: ask.title}).waitFor();
+      assert.equal(await page.locator('label').innerText(), 'Comment');
+      assert.equal(await page.getByLabel('Comment').count(), 1);
+      assert.equal(await page.getByRole('button', {name: 'Discard draft'}).isDisabled(), true);
+      assert.match(await page.getByRole('status').innerText(), /Choose an answer/);
       assert.deepEqual(calls, [['/ask', JSON.stringify({request: ask.id})]]);
       await page.getByRole('button', {name: 'Yes', exact: true}).click();
-      await page.getByRole('status').filter({hasText: 'read-back UNKNOWN'}).waitFor();
+      await page.getByRole('status').filter({hasText: 'do not sign again'}).waitFor();
       assert.deepEqual(calls.slice(1), [['/attest/challenge', 'fixture'],
         ['/attest/receipt', JSON.stringify({nonce: 'synthetic'})]]);
     } else {
-      await page.getByRole('status').filter({hasText: 'Preview · You can’t sign here yet.'}).waitFor();
+      await page.getByRole('status').filter({hasText: 'Preview only — open a decision from the brief to sign it.'}).waitFor();
       assert.equal(await page.getByRole('button').count(), 0);
       assert.deepEqual(calls, []);
     }

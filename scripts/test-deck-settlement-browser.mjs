@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const browser = await chromium.launch({executablePath: process.env.RIKUY_BROWSER_EXECUTABLE || undefined,
   headless: process.env.RIKUY_BROWSER_HEADED !== '1', args: ['--no-sandbox', '--disable-dev-shm-usage']});
 try {
-  for (const mode of ['storage-failure', 'accepted', 'lost-response', 'disabled', 'today-card', 'mismatched-card', 'adapter-card', 'adapter-mismatch']) {
+  for (const mode of ['storage-failure', 'draft', 'uncertain', 'signed', 'accepted', 'lost-response', 'disabled', 'today-card', 'mismatched-card', 'adapter-card', 'adapter-mismatch']) {
     const context = await browser.newContext(process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted' ? {viewport: {width: 1280, height: 720}, recordVideo: {dir: process.env.RIKUY_SETTLEMENT_DEMO_DIR, size: {width: 1280, height: 720}}} : {}), page = await context.newPage(), errors = [], blocked = [];
     page.on('pageerror', e => errors.push(e.message));
     await context.route('**/*', async route => {
@@ -24,7 +24,8 @@ try {
       const adapterMode = mode.startsWith('adapter-'), today = mode === 'today-card' || mode === 'mismatched-card' || adapterMode;
       const boundary = today ? {...f.boundary, itemPrefix: 'https://seeds.local/item/', itemGraph: 'https://seeds.local/project/aegis'} : f.boundary;
       const ask = {...f.ask, ...(today ? {seed: boundary.itemPrefix + 'aegis-fixture'} : {}), settlement: {target: boundary.itemPrefix + 'aegis-linked', targetRevision: 12}};
-      let evidence, pending = null, result, closed = false;
+      const restored = {draft: 'PENDING', uncertain: 'UNKNOWN', signed: 'ACCEPTED'}[mode];
+      let evidence, pending = restored ? {state: restored} : null, result, closed = false;
       window.calls = {send: 0, read: 0, sign: 0};
       const native = {
         settle: async b => {window.calls.send++; closed = true; result = {...b, askRevision: 8, targetRevision: 13, commentIndex: 1, complete: true}; if (mode === 'lost-response') throw Error('lost response'); return result;},
@@ -58,11 +59,22 @@ try {
         catch (e) {if (mode !== 'mismatched-card' && mode !== 'adapter-mismatch') throw e; document.querySelector('main').textContent = 'Mismatched card refused';}
       } else await mount(document.querySelector('main'), deps);
     }, mode);
+    if (['draft', 'uncertain', 'signed'].includes(mode)) {
+      const draft = mode === 'draft';
+      assert.match(await page.getByRole('status').innerText(), draft ? /Nothing was sent/ : mode === 'signed' ? /answer is signed/ : /without signing again/);
+      assert.equal(await page.getByRole('button', {name: 'Discard draft'}).isEnabled(), draft);
+      assert.ok(await page.getByRole('button', {name: 'Check status'}).isEnabled());
+      assert.ok(await page.getByRole('button', {name: 'Yes', exact: true}).isDisabled());
+      assert.deepEqual(await page.evaluate(() => window.calls), {send: 0, read: 0, sign: 0});
+      assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
+      console.log(`PASS restored ${mode} offers safe next steps`);
+      await context.close(); continue;
+    }
     if (mode === 'storage-failure') {
       assert.equal(await page.locator('[role=status]').getAttribute('data-reason'), 'storage');
-      assert.equal(await page.locator('[role=status]').textContent(), 'UNKNOWN · durable intent storage unavailable.');
+      assert.equal(await page.locator('[role=status]').textContent(), 'UNKNOWN — allow browser storage and reopen this decision before signing.');
       assert.equal(await page.locator('h1').textContent(), (await page.evaluate(async () => (await import('/tests/deck-fixture.mjs')).ask.title)));
-      assert.match(await page.locator('main').textContent(), /Revision 3 · WAITING/);
+      assert.match(await page.locator('main').textContent(), /Request version 3/);
       assert.ok(await page.locator('button').count() > 0);
       assert.equal(await page.locator('button:enabled').count(), 0);
       assert.deepEqual(await page.evaluate(() => window.calls), {send: 0, read: 0, sign: 0});
@@ -89,22 +101,22 @@ try {
     if (process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted') await page.waitForTimeout(1000);
     await page.getByRole('button', {name: 'Yes', exact: true}).click();
     if (mode === 'lost-response') {
-      await page.getByRole('status').filter({hasText: 'UNKNOWN'}).waitFor();
-      await page.getByRole('button', {name: 'Recover receipt'}).click();
+      await page.getByRole('status').filter({hasText: 'without signing again'}).waitFor();
+      await page.getByRole('button', {name: 'Check status'}).click();
     }
     if (mode === 'disabled') {
       await page.getByRole('status').filter({hasText: 'UNKNOWN'}).waitFor();
       assert.deepEqual(await page.evaluate(() => window.calls), {send: 0, read: 0, sign: 0});
     } else {
-      await page.getByRole('status').filter({hasText: 'Ask closed'}).waitFor();
+      await page.getByRole('status').filter({hasText: 'request is closed'}).waitFor();
       assert.equal((await page.evaluate(() => window.calls)).send, 1);
       assert.equal((await page.evaluate(() => window.calls)).sign, 1);
       if (mode === 'lost-response') assert.equal((await page.evaluate(() => window.calls)).read, 1);
-      await page.getByRole('button', {name: 'Check linked ruling'}).click();
-      await page.getByRole('status').filter({hasText: 'Ask closed'}).waitFor();
+      await page.getByRole('button', {name: 'Check linked work'}).click();
+      await page.getByRole('status').filter({hasText: 'request is closed'}).waitFor();
       assert.equal((await page.evaluate(() => window.calls)).send, 1);
       await page.waitForFunction(() => document.querySelector('main').getAttribute('aria-busy') === 'false');
-      assert.equal(await page.getByRole('button', {name: 'Check linked ruling'}).isEnabled(), true);
+      assert.equal(await page.getByRole('button', {name: 'Check linked work'}).isEnabled(), true);
     }
     if (process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted') {await page.screenshot({path: process.env.RIKUY_SETTLEMENT_DEMO_DIR + '/after.png'}); await page.waitForTimeout(1200);}
     assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
