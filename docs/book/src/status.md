@@ -58,6 +58,7 @@ and held work read several, and the Board reads a projection.
 |---|---|---|
 | Show an Ask as a card | Built, off | Read-only until signing is admitted |
 | Publish a signable request (the curator) | Built, off | Tested against a local Quipu server with a throwaway store |
+| Keep a current request for every open Ask | Built, off | Renews after an edit or an expiry. Needs a schedule and a scoped publisher. |
 | Sign an answer with a passkey | Built, off | Needs Quipu's attested writes switched on |
 | Verify and read back the answer | Built, off | Tested against local stores |
 | Close the Ask in Seeds | Built, off | Needs the Seeds settlement port admitted |
