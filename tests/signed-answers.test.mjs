@@ -78,6 +78,19 @@ test('an incomplete reply or an unproven graph makes every Ask unknown', async (
   await assert.rejects(one([], {deadlineMs: 20, change: () => new Promise(() => {})}), /deadline/);
 });
 
+test('the value for an unused slot comes from the supplied definition', async () => {
+  const slot = (value, i = 9) => ({...definition, params: definition.params.map((p, at) => at === i ? {...p, default: value} : p)});
+  const renamed = {...definition, params: definition.params.map(p => p.default ? {...p, default: 'https://example.test/none'} : p)}, d = await decide();
+  assert.equal((await one([d], {definition: renamed})).state, 'answered');
+  assert.equal((await one([d], {definition: slot('https://example.test/none')})).state, 'answered', 'each slot has its own');
+  // Missing or malformed: no request is sent, and no Ask looks unanswered.
+  for (const value of [undefined, null, '', 7, 'none', 'urn:has space', boundary.itemPrefix + '9']) {
+    const {read, calls} = answerService({[seed]: {revision: 7}}, {definition: slot(value)});
+    await assert.rejects(read([seed]), /Empty slot value UNKNOWN/, String(value));
+    assert.deepEqual(calls, []);
+  }
+});
+
 test('one call covers up to 50 Asks, and only current answers add a receipt read', async () => {
   const asks = Object.fromEntries(Array.from({length: 50}, (_, i) => [boundary.itemPrefix + (i + 1), {revision: 7}]));
   asks[seed].decisions = [await decide()];

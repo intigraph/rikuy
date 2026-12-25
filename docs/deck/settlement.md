@@ -111,7 +111,7 @@ The deployment supplies all of the trust. None of it comes from a returned row:
 | Setting | What it holds |
 |---|---|
 | `endpoint`, `request` | The Quipu origin and a bounded transport such as `readerTransport` |
-| `definition` | The admitted query: its name, 53 IRI parameters and template |
+| `definition` | The admitted query: its name, 53 IRI parameters and template. Each of the 50 Ask parameters carries a `default`: the value that means "no question in this slot". |
 | `boundary` | The item, request and answer graphs, and the open status |
 | `operators` | Every enrolled signer and actor whose answers count. Keep a retired one, so that its history stays readable. |
 | `answersGraph` | The pinned number and creation record of the answer graph |
@@ -123,6 +123,9 @@ How it reads:
 - The answer graph is checked against its pin once per page. Quipu returns no
   rows, and no error, for a graph that it does not know.
 - Every Ask must have a row, even without an answer. A missing row is UNKNOWN.
+- The value for an unused slot is the `default` in the supplied definition. This
+  repository names none. If one is missing, is not an IRI or could name an item,
+  no request is sent and every Ask is UNKNOWN.
 - A reply that is cut short, changed or late makes all of its Asks UNKNOWN. A
   decision that fails a check makes only its own Ask UNKNOWN.
 - Each current answer also needs its verified native receipt, so an answered Ask

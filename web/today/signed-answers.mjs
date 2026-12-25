@@ -10,12 +10,23 @@ import {scalar} from './knowledge/model.mjs';
 // deployment supplies the admitted definition. Nothing here registers it.
 export const SIGNED_ANSWERS = 'ask_signed_answers_v1';
 export const MAX_ASKS = 50;
-const NO_ASK = 'urn:camayoc:no-ask', ROW_CAP = 501, slots = Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1));
+const ROW_CAP = 501, slots = Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1));
 const PARAMS = ['project', 'requests', 'answers', ...slots];
 const admitted = new WeakSet();
 export const isSignedStatus = value => admitted.has(value);
 const status = value => {const result = Object.freeze(value); admitted.add(result); return result;};
 const unknown = ask => status({ask, state: 'unknown'});
+
+// The value that stands for "no question in this slot" belongs to the query. Each
+// slot declares it as its default. Null when one is missing or malformed.
+function emptySlots(params, b) {
+  try {
+    return Object.fromEntries(params.slice(-MAX_ASKS).map(p => {
+      if (iri(p.default).startsWith(b.itemPrefix)) throw new Unknown('Empty slot names an item');
+      return [p.name, p.default];
+    }));
+  } catch {return null;}
+}
 
 // One decision row. Trust comes from the configuration, never from the row.
 function decision(row, ask, b, operators) {
@@ -75,11 +86,13 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
   const known = Array.isArray(operators) ? operators.map(identity) : [];
   if (!known.length || new Set(known.map(who => who.signer + '\n' + who.actor)).size !== known.length) throw new Unknown('Enrolled operators required');
   exact(answersGraph, ['g', 'creation']); integer(answersGraph.g);
-  const pin = structuredClone(answersGraph);
+  const pin = structuredClone(answersGraph), empty = emptySlots(definition.params, b);
   let graphChecked = false;
   return async asks => {
     if (!Array.isArray(asks) || !asks.length || asks.length > MAX_ASKS || new Set(asks).size !== asks.length || asks.some(ask => typeof ask !== 'string' || !ask.startsWith(b.itemPrefix) || ask === b.itemPrefix)) throw new Unknown('1 to 50 distinct Asks required');
     asks.forEach(iri);
+    // Without it the reply cannot be matched, so every Ask is UNKNOWN.
+    if (!empty) throw new Unknown('Empty slot value UNKNOWN');
     const control = new AbortController();
     let timer;
     const late = new Promise((_, reject) => {timer = setTimeout(() => {control.abort(); reject(new Unknown('Answer read deadline exceeded', 'transport'));}, deadlineMs);});
@@ -97,9 +110,10 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
         if (found.graphs[0].g !== pin.g) throw new Unknown('Replaced answer graph');
         graphChecked = true;
       }
-      const params = {project: b.itemGraph, requests: b.requestGraph, answers: b.answerGraph, ...Object.fromEntries(slots.map((slot, i) => [slot, asks[i] ?? NO_ASK]))};
+      const params = {project: b.itemGraph, requests: b.requestGraph, answers: b.answerGraph, ...Object.fromEntries(slots.map((slot, i) => [slot, asks[i] ?? empty[slot]]))};
       // An omitted slot takes the server's default, which the rendering includes.
-      const body = await call('/ask', {name: definition.name, params: Object.fromEntries(Object.entries(params).filter(([, value]) => value !== NO_ASK))});
+      const sent = Object.fromEntries(Object.entries(params).slice(0, PARAMS.length - MAX_ASKS + asks.length));
+      const body = await call('/ask', {name: definition.name, params: sent});
       if (body?.query !== definition.name || body.sparql !== renderStored(definition, params) || body.error || body.truncated !== false ||
           !Array.isArray(body.rows) || body.count !== body.rows.length || body.count >= ROW_CAP) throw new Unknown('Answer coverage UNKNOWN');
       const rows = body.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, scalar(value)])));

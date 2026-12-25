@@ -6,7 +6,7 @@ import {SIGNED_ANSWERS, MAX_ASKS, signedAnswersReader} from '../web/today/signed
 import {ask, action, boundary, evidence, freshItem, make, who} from './deck-fixture.mjs';
 
 const names = ['project', 'requests', 'answers', ...Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1))];
-export const definition = Object.freeze({name: SIGNED_ANSWERS, params: names.map(name => ({name, type: 'iri'})),
+export const definition = Object.freeze({name: SIGNED_ANSWERS, params: names.map((name, i) => ({name, type: 'iri', ...(i < 3 ? {} : {default: 'urn:example:no-question'})})),
   template: 'SELECT ?ask WHERE { ' + names.map(name => `<{${name}}>`).join(' ') + ' }'});
 export const answersGraph = {g: 42, creation: {tx: 7, by: 'synthetic'}};
 export const manifestOf = r => requestPublication(r, boundary).datums[1].o.value;
@@ -29,17 +29,17 @@ export async function decide(r = ask, {operation = 'a', at = 1900000001, actor, 
 }
 
 // asks: {IRI: {revision, decisions}}. change(body, path) may break one reply.
-export function answerService(asks, {change = value => value, operators = [who], ...options} = {}) {
+export function answerService(asks, {change = value => value, operators = [who], definition: served = definition, ...options} = {}) {
   const calls = [], receipts = new Map(Object.values(asks).flatMap(a => a.decisions ?? []).map(d => [d.row.attestation, d.response]));
   const request = async (address, {body}) => {
     const url = new URL(address); calls.push({path: url.pathname, body});
     if (url.pathname === '/graphs') return change({count: 1, graphs: [{iri: url.searchParams.get('graph'), class: 'committed', ...structuredClone(answersGraph)}]}, url.pathname);
     if (url.pathname === '/attest/receipt') return change(structuredClone(receipts.get('urn:quipu:attest:' + body.nonce)), url.pathname);
-    let sparql = definition.template;
-    for (const name of names) sparql = sparql.replaceAll('{' + name + '}', body.params[name] ?? 'urn:camayoc:no-ask');
+    let sparql = served.template;
+    for (const p of served.params) sparql = sparql.replaceAll('{' + p.name + '}', body.params[p.name] ?? p.default);
     const rows = names.slice(3).map(name => body.params[name]).filter(iri => asks[iri])
       .flatMap(iri => asks[iri].decisions?.length ? asks[iri].decisions.map(d => ({...d.row, ask_revision: asks[iri].revision})) : [{ask: iri, ask_revision: asks[iri].revision}]);
     return change({query: body.name, sparql, rows, count: rows.length, truncated: false}, url.pathname);
   };
-  return {calls, read: signedAnswersReader({endpoint: 'https://quipu.example.test/', request, definition, boundary, operators, answersGraph, ...options})};
+  return {calls, read: signedAnswersReader({endpoint: 'https://quipu.example.test/', request, definition: served, boundary, operators, answersGraph, ...options})};
 }
