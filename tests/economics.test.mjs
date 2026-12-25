@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import {mkdtemp,writeFile,rm,symlink} from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {VERSION,summarize,windowSeconds} from '../web/economics/model.mjs';
+import {JOB_NAME,VERSION,summarize,windowSeconds} from '../web/economics/model.mjs';
+import {PLAIN_JOB} from '../web/today/held/model.mjs';
 import {extract} from '../scripts/ephemeral-economics.mjs';
 import {artifact} from '../scripts/render-ephemeral-economics.mjs';
 const start='2026-01-01T00:00:00Z',end='2026-01-02T00:00:00Z',at=Date.parse(start)/1000;
@@ -47,4 +48,18 @@ test('standalone report escapes inline data and embeds its module graph',async()
  const html=await artifact(data([row(1,{item:'</script><script>BAD()</script>'})]));
  assert.equal(html.includes('src="app.mjs"'),false);assert.equal(html.includes('href="style.css"'),false);
  assert.equal(html.includes('</script><script>BAD'),false);assert.match(html,/\\u003c\/script>/);
+});
+test('plain, named and hex job names are all counted by the kind in the record',async()=>{
+ const dir=await mkdtemp(join(tmpdir(),'economics-'));
+ try{
+  const names={'raptor-3f9a1c':'review','rex-000000':'task','eph-task-raptor-190':'task','eph-merge-16c32a':'merge'};
+  for(const [name,job] of Object.entries(names))await writeFile(join(dir,name+'.json'),JSON.stringify(row(1,{name,job})));
+  for(const other of ['raptor-3f9a1c.binding-v1.json','wolf-3f9a1c.json','raptor-190.json','pool.json'])await writeFile(join(dir,other),'{}');
+  const snapshot=await extract(dir,start,end,{now:()=>at+90000});
+  assert.deepEqual(snapshot.unknown,[]);
+  assert.deepEqual(Object.fromEntries(snapshot.attempts.map(r=>[r.name,r.job])),names);
+  assert.deepEqual(summarize(snapshot).daily.map(d=>[d.job,d.n]).sort(),[['merge',1],['review',1],['task',2]]);
+ }finally{await rm(dir,{recursive:true,force:true});}
+ for(const name of ['raptor','raptor-3f9a1','raptor-3F9A1C','team-facade'])assert.equal(JOB_NAME.test(name),false,name);
+ const words=x=>x.source.match(/rex\|[a-z|]+/)[0];assert.equal(words(JOB_NAME),words(PLAIN_JOB));
 });

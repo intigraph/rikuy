@@ -84,6 +84,7 @@ test('held summary renders only owners holding work and counts the rest, ephemer
   assert.equal(sum.owners,5);assert.deepEqual(sum.holders.map(h=>h.agent),['lead','eph-task-3c']);
   assert.equal(sum.quiet,3);assert.equal(sum.quietEphemeral,2);assert.equal(sum.collapsed,false);
   assert.equal(ephemeralAgent('eph-merge-1a'),true);assert.equal(ephemeralAgent('ephraim'),false);
+  assert.equal(ephemeralAgent('raptor-3f9a1c'),true);for(const crew of ['raptor','raptor-190','raptor-3f9a1','wolf-3f9a1c','team-facade'])assert.equal(ephemeralAgent(crew),false,crew);
 });
 test('more than five owners holding work collapse; expired holders stay UNKNOWN',()=>{
   const agents=Array.from({length:HELD_COLLAPSE_OWNERS+1},(_,i)=>entry('w'+i,i+1));agents[0].observed_at=now/1000-1800;

@@ -4,7 +4,7 @@ import {constants} from 'node:fs';
 import {resolve,join} from 'node:path';
 import {createHash} from 'node:crypto';
 import {pathToFileURL} from 'node:url';
-import {VERSION,windowSeconds,summarize} from '../web/economics/model.mjs';
+import {JOB_NAME,VERSION,windowSeconds,summarize} from '../web/economics/model.mjs';
 const fields=['name','job','harness','model','state','item','head','request_id','attempt','retry_of','spawned_at','deadline','max_turns','max_context_k','turns','ended_at','torn_down_at'];
 export async function extract(directory,start,end,{now=()=>Date.now()/1000,maxRows=2000,maxBytes=8*1024*1024,maxSeconds=3}={}){
   windowSeconds(start,end);directory=resolve(directory);
@@ -15,7 +15,7 @@ export async function extract(directory,start,end,{now=()=>Date.now()/1000,maxRo
   try{
     for await(const entry of dir){
       if(++entries>4000||performance.now()-begun>maxSeconds*1000){complete=false;unknown.push('directory enumeration bound reached');break;}
-      if(!/^eph-(review|merge|triage|task)-[a-zA-Z0-9]+\.json$/.test(entry.name))continue;
+      if(!entry.name.endsWith('.json')||!JOB_NAME.test(entry.name.slice(0,-5)))continue;
       if(scanned>=maxRows||bytes>=maxBytes||performance.now()-begun>maxSeconds*1000){complete=false;unknown.push('read bound reached; population incomplete');break;}
       scanned++;
       let file;
