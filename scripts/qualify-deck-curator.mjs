@@ -10,8 +10,11 @@ import {createServer} from 'node:net';
 import {once} from 'node:events';
 import {publicationPlan, publicationReport} from '../web/deck/curator.mjs';
 import {CuratorJob} from './deck-curator-job.mjs';
+import {CuratorRenewal} from './deck-curator-renewal.mjs';
+import {renewalDefinitions, populationRows} from './deck-curator-http.mjs';
+import {renderReaderQuery, readerRows, NATIVE_PROVENANCE_NS} from '../web/deck/reader.mjs';
 import {NS} from '../web/deck/value.mjs';
-import {revisionIri, requestPublication} from '../web/deck/model.mjs';
+import {revisionIri, requestPublication, buildProposal, canonicalProposal, operationIri} from '../web/deck/model.mjs';
 
 const binary = process.env.QUIPU_SERVER, expectedHash = process.env.QUIPU_SERVER_SHA256;
 assert(binary && isAbsolute(binary) && /^[0-9a-f]{64}$/.test(expectedHash || ''), 'Explicit candidate binary and SHA-256 required');
@@ -39,6 +42,59 @@ const facts = graph => query(`SELECT ?s ?p ?o WHERE { GRAPH <${graph}> { ?s ?p ?
 const ask = id => ({id: 'https://example.test/request/' + id, revision: 1, seed: boundary.itemPrefix + 'one', itemRevision: 7, title: 'Synthetic curator request', options: ['Yes', 'No'], actions: ['choose', 'later', 'comment'], expiresAt: 2000000000});
 const plan = (next, previous = null) => publicationPlan({boundary, next, previous, now: 1});
 async function noChange(p, label) {const before = await facts(boundary.requestGraph); assert.equal(publicationReport(await update(p.query), p), 'NO_CHANGE'); assert.deepEqual(await facts(boundary.requestGraph), before); results.push({case: label, no_partial_request_mutation: true});}
+// The shipped population queries and the renewal job, over synthetic Asks. The
+// queries run as text here: this does not prove a stored-query registration.
+async function renewal(storeId) {
+  const S = 'https://schema.org/', D = 'https://seeds.local/ontology/', xsd = 'http://www.w3.org/2001/XMLSchema#', q = NATIVE_PROVENANCE_NS;
+  const b = {requestGraph: 'https://seeds.local/decision-requests/aegis', answerGraph: 'https://example.test/renewal-answers', itemGraph: 'https://seeds.local/project/aegis', itemPrefix: 'https://seeds.local/item/',
+    revisionPredicate: S + 'version', statusPredicate: S + 'actionStatus', openStatus: S + 'PotentialActionStatus'};
+  const defs = renewalDefinitions(b), T0 = 1900000000, day = 86400, item = id => b.itemPrefix + id;
+  for (const graph of [b.requestGraph, b.answerGraph, b.itemGraph]) await http('/graph/create', {graph});
+  const add = (id, {kind = 'ask', status = 'open', description = 'OPTIONS\nA. Blue\nB. Green\n\nREC: A', extra = ''} = {}) => update(`INSERT DATA { GRAPH <${b.itemGraph}> { <${item(id)}> <${D}issueType> "${kind}" ; <${D}status> "${status}" ; <${D}priority> 1 ; <${S}version> 5 ; <${S}identifier> "${id}" ; <${S}name> "Which color? ${id}" ; <${S}description> ${JSON.stringify(description)} ; <${S}dateModified> "2026-10-21T01:00:00Z"^^<${xsd}dateTime> ; <${S}actionStatus> <${b.openStatus}> ${extra} . } }`);
+  const setRevision = (id, from, to) => update(`DELETE DATA { GRAPH <${b.itemGraph}> { <${item(id)}> <${S}version> ${from} . } } ; INSERT DATA { GRAPH <${b.itemGraph}> { <${item(id)}> <${S}version> ${to} . } }`);
+  await add('one', {extra: `; <${D}unblocks> <${item('work')}> ; <${D}expiresAt> "2035-01-01T00:00:00Z"^^<${xsd}dateTime>`});
+  await add('two'); await add('bare', {description: 'No recorded list.'}); await add('shut', {status: 'closed'}); await add('work', {kind: 'task'});
+  const registered = (await http('/graphs?graph=' + encodeURIComponent(b.requestGraph))).graphs[0], directory = join(root, 'renewal'); await mkdir(directory, {mode: 0o700});
+  const read = async (def, params) => {
+    const sparql = Object.keys(params).length ? renderReaderQuery(def, params) : def.template, value = await http('/query', {query: sparql});
+    const body = {query: def.name, sparql, rows: value.rows, count: value.count, truncated: value.truncated};
+    return Object.keys(params).length ? readerRows(body, def, params) : populationRows(body, def);
+  };
+  let now = T0, sends = 0, beforeSend = null;
+  const run = async () => (await new CuratorRenewal({boundary: b, settlement: false, lifetime: 7 * day, clock: () => now, directory, storeId, registration: {iri: registered.iri, creation: registered.creation},
+    inspect: async graph => ({storeId: (await http('/watermark')).store_id, graph: (await http('/graphs?graph=' + encodeURIComponent(graph))).graphs[0]}),
+    send: async text => {sends++; await beforeSend?.(); beforeSend = null; return update(text);},
+    readBack: async requestId => {
+      const [row] = (await read(defs.requests, {})).filter(found => found.requestId === requestId);
+      return {storeId, requestRow: {graph: b.requestGraph, requestId, currentRevision: row.revision, revisionIri: row.revisionIri, manifest: row.manifest, complete: true}};
+    },
+    authorize: async () => ({requestGraph: b.requestGraph, operation: 'update', validUntil: now + day}),
+    population: async () => ({asks: await read(defs.asks, {}), items: await read(defs.items, {}), requests: await read(defs.requests, {})}),
+    item: async seed => {const rows = await read(defs.item, {seed}); assert.equal(rows.length, 1); return rows[0];},
+    answers: (requestId, revision) => read(defs.answers, {requestId, revision})
+  }).run()).results.map(r => [r.item.slice(b.itemPrefix.length), r.reason ? `${r.state}:${r.reason}` : r.state]).sort();
+  const expect = async (one, two) => assert.deepEqual(await run(), [['bare', 'REFUSED:NO_OPTIONS'], ['one', one], ['two', two]]);
+  const head = async id => JSON.parse((await read(defs.requests, {})).find(r => r.requestId.endsWith(':' + id)).manifest);
+  await expect('PUBLISHED', 'PUBLISHED');
+  const first = await head('one'); assert.deepEqual(first.options, ['Blue', 'Green']); assert.equal(first.itemRevision, 5); assert.equal(first.expiresAt, Date.parse('2035-01-01T00:00:00Z') / 1000);
+  await expect('UNCHANGED', 'UNCHANGED'); assert.equal(sends, 2);
+  results.push({case: 'renewal-first-and-unchanged', sends});
+  await setRevision('two', 5, 6); await expect('UNCHANGED', 'PUBLISHED'); assert.equal((await head('two')).itemRevision, 6);
+  now = T0 + 7 * day; await expect('UNCHANGED', 'PUBLISHED'); assert.equal((await head('two')).revision, 3); assert.equal(sends, 4);
+  results.push({case: 'renewal-on-edit-and-expiry', sends});
+  await setRevision('two', 6, 7); beforeSend = () => setRevision('two', 7, 8);
+  await expect('UNCHANGED', 'DEFERRED:CONDITIONS_CHANGED'); await expect('UNCHANGED', 'PUBLISHED');
+  const raced = await head('two'); assert.equal(raced.revision, 5); assert.equal(raced.itemRevision, 8);
+  results.push({case: 'renewal-steps-over-a-raced-revision', no_stale_publication: true});
+  // An unsigned stand-in for a signed answer: it tests the write guard only.
+  await setRevision('one', 5, 6);
+  const operationId = 'a'.repeat(64), receipt = 'urn:quipu:attest:' + 'b'.repeat(64);
+  const manifest = canonicalProposal(buildProposal({boundary: b, ask: first, signer: 'dGVzdA', now, action: {operationId, action: 'choose', optionLabel: 'Blue', comment: ''}, freshItem: {graph: b.itemGraph, seed: first.seed, revision: 5, status: b.openStatus}}));
+  beforeSend = () => update(`INSERT DATA { GRAPH <${b.answerGraph}> { <${revisionIri(first)}> <${NS}decided> <${operationIri(operationId)}> . <${operationIri(operationId)}> <${NS}request> <${first.id}> ; <${NS}revision> 1 ; <${q}attestedBy> <${receipt}> . <${receipt}> <${q}attestProposal> ${JSON.stringify(manifest)} . } }`);
+  await expect('DEFERRED:CONDITIONS_CHANGED', 'UNCHANGED'); assert.equal((await head('one')).revision, 1);
+  await expect('SKIPPED:ANSWERED', 'UNCHANGED'); assert.equal((await head('one')).revision, 1);
+  results.push({case: 'renewal-never-supersedes-a-decision', atomic_guard: true});
+}
 try {
   let ready = false;
   for (let i = 0; i < 60; i++) {assert(!ended, logs); try {await http('/health'); ready = true; break;} catch {await new Promise(resolve => setTimeout(resolve, 100));}}
@@ -92,6 +148,7 @@ try {
   const recovered = await new CuratorJob(options).reconcile({...jobInput, now: jobRequest.expiresAt + 1});
   assert.equal(recovered.state, 'CONFIRMED'); assert.equal(recovered.sent, false); assert.equal(sends, 1);
   results.push({case: 'native-commit-lost-response-restart', read_only_recovery: true, sends});
+  await renewal(storeId);
   assert.deepEqual(await facts(boundary.itemGraph), itemBefore); assert.deepEqual(await facts(boundary.answerGraph), answersBefore);
   results.push({case: 'graph-mutation-boundary', positive_item_control_unchanged: true, answer_graph_unchanged: true});
   console.log(JSON.stringify({candidate: version, candidate_sha256: hash, synthetic_loopback_only: true, real_credential_used: false, production_authority_proven: false, results}, null, 2));

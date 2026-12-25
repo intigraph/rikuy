@@ -1,0 +1,84 @@
+{
+  "candidate": {
+    "version": "0.19.28",
+    "git_sha": "dafde095c076d376fa8c8d0ac599fa96eb1e0bd7",
+    "git_dirty": false
+  },
+  "synthetic_loopback_only": true,
+  "real_credential_used": false,
+  "production_authority_proven": false,
+  "results": [
+    {
+      "case": "identical-first-replay",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "initial-and-next",
+      "exact_old_manifest_retained": true,
+      "escaped_text_is_data": true
+    },
+    {
+      "case": "stale-revision",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "changed-item",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "foreign-item",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "ambiguous-item-revision",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "ambiguous-item-status",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "closed-item",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "ambiguous-current-head",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "occupied-immutable-revision",
+      "no_partial_request_mutation": true
+    },
+    {
+      "case": "concurrent-different-payload",
+      "exactly_one_atomic_publication": true
+    },
+    {
+      "case": "native-commit-lost-response-restart",
+      "read_only_recovery": true,
+      "sends": 1
+    },
+    {
+      "case": "renewal-first-and-unchanged",
+      "sends": 2
+    },
+    {
+      "case": "renewal-on-edit-and-expiry",
+      "sends": 4
+    },
+    {
+      "case": "renewal-steps-over-a-raced-revision",
+      "no_stale_publication": true
+    },
+    {
+      "case": "renewal-never-supersedes-a-decision",
+      "atomic_guard": true
+    },
+    {
+      "case": "graph-mutation-boundary",
+      "positive_item_control_unchanged": true,
+      "answer_graph_unchanged": true
+    }
+  ],
+  "stored_query_registration_proven": false
+}

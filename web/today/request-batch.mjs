@@ -1,10 +1,10 @@
+export const ASK_REQUEST_PREFIX = 'urn:aegis:deck:ask:';
 // Classify before decoding: unrelated producers cannot invalidate an Ask card.
 export function requestBatchKind(entry, item) {
   const id = entry?.requestId;
   if (typeof id !== 'string') return 'ignore';
-  const prefix = 'urn:aegis:deck:ask:';
-  if (id.startsWith(prefix)) {
-    const key = id.slice(prefix.length);
+  if (id.startsWith(ASK_REQUEST_PREFIX)) {
+    const key = id.slice(ASK_REQUEST_PREFIX.length);
     return key && item.endsWith('/' + key) ? 'ask' : 'ignore';
   }
   return id.startsWith('urn:aegis:deck:scratch:') ? 'scratch' : 'ignore';
