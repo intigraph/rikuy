@@ -15,6 +15,7 @@ try{
     await mount({...session,root,status});
     const dispose=attachSnapshot(document.getElementById('cached-graph'));window.addEventListener('pagehide',dispose,{once:true});
     status.textContent='Ready · This device can save decisions offline.';
+    document.getElementById('offline-check').hidden=false;
     document.getElementById('setup').hidden=!config.installCache;
     install.disabled=!config.installCache;
     install.onclick=async()=>{install.disabled=true;try{await installCache(config);status.textContent='Stay connected until your browser finishes setting up offline access.';}catch(error){status.textContent=error.message;install.disabled=false;}};
