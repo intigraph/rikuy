@@ -72,7 +72,7 @@ function classify(ask, rows, b, operators) {
   const laters = current.filter(d => d.action === 'later'), [answer] = choices;
   if (choices.length > 1 || answer && laters.some(d => d.recordedAt >= answer.recordedAt)) throw new Unknown('Conflicting decisions');
   const later = answer ? undefined : laters[0];
-  return {answer, value: {ask, state: answer ? 'answered' : 'unanswered', revision, answer: answer && shown(answer), later: later && shown(later),
+  return {claim: answer ?? later, value: {ask, state: answer ? 'answered' : 'unanswered', revision, answer: answer && shown(answer), later: later && shown(later),
     history: Object.freeze(all.filter(d => d !== answer && d !== later).map(shown))}};
 }
 
@@ -118,28 +118,29 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
           !Array.isArray(body.rows) || body.count !== body.rows.length || body.count >= ROW_CAP) throw new Unknown('Answer coverage UNKNOWN');
       const rows = body.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, scalar(value)])));
       if (rows.some(row => !asks.includes(row.ask))) throw new Unknown('Rows for another Ask');
-      const result = new Map(), answered = [];
+      const result = new Map(), claims = [];
       for (const ask of asks) {
         try {
-          const {answer, value} = classify(ask, rows.filter(row => row.ask === ask), b, known);
-          if (answer) answered.push({ask, answer, value}); else result.set(ask, status(value));
+          const {claim, value} = classify(ask, rows.filter(row => row.ask === ask), b, known);
+          if (claim) claims.push({ask, claim, value}); else result.set(ask, status(value));
         } catch {result.set(ask, unknown(ask));}
       }
-      // Only a current answer needs its receipt, two reads at a time.
+      // A current choice or Later needs its receipt, two reads at a time.
       const next = async () => {
-        for (let entry; (entry = answered.shift());) {
-          const {ask, answer, value} = entry;
+        for (let entry; (entry = claims.shift());) {
+          const {ask, claim, value} = entry;
           try {
-            const nonce = answer.attestation.slice('urn:quipu:attest:'.length), response = await call('/attest/receipt', {nonce}, 131072);
-            const signed = response?.receipt?.challenge?.proposal, proof = await receiptProof(response, signed, answer.operator, nonce);
+            const nonce = claim.attestation.slice('urn:quipu:attest:'.length), response = await call('/attest/receipt', {nonce}, 131072);
+            const signed = response?.receipt?.challenge?.proposal, proof = await receiptProof(response, signed, claim.operator, nonce);
             const fact = (name, kind) => {
-              const found = signed.datums.filter(d => d.s === answer.id && d.p === NS + name);
+              const found = signed.datums.filter(d => d.s === claim.id && d.p === NS + name);
               if (found.length !== 1 || found[0].o.kind !== kind) throw new Unknown('Receipt lacks an answer fact');
               return found[0].o.value;
             };
-            if (signed.graph !== b.answerGraph || proof.recordedAt !== answer.recordedAt || fact('seed', 'iri') !== ask || fact('request', 'iri') !== answer.requestId ||
-                fact('revision', 'int') !== answer.requestRevision || fact('action', 'str') !== 'choose' || fact('optionLabel', 'str') !== answer.option ||
-                conditions(signed.expect, {...answer, ask}, b) !== answer.signedRevision) throw new Unknown('Receipt is for another answer');
+            if (signed.graph !== b.answerGraph || proof.recordedAt !== claim.recordedAt || fact('seed', 'iri') !== ask || fact('request', 'iri') !== claim.requestId ||
+                fact('revision', 'int') !== claim.requestRevision || fact('action', 'str') !== claim.action ||
+                (claim.action === 'choose' ? fact('optionLabel', 'str') !== claim.option : signed.datums.some(d => d.p === NS + 'optionLabel')) ||
+                conditions(signed.expect, {...claim, ask}, b) !== claim.signedRevision) throw new Unknown('Receipt is for another answer');
             result.set(ask, status(value));
           } catch {result.set(ask, unknown(ask));}
         }

@@ -390,11 +390,12 @@ async function signedAnswerCards(){
       const {setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
       const {makeAskDecisionAdapter}=await import('/today/ask-decision-adapter.mjs');
       const asks={},requests={},rows=[];
-      for(const [name,change] of Object.entries({answered:{},later:{action:'later'},history:{revision:8},renewed:{revision:8,renew:true},open:{none:true},fresh:{none:true},conflict:{second:true},unsigned:{unsigned:true},missing:{missing:true}})){
+      for(const [name,change] of Object.entries({answered:{},later:{action:'later'},history:{revision:8},renewed:{revision:8,renew:true},open:{none:true},fresh:{none:true},conflict:{second:true},unsigned:{unsigned:true},unproven:{action:'later',unproven:true},missing:{missing:true}})){
         const ask={...f.ask,id:'https://example.test/request/'+name,seed:f.boundary.itemPrefix+name,title:'Synthetic '+name+' question?'},revision=change.revision??7;
         const decisions=change.none?[]:[await decide(ask,{operation:String(rows.length),...(change.action?{action:change.action}:{})})];
         if(change.second)decisions.push(await decide(ask,{operation:'c',optionLabel:'No'}));
         if(change.unsigned)delete decisions[0].row.attestation;
+        if(change.unproven)decisions[0].response.verified=false;
         if(!change.missing)asks[ask.seed]={revision,decisions};
         requests[ask.seed]=change.renew?{...ask,revision:4,itemRevision:8}:ask;
         // No linked work: the answer names the Ask itself.
@@ -421,12 +422,12 @@ async function signedAnswerCards(){
     const renewed=card('renewed').locator('.ask-signing');
     await renewed.getByText('Earlier answer: Yes').waitFor();
     assert.equal(await renewed.getByRole('link',{name:'Sign on the Deck'}).count(),1,'a new request sits beside the earlier answer');
-    for(const name of ['conflict','unsigned','missing']){
+    for(const name of ['conflict','unsigned','unproven','missing']){
       await card(name).getByText(/^Answer UNKNOWN/).waitFor();
       assert.equal(await card(name).locator('.ask-signing').count(),0,name+' offers no link');
       assert.equal(await card(name).locator('.decision-choice:enabled').count(),0);
     }
-    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[9],'the cards share one read');
+    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[10],'the cards share one read');
     // Missing request: a pending state beside the other cards, then its link by itself.
     const fresh=card('fresh'),pending='Being prepared · version 7 of this question has no signing request yet';
     await fresh.getByText(pending).waitFor();

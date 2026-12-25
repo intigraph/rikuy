@@ -55,7 +55,8 @@ These are UNKNOWN, never "not answered":
 - an item read that is older than the request;
 - a Brief card and an answer read that show different revisions;
 - two choices for one revision, or two decisions for one request;
-- a receipt that is missing, unverified, or for another signer or Ask;
+- a receipt for a choice or a Later that is missing, unreadable, unverified, or
+  for another signer or Ask;
 - a changed or closed Ask that has no verified decision.
 
 ## Being prepared
@@ -128,8 +129,9 @@ How it reads:
   no request is sent and every Ask is UNKNOWN.
 - A reply that is cut short, changed or late makes all of its Asks UNKNOWN. A
   decision that fails a check makes only its own Ask UNKNOWN.
-- Each current answer also needs its verified native receipt, so an answered Ask
-  adds one small read.
+- A current choice or Later also needs its verified native receipt, so it adds
+  one small read. Without that receipt it is UNKNOWN: it is not shown as signed or
+  saved, and it does not count as using up its request.
 - An earlier answer adds no receipt read. It rests on the pinned answer graph,
   which takes only attested writes, and on the checks above.
 

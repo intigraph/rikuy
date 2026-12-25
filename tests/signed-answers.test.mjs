@@ -64,9 +64,25 @@ test('any failed check makes that Ask unknown, and no other', async () => {
     assert.equal((await one([await decide(ask, {action: 'later'})], {change: (v, path) => path === '/ask' ? {...v, rows: [...v.rows, extra], count: 2} : v, revision: 8})).state, 'unknown');
   // An Ask that the reply does not cover is unknown, never unanswered.
   assert.equal((await answerService({[seed]: {revision: 7}}).read([seed, other])).get(other).state, 'unknown');
-  // A current answer also needs its own verified receipt.
-  for (const change of [v => ({...v, verified: false}), v => ({...v, found: false}), () => undefined, v => {v.receipt.challenge.actor = 'other'; return v;}, v => {v.receipt.recorded_at++; return v;}])
-    assert.equal((await one([d], {change: (value, path) => path === '/attest/receipt' ? change(value) : value})).state, 'unknown');
+});
+
+test('a current choice or Later needs its own verified receipt', async () => {
+  const later = await decide(ask, {operation: 'c', action: 'later'}), yes = await decide(), card = {item: seed, title: 'Synthetic', revision: 7};
+  const failures = {unverified: v => ({...v, verified: false}), 'not found': v => ({...v, found: false}), missing: () => undefined, unreadable: () => {throw Error('HTTP 503');},
+    actor: v => {v.receipt.challenge.actor = 'other'; return v;}, time: v => {v.receipt.recorded_at++; return v;}};
+  for (const [kind, d, swapped] of [['choose', yes, later], ['later', later, yes]]) {
+    const read = change => one([d], {change: (value, path) => path === '/attest/receipt' ? change(value) : value});
+    assert.match(signedWords(await read(v => v)).headline, kind === 'later' ? /^Saved for later$/ : /^Answered: Yes$/);
+    for (const [name, change] of Object.entries({...failures, 'another decision': () => structuredClone(swapped.response)})) {
+      const found = await read(change);
+      assert.deepEqual(found, {ask: seed, state: 'unknown'}, `${kind}: ${name}`);
+      assert.throws(() => signedWords(found), undefined, `${kind}: ${name}`);
+      assert.equal(statusDecision(card, found, 1900000002000), null, `${kind}: ${name} is never "Verified signed"`);
+    }
+  }
+  // The row says Later, but the receipt under its nonce signed a choice.
+  const relabelled = {row: {...later.row}, response: structuredClone((await decide(ask, {operation: 'c'})).response)};
+  assert.equal((await one([relabelled])).state, 'unknown');
 });
 
 test('an incomplete reply or an unproven graph makes every Ask unknown', async () => {
@@ -91,14 +107,16 @@ test('the value for an unused slot comes from the supplied definition', async ()
   }
 });
 
-test('one call covers up to 50 Asks, and only current answers add a receipt read', async () => {
+test('one call covers up to 50 Asks, and only a current choice or Later adds a receipt read', async () => {
   const asks = Object.fromEntries(Array.from({length: 50}, (_, i) => [boundary.itemPrefix + (i + 1), {revision: 7}]));
   asks[seed].decisions = [await decide()];
+  asks[other].decisions = [await decide({...ask, seed: other}, {operation: 'c', action: 'later'})];
+  asks[boundary.itemPrefix + '3'] = {revision: 8, decisions: [await decide({...ask, seed: boundary.itemPrefix + '3'}, {operation: 'd'})]};
   const {read, calls} = answerService(asks);
   assert.equal((await read(Object.keys(asks))).size, 50);
   await read([seed]);
-  assert.deepEqual(calls.map(c => c.path), ['/graphs', '/ask', '/attest/receipt', '/ask', '/attest/receipt'], 'the graph is checked once');
-  assert.deepEqual(Object.keys(calls[3].body.params), ['project', 'requests', 'answers', 'ask1'], 'unused slots are left out');
+  assert.deepEqual(calls.map(c => c.path), ['/graphs', '/ask', '/attest/receipt', '/attest/receipt', '/ask', '/attest/receipt'], 'the graph is checked once');
+  assert.deepEqual(Object.keys(calls[4].body.params), ['project', 'requests', 'answers', 'ask1'], 'unused slots are left out');
   for (const bad of [[], [seed, seed], ['urn:other'], [boundary.itemPrefix], [...Object.keys(asks), boundary.itemPrefix + '51']]) await assert.rejects(read(bad));
 });
 

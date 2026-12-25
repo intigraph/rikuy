@@ -104,6 +104,9 @@ test('a Brief card shows a verified answer, links only when unanswered, and refu
   const later = await decide(ask, {action: 'later'});
   assert.deepEqual(state(await today({decisions: [later]})(open)), ['LATER', false, false]);
   assert.deepEqual(state(await today({decisions: [later], r: {...ask, revision: 4}})(open)), ['LATER', true, false]);
+  // A Later without a verified receipt is UNKNOWN, never saved and never a used request.
+  for (const change of [v => ({...v, verified: false}), () => undefined, () => {throw Error('timeout');}])
+    await assert.rejects(today({decisions: [later], change: (v, path) => path === '/attest/receipt' ? change(v) : v})(open), unknown);
   // An answer for the version before stays visible beside the new request.
   assert.deepEqual(state(await today({decisions: [yes], revision: 8, r: renewed})({...open, revision: 8})), ['HISTORY', true, false]);
   for (const options of [{change: () => {throw Error('timeout');}}, {change: v => ({...v, truncated: true})}, {revision: 8}, {decisions: [{...yes, row: {...yes.row, signer: 'b3RoZXI'}}]},
