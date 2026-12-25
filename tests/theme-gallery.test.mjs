@@ -1,4 +1,5 @@
 import test from 'node:test';
+import {buildRelease,createStarter} from '../scripts/package-theme.mjs';
 import assert from 'node:assert/strict';
 import {accessSync,constants,existsSync} from 'node:fs';
 import {cp,mkdtemp,readFile,rm} from 'node:fs/promises';
@@ -190,14 +191,17 @@ test('a renamed copy of the starter beside a copied theme folder has its styles'
  try{
   await cp(theme,resolve(site,'theme'),{recursive:true});
   await cp(resolve(web,'starter.html'),resolve(site,'my-page.html'));
-  const styled=async(page,at)=>{
+  const {archive,release}=buildRelease({source:theme,out:resolve(site,'packages'),version:'1.0.0'});
+  const pinned=createStarter({release:archive,version:'1.0.0',bundle:release.manifest.bundle,
+   tag:'rikuy-v1.0.0',commit:'a'.repeat(40),out:resolve(site,'another page')});
+  const styled=async(page,at,count=1)=>{
    const seen=await page.evaluate(()=>({
     field:getComputedStyle(document.body).backgroundColor,sheets:document.styleSheets.length,
     fieldValue:getComputedStyle(document.documentElement).getPropertyValue('--c-field').trim(),
     heights:[...document.querySelectorAll('button,.rk-tabs>a')].map(e=>e.getBoundingClientRect().height)}));
    const [r,g,b]=seen.fieldValue.match(/[0-9a-f]{2}/gi).map(v=>parseInt(v,16));
    assert.equal(seen.field,`rgb(${r}, ${g}, ${b})`,`${at} has no theme colours`);
-   assert.equal(seen.sheets,1);
+   assert.equal(seen.sheets,count);
    assert.equal(seen.heights.length,4);
    assert.ok(seen.heights.every(h=>h>=47.5),`${at} has controls of ${seen.heights} px`);
   };
@@ -207,6 +211,11 @@ test('a renamed copy of the starter beside a copied theme folder has its styles'
    // As files, with no server: the copy, then the link that the gallery gives.
    await page.goto(pathToFileURL(resolve(site,'my-page.html')).href);
    await styled(page,'the copy');
+   await page.goto(pathToFileURL(pinned.page).href);
+   await styled(page,'pinned starter',release.manifest.styles.length);
+   assert.deepEqual(await page.locator('link[rel=stylesheet]').evaluateAll(links=>links.map(l=>l.getAttribute('href'))),
+    release.manifest.styles.map(file=>'./theme/'+release.name+'/'+file));
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),viewport.width);
    await page.goto(pathToFileURL(resolve(theme,'gallery/index.html')).href);
    await page.click('#starter ol a');
    await page.waitForURL(/\/starter\.html$/);
