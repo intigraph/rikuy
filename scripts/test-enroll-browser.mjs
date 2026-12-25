@@ -6,7 +6,7 @@
 //
 // The page is served from dist by a loopback server and every other origin is
 // blocked. No credential ceremony runs: the enabled fixture replaces the model
-// module, its button is never pressed, and the credential API only counts calls.
+// module, only a local stub supplies example details, and credential calls are blocked.
 import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {mkdir, readFile} from 'node:fs/promises';
@@ -33,10 +33,25 @@ const admittedModel = `
   export async function createPublicCredential() { window.ceremonies.push('model'); throw new Error('blocked'); }
 `;
 const states = {
-  default: {disabled: true, status: 'Setup is off here — ask the person setting up your account for the correct link.', tabs: ['textarea']},
-  unavailable: {disabled: true, status: 'This browser can’t create a signing key — try a browser that supports passkeys.', tabs: ['textarea'],
+  default: {disabled: true, status: 'Setup is off here — ask the person setting up your account for the correct link.', tabs: []},
+  unavailable: {disabled: true, status: 'This browser can’t create a signing key — try a browser that supports passkeys.', tabs: [],
     files: {'/enroll/model.mjs': admittedModel}, withoutWebAuthn: true},
-  enabled: {disabled: false, status: 'Choose “Create signing key” and follow the prompt on your device.', tabs: ['button', 'textarea'], files: {'/enroll/model.mjs': admittedModel}}
+  enabled: {disabled: false, status: 'Choose “Create signing key” and follow the prompt on your device.', tabs: ['button'], files: {'/enroll/model.mjs': admittedModel}}
+};
+
+const example = {credential_id: 'example', fingerprint: '1234-5678-90ab-cdef'};
+const created = {
+  // The fixture has already activated Create. The next Tab reaches the packet.
+  disabled: false, tabs: ['textarea'], created: true,
+  status: 'Your key is not registered yet — share the public details below with the person setting up your account.',
+  files: {'/enroll/model.mjs': `
+    export function admitted() {}
+    let first=true;
+    export async function createPublicCredential() {
+      if (!first) throw Error('synthetic cancellation');
+      first=false;
+      return ${JSON.stringify(example)};
+    }`}
 };
 
 const mime = {'.html': 'text/html', '.mjs': 'text/javascript', '.css': 'text/css'};
@@ -86,6 +101,11 @@ async function open(state, view, extraFiles = {}) {
   }, Boolean(state.withoutWebAuthn));
   await page.goto(origin + '/enroll/');
   await page.evaluate(font => { document.documentElement.style.fontSize = font; }, view.font);
+  if (state.created) {
+    await page.locator('button').press('Enter');
+    await page.locator('#registration').waitFor({state:'visible'});
+    await page.evaluate(()=>window.scrollTo(0,0));
+  }
   return {context, page, errors, stylesheets};
 }
 
@@ -104,7 +124,7 @@ async function layoutProblems(page) {
       const cut = ['hidden', 'clip'].includes(style.overflowX) && element.scrollWidth > element.clientWidth + 1;
       if (cut || [...element.getClientRects(), ...text].some(outside)) problems.push('clip:' + name);
     }
-    for (const name of ['button', 'textarea']) {
+    for (const name of document.querySelector('#registration').hidden ? ['button'] : ['button','textarea']) {
       const element = document.querySelector(name);
       if (!element) { problems.push('control:' + name); continue; }
       element.scrollIntoView({block: 'center'});
@@ -125,8 +145,12 @@ async function stateProblems(page, state) {
   if (await button.count() !== 1 || await button.isDisabled() !== state.disabled) problems.push('state:button');
   const status = await page.locator('[role="status"]').textContent();
   if (status !== state.status) problems.push('state:status');
-  if (await packet.count() !== 1 || await packet.isEditable() || await packet.inputValue() !== '') problems.push('state:packet');
-  if (await page.locator('#fingerprint').textContent() !== '') problems.push('state:fingerprint');
+  const visible=Boolean(state.created);
+  if (await page.locator('#registration').isVisible() !== visible) problems.push('state:registration');
+  if (visible) {
+    if (await packet.count() !== 1 || await packet.isEditable() || await packet.inputValue() !== JSON.stringify(example,null,2)) problems.push('state:packet');
+  } else if (await packet.count() || await page.locator('#packet').inputValue()) problems.push('state:packet');
+  if (await page.locator('#fingerprint').textContent() !== (visible ? example.fingerprint : '')) problems.push('state:fingerprint');
   return problems;
 }
 
@@ -173,7 +197,7 @@ async function assertQuiet({context, page, errors}) {
 try {
   browser = await chromium.launch({executablePath: process.env.RIKUY_BROWSER_EXECUTABLE || undefined});
   const unexpected = [];
-  for (const [name, state] of Object.entries(states)) for (const view of views) {
+  for (const [name, state] of Object.entries({...states,created})) for (const view of views) {
     const label = `${name} ${view.width}x${view.height} text ${view.font}`;
     const opened = await open(state, view);
     const problems = await inspect(opened, state);
@@ -181,6 +205,13 @@ try {
       path: resolve(shots, `enroll-${name}-${view.width}x${view.height}-${parseInt(view.font)}pct.png`)});
     if (problems.length) unexpected.push(`${label}: ${problems.join(', ')}`);
     console.log(`${problems.length ? 'FAIL' : 'PASS'} ${label}`);
+    if (state.created) {
+      await opened.page.locator('button').click();
+      await opened.page.getByText(/check your device for a saved key/).waitFor();
+      assert.equal(await opened.page.locator('#registration').isVisible(),false);
+      assert.equal(await opened.page.locator('#packet').inputValue(),'');
+      assert.equal(await opened.page.locator('#fingerprint').textContent(),'');
+    }
     await assertQuiet(opened);
     await opened.context.close();
   }
@@ -199,17 +230,18 @@ try {
     ['missing tokens', {'/enroll/tokens.css': null}, ['stylesheet']],
     ['missing stylesheet', {'/enroll/style.css': null}, ['stylesheet']],
     ['empty stylesheet', {'/enroll/style.css': ''}, ['stylesheet']],
-    ['no focus mark', style('textarea:focus { outline: none; }'), ['focus:textarea']],
+    ['no focus mark', style('textarea:focus { outline: none; }'), ['focus:textarea'], created],
     ['small button', style('button.rk-choice { min-height: 0; padding: 0; }'), ['control:button']],
-    ['covered packet', style('main::after { content: ""; position: fixed; inset: 0; } button { position: relative; z-index: 1; }'), ['control:textarea']],
+    ['covered packet', style('main::after { content: ""; position: fixed; inset: 0; } button { position: relative; z-index: 1; }'), ['control:textarea'], created],
+    ['empty result exposed', {'/enroll/index.html': replaced(html, 'id="registration" hidden', 'id="registration"')}, ['state:registration','state:packet']],
     ['enabled button without admission', {'/enroll/app.mjs': replaced(app, 'button.disabled = !enabled;', 'button.disabled = false;')},
-      ['state:button', 'focus-order:textarea']],
+      ['state:button']],
     ['wrong status', {'/enroll/app.mjs': replaced(app, 'Setup is off here — ask the person setting up your account for the correct link.', 'Ready.')}, ['state:status']],
-    ['packet without a label', {'/enroll/index.html': replaced(html, ' for="packet"', '')}, ['state:packet']]
+    ['packet without a label', {'/enroll/index.html': replaced(html, ' for="packet"', '')}, ['state:packet'], created]
   ];
-  for (const [name, broken, expected] of fixtures) {
-    const opened = await open(states.default, views[0], broken);
-    const problems = await inspect(opened, states.default);
+  for (const [name, broken, expected, state = states.default] of fixtures) {
+    const opened = await open(state, views[0], broken);
+    const problems = await inspect(opened, state);
     // A page without its stylesheet may also lose its layout.
     const reported = expected[0] === 'stylesheet' ? problems.filter(problem => problem === 'stylesheet') : problems;
     assert.deepEqual(reported.sort(), [...expected].sort(), `negative fixture is caught: ${name}`);

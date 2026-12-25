@@ -8,7 +8,6 @@ main {
 .rk-panel { padding-block: 1rem; }
 .rk-panel > .rk-status { margin-block: .25rem .75rem; }
 .rk-choice { display: block; }
-label { display: block; margin: 1rem 0 .5rem; font-weight: 600; }
 
 output, textarea {
   display: block;
@@ -21,7 +20,6 @@ output, textarea {
   font: 1rem/1.5 ui-monospace, monospace;
 }
 
-output:empty::before { content: "No fingerprint yet"; color: var(--c-dim); }
 textarea { border: 1px solid var(--c-dim); resize: vertical; min-height: var(--control); }
 
 /* A narrow phone with enlarged text has room for one heading word per line. */
@@ -29,5 +27,4 @@ textarea { border: 1px solid var(--c-dim); resize: vertical; min-height: var(--c
   .rk-cord > h1 { font-size: 1.125rem; letter-spacing: normal; }
   .rk-panel h2 { font-size: 1rem; letter-spacing: normal; }
   .rk-panel::before { content: none; }
-  output:empty { font-family: var(--body); }
 }
