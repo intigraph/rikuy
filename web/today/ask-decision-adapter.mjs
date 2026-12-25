@@ -27,10 +27,10 @@ import {PendingStore} from '../deck/storage.mjs';
 //   boundary,          Deck graph/item boundary
 //   readRequest,       admitted curator read: async row => request/answer bundle
 //   transport,         attested-write {challenge, commit, receipt, readback}
-//   readAnswers,       optional, for a handoff card: async requestId => the
-//                      DeckReader bundle for that request. Cards call it at the
-//                      same time, so the deployment owns batching and read cost.
-//                      Without it the card offers the link and claims no answer.
+//   readAnswers,       optional, for handoff cards: async requestIds => a Map
+//                      from request ID to its DeckReader bundle. Cards drawn
+//                      together share one call. A missing entry is UNKNOWN.
+//                      Without it a card offers the link and claims no answer.
 //   availabilityNote,  optional plain-text note on a signing handoff card
 //   openStore,         optional; defaults to the Deck PendingStore
 // }
@@ -47,6 +47,25 @@ export const NOT_ADMITTED = Object.freeze({
 const refuse = key => Object.freeze({enabled: false, reason: NOT_ADMITTED[key]});
 const fn = (value, ...names) => !!value && names.every(name => typeof value[name] === 'function');
 
+// One read for the cards that are drawn together, never one read per card.
+const BATCH_MS = 20, BATCH_IDS = 50;
+function batched(read) {
+  let open;
+  return async id => {
+    if (!open || open.ids.size >= BATCH_IDS) {
+      const batch = open = {ids: new Set()};
+      batch.reply = new Promise(resolve => setTimeout(resolve, BATCH_MS)).then(() => {
+        if (open === batch) open = undefined;
+        return read(Object.freeze([...batch.ids]));
+      });
+    }
+    open.ids.add(id);
+    const found = await open.reply;
+    if (!(found instanceof Map) || !found.has(id)) throw new Error('Answer read does not cover this request');
+    return found.get(id);
+  };
+}
+
 export function makeAskDecisionAdapter(deployment = {}) {
   const {identity, environment, boundary, readRequest, readAnswers, transport, acknowledgementReader, openStore = PendingStore.open} = deployment ?? {};
   // Checked once per factory: a missing piece refuses every card the same way.
@@ -61,6 +80,7 @@ export function makeAskDecisionAdapter(deployment = {}) {
   if (!problem && typeof readRequest !== 'function') problem = 'curator';
   if (!problem && !foreign && !fn(transport, 'challenge', 'commit', 'receipt', 'readback')) problem = 'transport';
   if (!problem) {try {b = scope(boundary);} catch {problem = 'boundary';}}
+  const answersFor = typeof readAnswers === 'function' ? batched(readAnswers) : null;
   let writer;
   return async (row,today) => {
     if (problem) return refuse(problem);
@@ -88,7 +108,7 @@ export function makeAskDecisionAdapter(deployment = {}) {
       if (readAnswers !== undefined) {
         let status;
         try {
-          const curated = decodeRequest(bundle?.requestRow, b), observed = await readAnswers(curated.id);
+          const curated = decodeRequest(bundle?.requestRow, b), observed = await answersFor(curated.id);
           status = await readStatus(observed, b, who);
           if (JSON.stringify(status.ask) !== JSON.stringify(curated) || status.ask.seed !== row.item) throw new Error('Answer read is for another request');
           if (status.item.revision !== Number(row.revision)) throw new Error('Answer read and card show different revisions');

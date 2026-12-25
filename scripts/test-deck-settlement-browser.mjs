@@ -49,7 +49,7 @@ try {
       const deps = {enabled: true, boundary, identity: f.who, writer,
         nativeSettlement: mode === 'no-port' ? undefined : native, now: () => mode.startsWith('expired') ? ask.expiresAt : 1900000000,
         read: async () => ({complete: true, requestRow: {graph: boundary.requestGraph, requestId: ask.id, currentRevision: ask.revision, revisionIri: m.revisionIri(ask), manifest: m.requestPublication(ask, boundary).datums[1].o.value, complete: true},
-          freshItem: {...f.freshItem, graph: boundary.itemGraph, seed: ask.seed, ...(mode === 'history' ? {revision: 8} : mode === 'closed' ? {status: 'urn:closed'} : {})},
+          freshItem: {...f.freshItem, graph: boundary.itemGraph, seed: ask.seed, ...(mode === 'history' ? {revision: 8} : mode === 'closed' ? {revision: 8, status: 'urn:closed'} : {})},
           ...(ask.settlement ? {freshTarget: {graph: boundary.itemGraph, seed: ask.settlement.target, revision: 12}} : {}),
           rows: [evidence, second].filter(Boolean).map(e => ({row: e.row, receipt: e.response}))})};
       if (today) {
@@ -72,8 +72,8 @@ try {
         await mountDeck(document.querySelector('main'), deps, handoffUrl(location.origin, ask, 1900000000));
       } else await mount(document.querySelector('main'), deps);
     }, mode);
-    const shown = {answered: ['answered', /^Answered: Yes\. .*does not show that the task is closed/], closed: ['answered', /^Answered: Yes\./],
-      'expired-answer': ['answered', /^Answered: Yes\./], history: ['history', /^Earlier answer: Yes\. .*does not count for the version shown now/],
+    const shown = {answered: ['answered', /^Answered: Yes\. .*does not show that the task is closed/], closed: ['history', /^Earlier answer: Yes\. .*for version 7\./],
+      'expired-answer': ['answered', /^Answered: Yes\./], history: ['history', /^Earlier answer: Yes\. .*for version 7\. .*now at version 8, so this answer is history/],
       expired: ['expired', /expired at/], conflict: ['unverified', /^UNKNOWN/], forged: ['unverified', /^UNKNOWN/]}[mode];
     if (shown) {
       const status = page.getByRole('status'), box = await status.boundingBox();

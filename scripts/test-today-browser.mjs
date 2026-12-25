@@ -401,11 +401,11 @@ async function signedAnswerCards(){
       }
       setAskDecisionAdapter(makeAskDecisionAdapter({identity:f.who,boundary:f.boundary,environment:{secure:true,origin:'https://today.example.test'},
         readRequest:async row=>({requestRow:cards[row.item].requestRow}),
-        readAnswers:async id=>{reads.push(id);if(cards[id].fail)throw Error('Synthetic timeout');return cards[id].bundle;}}));
+        readAnswers:async ids=>{reads.push(ids);return new Map(ids.filter(id=>!cards[id].fail).map(id=>[id,cards[id].bundle]));}}));
       renderAsks({rows,incomplete:false},null,Date.now());
     });
     const card=name=>page.locator(`.ask[data-item="${name}"]`);
-    for(const [name,state,text] of [['answered','ANSWERED',/Answered: Yes[^]*does not show that the task is closed/],['later','LATER',/Saved for later[^]*stays open/],['history','HISTORY',/Earlier answer: Yes[^]*does not count for the version shown now/]]){
+    for(const [name,state,text] of [['answered','ANSWERED',/Answered: Yes[^]*does not show that the task is closed/],['later','LATER',/Saved for later[^]*stays open/],['history','HISTORY',/Earlier answer: Yes[^]*for version 7\.[^]*now at version 8, so this answer is history/]]){
       await page.locator(`.ask[data-item="${name}"][data-signed-answer="${state}"]`).waitFor();
       const area=card(name).locator('.ask-signing'),box=await area.boundingBox();
       assert.match(await area.innerText(),text);
@@ -419,6 +419,7 @@ async function signedAnswerCards(){
       assert.equal(await card(name).locator('.ask-signing').count(),0,name+' offers no link');
       assert.equal(await card(name).locator('.decision-choice:enabled').count(),0);
     }
+    assert.deepEqual(await page.evaluate(()=>window.answerReads.map(ids=>ids.length)),[7],'the cards share one read');
     const again=card('slow').getByRole('button',{name:'Check again'});
     const before=await page.evaluate(()=>window.answerReads.length);
     await again.tap();

@@ -32,10 +32,10 @@ test('answered needs only the verified Decision for the Ask at its current revis
 });
 
 test('a decision for an earlier revision is history, never the current answer', async () => {
-  for (const changes of [{}, later]) {
-    const view = await status({rows: [await signed(ask, changes)], item: {revision: ask.itemRevision + 1}});
+  for (const [changes, item] of [[{}, {}], [later, {}], [{}, {status: 'urn:closed'}]]) {
+    const view = await status({rows: [await signed(ask, changes)], item: {revision: ask.itemRevision + 1, ...item}});
     assert.equal(view.state, 'HISTORY');
-    assert.match(answerWords(view).detail, /does not count for the version shown now/);
+    assert.match(answerWords(view).detail, /for version 7\. The question is now at version 8, so this answer is history/);
   }
 });
 
@@ -63,15 +63,28 @@ test('partial, stale, foreign, forged and conflicting evidence is UNKNOWN', asyn
   assert.throws(() => answerStatus([{...view.answer}], ask, boundary, freshItem));
 });
 
+test('the request revision never stands in for the Ask revision', async () => {
+  // Request revision 3, Ask revision 7: an item at 3 is stale, not current.
+  await assert.rejects(() => status({item: {revision: ask.revision}}), /older than the request/);
+  const moved = await status({r: {...ask, revision: 7, itemRevision: 3}, rows: [], item: {revision: 3}});
+  assert.equal(moved.state, 'WAITING');
+  const view = await status();
+  view.answer.proposal.expect.find(e => e.p === boundary.revisionPredicate).o.value = 8;
+  assert.throws(() => answerStatus(view.answers, ask, boundary, {...freshItem, revision: 8}));
+});
+
 test('the words never claim closure or finished work', async () => {
   const words = answerWords(await status());
   assert.equal(words.headline, 'Answered: Yes');
+  assert.match(words.detail, /for version 7\.$/);
+  assert.doesNotMatch(Object.values(words).join(' '), /urn:quipu|sha256|dGVzdA/, 'no raw attestation material');
   assert.match(words.limit, /does not show that the task is closed or that the work is done/);
   assert.throws(() => answerWords({state: 'WAITING', answer: null}));
 });
 
 const card = {kind: 'ask', item: ask.seed, revision: ask.itemRevision, unblocks: bound.settlement.target};
-const today = (readAnswers, r = ask) => makeAskDecisionAdapter({identity: who, boundary, readAnswers, environment: {secure: true, origin: 'https://today.example.test'},
+const only = read => read && (async ids => new Map([[ids[0], await read(ids[0])]]));
+const today = (read, r = ask, readAnswers = only(read)) => makeAskDecisionAdapter({identity: who, boundary, readAnswers, environment: {secure: true, origin: 'https://today.example.test'},
   readRequest: async () => ({requestRow: requestRow(r)}), openStore: () => {throw Error('must not open');}});
 
 test('a Brief card shows a verified answer, links only when unanswered, and refuses an unknown', async () => {
@@ -82,9 +95,22 @@ test('a Brief card shows a verified answer, links only when unanswered, and refu
   assert.equal((await today(() => bundle({item: {revision: 8}}))({...card, revision: 8})).signed.state, 'HISTORY');
   // The answer names the Ask. The card's linked work may have changed since.
   assert.equal((await today(() => bundle({r: bound}), bound)({...card, unblocks: undefined})).signed.state, 'ANSWERED');
+  await assert.rejects(today(null, ask, async () => new Map())(card), error => error.code === 'answer-unknown', 'a missing entry is not "unanswered"');
   const unknown = error => error.code === 'answer-unknown' && error.reason === NOT_ADMITTED.answer;
   for (const read of [async () => {throw Error('timeout');}, async () => undefined, async () => ({...await bundle(), complete: false}),
     async () => bundle({r: {...ask, revision: 4}}), async () => bundle({item: {revision: 8}})]) await assert.rejects(today(read)(card), unknown);
+});
+
+test('cards drawn together share one answer read', async () => {
+  const calls = [], requests = ['1', '2', '3'].map(n => ({...ask, id: 'https://example.test/request/' + n, seed: boundary.itemPrefix + n}));
+  const adapter = makeAskDecisionAdapter({identity: who, boundary, environment: {secure: true, origin: 'https://today.example.test'},
+    readRequest: async row => ({requestRow: requestRow(requests.find(r => r.seed === row.item))}),
+    readAnswers: async ids => {calls.push(ids); return new Map(ids.map(id => {const r = requests.find(q => q.id === id); return [id, {complete: true, requestRow: requestRow(r), rows: [], freshItem: {...freshItem, seed: r.seed}}];}));}});
+  const draw = () => Promise.all(requests.map(r => adapter({...card, item: r.seed})));
+  assert.ok((await draw()).every(result => result.handoff));
+  assert.deepEqual(calls, [requests.map(r => r.id)]);
+  await draw();
+  assert.equal(calls.length, 2, 'a later draw reads again, once');
 });
 
 test('an expired request takes no new answer but keeps the one it has', async t => {

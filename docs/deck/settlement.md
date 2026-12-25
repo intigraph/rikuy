@@ -36,9 +36,17 @@ Brief card both use it.
 |---|---|---|
 | ANSWERED | A verified choice for the current revision | "Answered: Yes", with the signer and the time |
 | LATER | A verified Later for the current revision | "Saved for later". The question stays open. |
-| HISTORY | A verified decision for an earlier revision | "Earlier answer: Yes", and that it does not count for the version shown now |
+| HISTORY | A verified decision for an earlier revision | "Earlier answer: Yes", the version that was signed, and the version the Ask has now |
 | WAITING | A complete read with no decision | The choices on the Deck, or the signing link on the Brief |
 | UNKNOWN | Anything else | That the answer could not be verified. No choices and no link. |
+
+Closing or editing an Ask gives it a new revision. So a closed Ask shows its
+signed answer as history, with the version that was signed.
+
+The request has its own revision number. It never stands in for the Ask's. The
+Ask's revision must be the same in the curated manifest and in the condition that
+was signed. The signer, the actor and the graphs come from the deployment's
+configuration, never from the rows that were read.
 
 These are UNKNOWN, never "not answered":
 
@@ -80,12 +88,14 @@ On the Brief's own origin a card can only link to the Deck. To show answers
 there, the deployment gives `makeAskDecisionAdapter` a `readAnswers` function:
 
 ```text
-readAnswers: async requestId => the DeckReader bundle for that request
+readAnswers: async requestIds => Map of request ID to its DeckReader bundle
 ```
 
 - Without it, a card offers the link and claims nothing about an answer.
-- Cards call it at the same time, and one `DeckReader` runs one read at a time.
-  The deployment owns batching, and must admit the read cost first.
+- Cards drawn together share one call, with at most 50 request IDs. The
+  deployment must answer it with bounded batch reads, not one read per Ask, and
+  must admit that cost first.
+- A request that is missing from the reply is UNKNOWN.
 - A card is checked when it is drawn. It is not checked again until its row
   changes, the person presses *Check again*, or the page reloads.
 - A private card says only that a decision is recorded. It never shows the option.

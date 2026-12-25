@@ -11,13 +11,20 @@ import {identity, readAnswer, disposition} from './evidence.mjs';
 // LATER     a verified Later for the revision the Ask has now
 // HISTORY   a verified decision for an earlier revision; the Ask changed since
 //
-// Partial, stale, foreign or conflicting evidence throws Unknown.
+// The request's own revision is a different number and never stands in for the
+// Ask's. A closed Ask has moved past the revision that was signed, so its answer
+// is HISTORY. Partial, stale, foreign or conflicting evidence throws Unknown.
 export function answerStatus(answers, ask, boundary, item) {
   const b = scope(boundary), r = request(ask, b), view = disposition(answers, r, b);
   exact(item, ['graph', 'seed', 'revision', 'status']);
   integer(item.revision); iri(item.status);
   if (item.graph !== b.itemGraph || item.seed !== r.seed) throw new Unknown('Item read is for another Ask');
   if (item.revision < r.itemRevision) throw new Unknown('Item read is older than the request');
+  // The Ask revision must agree in the curated manifest and the signed condition.
+  if (view.answer) {
+    const bound = view.answer.proposal.expect.filter(e => e.graph === b.itemGraph && e.s === r.seed && e.p === b.revisionPredicate);
+    if (bound.length !== 1 || bound[0].o?.kind !== 'int' || bound[0].o.value !== r.itemRevision) throw new Unknown('Signed Ask revision is unproven');
+  }
   const current = item.revision === r.itemRevision;
   if (view.state === 'WAITING' && (!current || item.status !== b.openStatus)) throw new Unknown('Changed or closed item without a verified decision');
   return Object.freeze({state: current ? view.state : 'HISTORY', answer: view.answer, comments: view.comments, answers, ask: r, item: Object.freeze({...item})});
@@ -37,10 +44,10 @@ const localTime = seconds => new Date(seconds * 1000).toLocaleString(undefined, 
 const LIMIT = 'This records the answer only. It does not show that the task is closed or that the work is done.';
 
 // Plain words for a decision, shared by the Deck and the Brief card.
-export function answerWords({state, answer}) {
+export function answerWords({state, answer, ask, item}) {
   if (!answer) throw new Unknown('No verified decision to describe');
-  const choice = answer.action === 'later' ? 'Later' : answer.optionLabel, signed = `Signed by ${answer.actor} on ${localTime(answer.recordedAt)}.`;
-  if (state === 'HISTORY') return {headline: `Earlier answer: ${choice}`, detail: `${signed} The question changed after that, so this answer does not count for the version shown now.`, limit: LIMIT};
+  const choice = answer.action === 'later' ? 'Later' : answer.optionLabel, signed = `Signed by ${answer.actor} on ${localTime(answer.recordedAt)} for version ${ask.itemRevision}.`;
+  if (state === 'HISTORY') return {headline: `Earlier answer: ${choice}`, detail: `${signed} The question is now at version ${item.revision}, so this answer is history and does not count for that version.`, limit: LIMIT};
   if (state === 'LATER') return {headline: 'Saved for later', detail: `${signed} The question stays open.`, limit: ''};
   return {headline: `Answered: ${choice}`, detail: signed, limit: LIMIT};
 }
