@@ -17,7 +17,8 @@ values.
 
 Three Today panels have a further gate beside their code:
 `web/today/changes/admission.json` and `web/today/watches/admission.json`
-(`enabled`, plus registration and read-cost receipts), and
+(`enabled`, plus registration and read-cost receipts; for watches the read-cost
+receipt is a passing [reader packet](https://github.com/intigraph/rikuy/blob/main/docs/metrics/reader-admission.md)), and
 `web/today/recently-deferred/coverage.json` (`since` and
 `installationReceipt`). Each ships off or empty.
 
