@@ -204,11 +204,12 @@ function decisionCard(card,row){
       if(!askDecisionAdapter){fail(NOT_ADMITTED.signer);return;}
       if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
       actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
-      await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter,(answers,request,boundary)=>{
+      const signed=await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter,(answers,request,boundary)=>{
         if(current===attempt&&actions.isConnected&&!choices.decision)outcome?.signed(row,answers,request,boundary);
       }));
       if(current!==attempt||!section.isConnected||choices.decision){actions.remove();return;}
       disposePlain?.();section.dataset.mounted='true';section.hidden=true;actions.hidden=false;
+      if(signed){card.dataset.signedAnswer=signed;if(signed==='ANSWERED')card.dataset.decided='true';}
     }catch(error){
       actions?.remove();
       if(current!==attempt||!section.isConnected||choices.decision)return;
@@ -347,14 +348,16 @@ export function renderAsks(view,reason,at,stale){
     if(row.options||row.rec||!askChoicesReader)showChoices(row);
     if(row.kind==='ask'){
       const metadata=el('dl',undefined,'ask-metadata');
-      const reply=el('time',stamp(row.expires));
+      const reply=el('time',row.expires?stamp(row.expires):'No date recorded');
       if(Number.isFinite(Date.parse(row.expires)))reply.dateTime=row.expires;
       const deadline=el('dd');deadline.append(reply);
-      metadata.append(el('dt','If unanswered'),el('dd',row.default),el('dt','Reply by'),deadline);
+      metadata.append(el('dt','If unanswered'),el('dd',row.default??'Nothing recorded'),el('dt','Reply by'),deadline);
       details.append(metadata);
-      const linked=row.unblocks.split('/').at(-1);
-      const linkedButton=recordButton(linked,'Work awaiting this decision');if(!linkedButton.disabled)linkedButton.textContent='Open linked work';
-      details.append(el('p','Unblocks '+linked),linkedButton);
+      if(row.unblocks){
+        const linked=row.unblocks.split('/').at(-1);
+        const linkedButton=recordButton(linked,'Work awaiting this decision');if(!linkedButton.disabled)linkedButton.textContent='Open linked work';
+        details.append(el('p','Unblocks '+linked),linkedButton);
+      }else details.append(el('p','No linked work. The question is the task.'));
     }
     details.addEventListener('toggle',()=>{details.open?opened.add(row.id):opened.delete(row.id);root.dataset.openIds=JSON.stringify([...opened]);if(details.open)loadChoices();});
     if(details.open)loadChoices();

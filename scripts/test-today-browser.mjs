@@ -347,7 +347,7 @@ async function signingHandoff(){
       const {mountDeck}=await import('/deck/selected.mjs');
       const f=window.handoffFixture,root=document.createElement('main');document.body.append(root);root.id='selected-test';
       window.selectionSeen=null;
-      const config={enabled:true,boundary:f.boundary,identity:f.identity,writer:{identity:f.identity,store:{get:async()=>null}},read:async selection=>{window.selectionSeen=selection;return {complete:true,requestRow:f.requestRow,rows:[]};}};
+      const config={enabled:true,boundary:f.boundary,identity:f.identity,writer:{identity:f.identity,store:{get:async()=>null}},read:async selection=>{window.selectionSeen=selection;return {complete:true,requestRow:f.requestRow,rows:[],freshItem:{graph:f.boundary.itemGraph,seed:f.ask.seed,revision:7,status:f.boundary.openStatus}};}};
       let idleReads=0;
       await mountDeck(root,{...config,read:async()=>{idleReads++;throw Error('must not read');}},location.origin+'/deck/');
       if(idleReads!==0 || !root.textContent.startsWith('No decision selected') || root.textContent.includes('UNKNOWN') || root.querySelector('button')) throw Error('invalid empty selection state');
@@ -369,6 +369,64 @@ async function signingHandoff(){
     assert.equal(await page.locator('#selected-test button').count(),0);
     assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
     console.log('PASS phone tap on exact-request handoff card, no navigation on render, exact selection, expiry and wrong revision refusal');
+  }finally{await context.close();}
+}
+// Verified answers on Brief cards. No card here can sign, send or open a real record.
+async function signedAnswerCards(){
+  const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage(),blocked=[],errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  const fixture=(await readFile(new URL('../tests/deck-fixture.mjs',import.meta.url),'utf8')).replaceAll('../web/','/');
+  await page.route('**/*',route=>{
+    const url=new URL(route.request().url());
+    if(url.origin!==origin){blocked.push(url.href);return route.abort();}
+    if(url.pathname==='/tests/deck-fixture.mjs')return route.fulfill({contentType:'text/javascript',body:fixture});
+    return route.continue();
+  });
+  try{
+    await page.goto(origin+'/today/');
+    await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'));
+    await page.evaluate(async()=>{
+      const f=await import('/tests/deck-fixture.mjs'),m=await import('/deck/model.mjs');
+      const {setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
+      const {makeAskDecisionAdapter}=await import('/today/ask-decision-adapter.mjs');
+      const cards={},reads=window.answerReads=[],rows=[];
+      for(const [name,change] of Object.entries({answered:{},later:{action:'later'},history:{revision:8},open:{none:true},conflict:{second:true},partial:{complete:false},slow:{fail:true}})){
+        const ask={...f.ask,id:'https://example.test/request/'+name,seed:f.boundary.itemPrefix+name,title:'Synthetic '+name+' question?'},item={...f.freshItem,seed:ask.seed};
+        const sign=(operationId,optionLabel)=>f.evidence(f.make({ask,freshItem:item,action:{operationId,action:change.action??'choose',optionLabel:change.action?null:optionLabel,comment:''}}));
+        const found=change.none?[]:[await sign('a'.repeat(64),'Yes'),...(change.second?[await sign('c'.repeat(64),'No')]:[])];
+        const requestRow={graph:f.boundary.requestGraph,requestId:ask.id,currentRevision:ask.revision,revisionIri:m.revisionIri(ask),manifest:m.requestPublication(ask,f.boundary).datums[1].o.value,complete:true};
+        cards[ask.seed]=cards[ask.id]={requestRow,fail:change.fail,bundle:{complete:change.complete??true,requestRow,rows:found.map(e=>({row:e.row,receipt:e.response})),freshItem:{...item,revision:change.revision??item.revision}}};
+        // No linked work: the answer names the Ask itself.
+        rows.push({id:name,kind:'ask',item:ask.seed,revision:change.revision??7,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],expires:'2033-01-01T00:00:00Z'});
+      }
+      setAskDecisionAdapter(makeAskDecisionAdapter({identity:f.who,boundary:f.boundary,environment:{secure:true,origin:'https://today.example.test'},
+        readRequest:async row=>({requestRow:cards[row.item].requestRow}),
+        readAnswers:async id=>{reads.push(id);if(cards[id].fail)throw Error('Synthetic timeout');return cards[id].bundle;}}));
+      renderAsks({rows,incomplete:false},null,Date.now());
+    });
+    const card=name=>page.locator(`.ask[data-item="${name}"]`);
+    for(const [name,state,text] of [['answered','ANSWERED',/Answered: Yes[^]*does not show that the task is closed/],['later','LATER',/Saved for later[^]*stays open/],['history','HISTORY',/Earlier answer: Yes[^]*does not count for the version shown now/]]){
+      await page.locator(`.ask[data-item="${name}"][data-signed-answer="${state}"]`).waitFor();
+      const area=card(name).locator('.ask-signing'),box=await area.boundingBox();
+      assert.match(await area.innerText(),text);
+      assert.equal(await area.locator('a,button').count(),0,name+' offers no second signature');
+      assert.ok(box.x>=0&&box.x+box.width<=390,name+' fits the phone screen');
+      assert.equal(await card(name).getAttribute('data-decided'),state==='ANSWERED'?'true':null);
+    }
+    await card('open').getByRole('link',{name:'Sign on the Deck'}).waitFor();
+    for(const name of ['conflict','partial','slow']){
+      await card(name).getByText(/^Answer UNKNOWN/).waitFor();
+      assert.equal(await card(name).locator('.ask-signing').count(),0,name+' offers no link');
+      assert.equal(await card(name).locator('.decision-choice:enabled').count(),0);
+    }
+    const again=card('slow').getByRole('button',{name:'Check again'});
+    const before=await page.evaluate(()=>window.answerReads.length);
+    await again.tap();
+    await page.waitForFunction(count=>window.answerReads.length===count+1,before);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no horizontal scroll at phone width');
+    if(process.env.RIKUY_ANSWER_SHOT)await card('answered').screenshot({path:process.env.RIKUY_ANSWER_SHOT});
+    assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
+    console.log('PASS Brief cards at 390x844: answered, later, earlier version, unanswered and UNKNOWN from synthetic receipts');
   }finally{await context.close();}
 }
 async function demoDecisionCards(){
@@ -643,6 +701,7 @@ try {
     assert.ok(median<5100);
   }else if(process.argv.includes('--handoff')){
     await signingHandoff();
+    await signedAnswerCards();
   }else if(process.argv.includes('--evidence')){
     await checkEvidence(browser,origin);
     await checkRecords(browser,origin);
@@ -658,6 +717,7 @@ try {
     await loadToday();
     await batchedCards();
     await signingHandoff();
+    await signedAnswerCards();
     await explicitAskRecord();
   await asksPerCardMetadata();
     await demoDecisionCards();

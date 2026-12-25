@@ -60,7 +60,7 @@ and held work read several, and the Board reads a projection.
 | Publish a signable request (the curator) | Built, off | Tested against a local Quipu server with a throwaway store |
 | Sign an answer with a passkey | Built, off | Needs Quipu's attested writes switched on |
 | Verify and read back the answer | Built, off | Tested against local stores |
-| Close the Ask in Seeds | Built, off | Needs the Seeds settlement port admitted |
+| Show a signed answer on the Brief card | Built, off | Needs a batched answer read with an admitted cost |
 | Enroll a real passkey | Built, off | No real device or person has been enrolled |
 | Decide offline and send later | Page built | The server side that would accept the queued answers is not built |
 

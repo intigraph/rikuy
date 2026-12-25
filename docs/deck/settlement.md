@@ -1,99 +1,112 @@
-# Settling an Ask in Seeds
+# When an Ask counts as answered
 
-**Status: built, switched off.** Public Today cards are read-only until a
-deployment supplies admitted signing and settlement adapters. The source
-browser tests use synthetic receipt, writer and native ports. They are not a
-human ceremony or production acceptance.
+**Status: built, switched off.** Public Today cards stay read-only until a
+deployment supplies an admitted signer and readers. The tests use synthetic
+receipts. They are not a human ceremony or production acceptance.
 
-**In short.** Signing an answer records what the person chose. *Settlement* is
-the second half: it closes the Ask in Seeds and writes the ruling onto the
-work item the Ask was blocking. Only a Choose settles. Later and Comment never
-close an Ask.
+**In short.** A signed answer is a fact in Quipu, and it counts from the moment
+it is signed. Nothing writes it back, and no second step makes it valid. The
+status of the Ask in Seeds is a separate fact.
 
 Background: [Signed decisions](../book/src/signed-decisions.md) and the
 [request and answer contract](contract.md).
 
-## What a request adds for settlement
+## The rule
 
-A curated Ask request can include:
+An Ask is answered when the answer graph holds a verified Decision that names:
 
-```text
-settlement: {target, targetRevision}
-```
+- this exact Ask;
+- the revision the Ask has now;
+- an option that the curated request offered.
 
-`target` is the work item the Ask unblocks. Both items must use canonical
-Seeds IDs under the admitted item prefix.
+Verified means that the reader rebuilt the signed proposal from the curated
+request and matched it with a native receipt from the enrolled signer. See
+[Verifying an answer](contract.md#verifying-an-answer).
 
-With settlement present, the signed proposal changes in two ways:
+Linked work is optional. An Ask without a second target is complete: the Ask is
+the task, and the Decision names it. The Brief offers and shows a decision for it
+like any other Ask.
 
-- It adds the target's exact IRI and revision as answer facts.
-- It adds a sixth condition: the target is still at that revision.
+## The states
 
-Publishing the request also guards that revision.
+`readStatus` in `web/deck/answer-status.mjs` decides the state. The Deck and the
+Brief card both use it.
 
-Requests without `settlement` keep the five-condition contract. A receipt for
-the five-condition contract can never establish settlement authority.
+| State | When | What the person sees |
+|---|---|---|
+| ANSWERED | A verified choice for the current revision | "Answered: Yes", with the signer and the time |
+| LATER | A verified Later for the current revision | "Saved for later". The question stays open. |
+| HISTORY | A verified decision for an earlier revision | "Earlier answer: Yes", and that it does not count for the version shown now |
+| WAITING | A complete read with no decision | The choices on the Deck, or the signing link on the Brief |
+| UNKNOWN | Anything else | That the answer could not be verified. No choices and no link. |
 
-## What the reader does
+These are UNKNOWN, never "not answered":
 
-- It reads the linked item with the existing exact item query, before and
-  after reading answers. This adds two bounded item calls, so production
-  read-cost admission is still required.
-- A changed item with no admitted choice is refused.
-- After a verified choice, earlier answers stay readable even once settlement
-  advances or closes the Ask. That history does not prove settlement happened.
-- The original request, boundary and proposal are kept privately. Copying an
-  answer object or changing nested proposal data cannot rebind it.
+- an incomplete, cut-short or failed read;
+- an item read that is older than the request;
+- a Brief card and an answer read that show different revisions;
+- two decisions for one request;
+- a receipt that is missing, unverified, or for another signer or Ask;
+- a changed or closed Ask that has no verified decision.
 
-## How settlement is applied
+## What an answer does not say
 
-`applySettlement` accepts only an answer admitted by the full native receipt
-reader for the exact request and boundary.
+- It does not close the Ask. A closed Ask is not an answer either.
+- It does not show that the work was done. See
+  [Decision outcomes](../design/decision-outcomes.md).
 
-The work is done by an injected *native port*. It must:
+The cards say this in plain words. If a deployment wants the Ask's status to
+follow the answer, that is an ordinary reaction to the new fact, outside this
+repository. Signing never waits for it.
 
-1. Independently verify the full receipt, both revisions, identity, deadline,
-   and the graph and store lineage and generation.
-2. Own durable one-send custody of the write.
-3. Call Seeds' `ask_settlement::settle` for the first attempt, or
-   `ask_settlement::reconcile` for read-only recovery.
+## The pending intent
 
-The native adapter maps the browser's camelCase fields to the Rust request.
-The browser's data is not evidence that the native side admitted anything.
-
-This source selects no production adapter, endpoint, credential, enrollment
-or writer scope.
-
-## What counts as proof
-
-The native result must prove all of:
-
-- the graph;
-- both item IDs and their advanced revisions;
-- the exact receipt;
-- one linked comment position.
-
-The native transition supplies these only after its atomic batch and a
-read-back of both items. The browser keeps the signed pending intent until
-this proof succeeds.
-
-## When something goes wrong
+The browser keeps a signed intent until the receipt and the written facts are
+read back and the answer appears in the current view. Then it lets go. It does
+not wait for a change to the Ask.
 
 | Situation | What happens |
 |---|---|
-| The write's outcome is uncertain | The signed intent stays pending in the browser |
-| The person presses *Check status* | A read-only reconciliation runs. The transition is never sent again. |
-| A crash before the first native send | The intent can stay unproven until an operator handles it |
-| Evidence is absent | Absence is never treated as permission to retry |
+| The commit's outcome is uncertain | The intent stays, and the choices stay off |
+| The person presses *Check status* | A read-only check runs. Nothing is signed or sent again. |
+| The evidence is absent | Absence is never treated as permission to sign again |
 
-A separate *Check linked work* action is also read-only.
+An expired request takes no new answer. An answer signed in time stays readable
+after the request expires.
 
-## What the card says
+## Showing answers on the Brief
 
-The card tells a signed choice apart from a closed Ask. It says the Ask is
-closed only after the native settlement has been read back.
+On the Brief's own origin a card can only link to the Deck. To show answers
+there, the deployment gives `makeAskDecisionAdapter` a `readAnswers` function:
 
-The preview is off by default. Today can use a deployment's Ask adapter only
-when that is explicitly enabled. Before it shows any controls, it checks the
-curated request against the card's exact graph, item, revision, unblocks
-target and expiry.
+```text
+readAnswers: async requestId => the DeckReader bundle for that request
+```
+
+- Without it, a card offers the link and claims nothing about an answer.
+- Cards call it at the same time, and one `DeckReader` runs one read at a time.
+  The deployment owns batching, and must admit the read cost first.
+- A card is checked when it is drawn. It is not checked again until its row
+  changes, the person presses *Check again*, or the page reloads.
+- A private card says only that a decision is recorded. It never shows the option.
+
+**Still owed:** one shared stored query that answers this for many Asks at once,
+for the Brief and for the other tools that show Asks. Its name and columns are
+not agreed, so nothing here depends on them. This source registers no query.
+
+## Requests with linked work
+
+A curated request can still include `settlement: {target, targetRevision}`. The
+signed proposal then carries the target's IRI and revision, with a sixth
+condition: the target is still at that revision. This limits what a *new*
+signature can authorize. Once the answer is signed, a later change to the target
+does not change the answer.
+
+Requests without it keep the five-condition contract.
+
+## The historical adapter
+
+`web/deck/settlement.mjs` came from an earlier design, in which a choice also
+closed the Ask through a native Seeds port. **It stays off.** The Deck, the Brief
+and their adapter do not import it or accept its port. Only its own tests and the
+[source rehearsal](admission/README.md#rehearsing-settlement-from-source) use it.

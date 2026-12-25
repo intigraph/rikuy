@@ -30,11 +30,12 @@ export function plainDecision(row,proof,checked){
 export function signedDecision(row,answers,request,boundary,checked){
   try{
     const {answer}=disposition(answers,request,boundary);
-    if(!answer||answer.seed!==row.item||request.itemRevision!==row.revision||
-       (request.settlement&&request.settlement.target!==row.unblocks))return null;
-    const target=answer.action==='choose'?request.settlement?.target:undefined;
+    if(!answer||answer.seed!==row.item||request.itemRevision!==row.revision)return null;
+    // The answer names the Ask. A second target that no longer matches the card
+    // is left out, so it can never open or prove other work.
+    const target=answer.action==='choose'&&request.settlement?.target===row.unblocks?request.settlement?.target:undefined;
     return decision(row,answer.optionLabel??'Later',new Date(answer.recordedAt*1000).toISOString(),
-      'Verified signed · Deck',target,answer.receiptIri,checked,request.settlement?.targetRevision);
+      'Verified signed · Deck',target,answer.receiptIri,checked,target&&request.settlement.targetRevision);
   }catch{return null;}
 }
 

@@ -35,7 +35,9 @@ export async function mountDeck(root, config, url) {
       if (bundle?.complete !== true || !Array.isArray(bundle.rows) || bundle.rows.length > 100 || bundle.requestRow === null && bundle.rows.length !== 0) throw new Unknown('Incomplete admitted read');
       const request = bundle.requestRow === null ? null : readRequest(bundle.requestRow, config.boundary);
       if (request && request.id !== selection.request) throw new Unknown('Selected request binding mismatch');
-      checkSelection(selection, request, config.now?.());
+      // An answer stays readable after its request expires. The view verifies the
+      // rows and still refuses an expired request that holds no verified decision.
+      checkSelection(selection, request, bundle.rows.length ? 0 : config.now?.());
       return bundle;
     };
     const first = await read(); let initial = true;
