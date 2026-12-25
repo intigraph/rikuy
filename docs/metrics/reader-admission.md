@@ -35,7 +35,7 @@ until the list is updated.
 | Recently closed work | `daily_brief_changes_v1` |
 | Recently deferred | `daily_brief_recently_deferred_v1`, `daily_brief_source_control_v3` |
 | Work held by stopped agents | `daily_brief_held_head_v1`, `daily_brief_held_titles_v1`, `daily_brief_ask_item_v5`, `daily_brief_source_control_v3` |
-| Watches | `daily_brief_watch_semweb_v1` |
+| Watches | `daily_brief_watch_semweb_v2` |
 
 Held titles come from `daily_brief_held_titles_v1` when `heldTitleBatch` is on,
 and from `daily_brief_ask_item_v5` otherwise. Both are required.
@@ -64,6 +64,27 @@ and the response's own `truncated` value. Leave `templateSha256` as printed; it
 ties the timings to the query text in this checkout. Measure with the exact
 parameters the page sends. Never retry a failed run or replace it.
 
+### Measure the Watches query
+
+`daily_brief_watch_semweb_v2` asks for the same rows as
+`daily_brief_watch_semweb_v1`, but closes the 30-day window before any join. It
+was compared with v1 on synthetic data only, so measure it before a deployment
+serves this version:
+
+1. Register v2 beside v1. The registry file must be the bytes of
+   `tests/fixtures/watch-semweb-v2-registration.json`. Its SHA-256 is recorded in
+   `web/today/watches/model.mjs`; the deployment's own Watches admission file must
+   give it as `registrationSHA`. The file shipped here is off and gives none.
+2. Run `node scripts/admission/measure-watch.mjs ORIGIN NEW_OUTPUT.json`. It sends
+   ten timed v2 reads, then one v1 and one v2 read for the same window, and prints
+   whether both answers are the same.
+3. Fill in `servedRevision`, `registration` and `rollback`, then build the packet.
+   This file holds one reader, so the packet as a whole stays UNKNOWN; Watches
+   needs only its own row to be PASS.
+
+To go back, serve the earlier Rikuy build with its own admission file; it asks for
+v1. Then remove the v2 registration.
+
 ## Results
 
 | State | Exit code | Meaning |
@@ -83,7 +104,7 @@ request, the reader checks that the packet is `measured` and has exactly one row
 for its query: PASS, ten runs, p50 and max under 1 second. A failed row for
 another query does not matter.
 
-- **Watches** reads `daily_brief_watch_semweb_v1`. It also hashes the query it is
+- **Watches** reads `daily_brief_watch_semweb_v2`. It also hashes the query it is
   about to send and refuses if that differs from the recorded registration SHA.
 - **Knowledge** needs a row for every query in
   `web/knowledge/query-definitions.json`. This script does not list those queries,

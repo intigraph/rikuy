@@ -109,7 +109,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
         body:`export const enabled=true,readerOrigin=location.origin,liveFeed=${feed},heldTitleBatch=true;`});
       if(url.pathname==='/today/metrics/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true;export const sources=${JSON.stringify(sources)};`});
       if(url.pathname==='/today/layout/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true;export const sources=${JSON.stringify({today:{definition:layout,coverageVerified:true,admission:sources.asks.admission}})};`});
-      if(url.pathname==='/today/watches/admission.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:readCostPacket('daily_brief_watch_semweb_v1')})});
+      if(url.pathname==='/today/watches/admission.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:readCostPacket('daily_brief_watch_semweb_v2')})});
       if(url.pathname==='/today/recently-deferred/coverage.json')return route.fulfill({json:{contract:'seeds-deferral-coverage/v1',since:'2026-01-01T00:00:00Z',installationReceipt:'synthetic'}});
       if(url.pathname==='/changes'){
         watermarks++;
@@ -168,7 +168,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
       const real=window.fetch;
       let first=true;
       window.fetch=(url,init)=>{
-        if(first&&typeof init?.body==='string'&&JSON.parse(init.body).name==='daily_brief_watch_semweb_v1'){
+        if(first&&typeof init?.body==='string'&&JSON.parse(init.body).name==='daily_brief_watch_semweb_v2'){
           first=false;
           return new Promise((_,reject)=>init.signal.addEventListener('abort',()=>reject(init.signal.reason),{once:true}));
         }
@@ -182,7 +182,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
       assert.match(await page.locator('#watches-status').innerText(),/exceeded six seconds/);
       await retry.evaluate(button=>{button.click();button.click();});
       await page.waitForFunction(()=>document.querySelector('#watches-status').innerText.includes('Last successful'));
-      assert.equal(reads.filter(b=>b.name==='daily_brief_watch_semweb_v1').length,1);
+      assert.equal(reads.filter(b=>b.name==='daily_brief_watch_semweb_v2').length,1);
       const deployments=()=>reads.filter(b=>b.name==='camayoc_dora_deployments').length;
       assert.equal(deployments(),0);
       await page.locator('#tab-metrics').tap();
@@ -211,7 +211,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
     const measured=await page.evaluate(()=>({overflow:document.documentElement.scrollWidth>innerWidth,panels:[...document.querySelectorAll('[data-layout-panel]')].map(n=>n.dataset.layoutPanel)}));
     assert.deepEqual(measured.panels,panels);
     const expected=['daily_brief_source_control_v3','daily_brief_asks_v6','daily_brief_ask_titles_v2','daily_brief_ask_items_v4',
-      'daily_brief_priorities_v4','daily_brief_deploys_v1','daily_brief_watch_semweb_v1','daily_brief_later_v1',
+      'daily_brief_priorities_v4','daily_brief_deploys_v1','daily_brief_watch_semweb_v2','daily_brief_later_v1',
       'daily_brief_recently_deferred_v1','daily_brief_held_head_v1','board','daily_brief_held_titles_v1','rikuy_layout_v1',
       ...Object.entries(sources).filter(([key])=>key!=='board'&&key!=='asks').map(([,source])=>source.definition.name),
       ...Array(load?pageCount+7+extra:8).fill('board_items')];

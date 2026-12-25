@@ -1,9 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {validateWatch} from '../web/today/knowledge/watches.mjs';
+import {createHash} from 'node:crypto';
+import {expandedWatch, validateWatch} from '../web/today/knowledge/watches.mjs';
+import {REGISTRATION, REGISTRATION_SHA, matchesRegistration} from '../web/today/watches/model.mjs';
 import {run} from './fixtures/sparql-subset.mjs';
-import {CANDIDATES, CASES, COUNTEREXAMPLES, DEFINITION, NOW, PARAMS, expand, plainPairs} from './fixtures/watch-window.mjs';
+import {CANDIDATES, CASES, COUNTEREXAMPLES, DEFINITION, NOW, PARAMS, SHIPPED, expand, plainPairs} from './fixtures/watch-window.mjs';
 
 const answer = (template, quads) => run(expand(template), quads);
 // What the panel would show or refuse if `template` were the registered query.
@@ -19,8 +21,27 @@ test('both copies of the watch reader are the same file', () => {
   assert.equal(read('../web/today/knowledge/watches.mjs'), read('../web/knowledge/watches.mjs'));
 });
 
+const payload = ({name, description, template, params}) => JSON.stringify({action: 'load', name, description, template, params}, null, 2) + '\n';
+const sha256 = data => createHash('sha256').update(data).digest('hex');
+
+test('the shipped query is the registry file, byte for byte, under the recorded SHA', async () => {
+  // A copy of the file the registry loads. Its own pin is this same SHA-256.
+  const file = readFileSync(new URL(`../${REGISTRATION.file}`, import.meta.url));
+  assert.equal(file.toString('utf8'), payload(SHIPPED));
+  assert.equal(sha256(file), REGISTRATION_SHA);
+  assert.equal(await matchesRegistration(SHIPPED), true);
+});
+
+test('the shipped query is windowFirst under a new name, and the baseline is the first registration', async () => {
+  assert.equal(SHIPPED.name, 'daily_brief_watch_semweb_v2');
+  assert.equal(SHIPPED.template, CANDIDATES.windowFirst);
+  assert.equal(sha256(payload(DEFINITION)), 'b47c636df47dad8a2896fd753f6d486a90ef651dc0ffe06dcea77c6ad6334084');
+  assert.equal(await matchesRegistration(DEFINITION), false);
+  assert.deepEqual({...SHIPPED, name: '', template: ''}, {...DEFINITION, name: '', template: ''});
+});
+
 for (const [name, {quads, rows, count, accepted, tied}] of Object.entries(CASES)) {
-  test(`watch window, ${name}: the current query returns the expected rows`, () => {
+  test(`watch window, ${name}: the baseline returns the expected rows`, () => {
     const now = answer(DEFINITION.template, quads);
     if (rows) assert.deepEqual(plainPairs(now), rows); else assert.equal(now.length, count);
     assert.equal('rows' in panel(DEFINITION.template, now), accepted);
@@ -42,7 +63,10 @@ for (const [name, {template, shownBy, why, engineOnly}] of Object.entries(COUNTE
   });
 }
 
-test('a rewrite needs its own registration: the reader refuses an answer to other query text', () => {
+test('the reader refuses an answer to the earlier query, by name or by text', () => {
   const rows = answer(CANDIDATES.windowFirst, CASES.order.quads);
-  assert.throws(() => validateWatch({query: DEFINITION.name, sparql: expand(CANDIDATES.windowFirst), truncated: false, count: rows.length, rows}, DEFINITION, PARAMS, NOW), /identity/);
+  const good = {query: SHIPPED.name, sparql: expandedWatch(SHIPPED, PARAMS), truncated: false, count: rows.length, rows};
+  assert.equal(validateWatch(good, SHIPPED, PARAMS, NOW).length, rows.length);
+  for (const change of [{query: DEFINITION.name}, {sparql: expand(DEFINITION.template)}])
+    assert.throws(() => validateWatch({...good, ...change}, SHIPPED, PARAMS, NOW), /identity/);
 });
