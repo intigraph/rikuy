@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readerTransport} from '../web/deck/reader.mjs';
 import {isSignedStatus, signedAnswersReader, signedWords} from '../web/today/signed-answers.mjs';
 import {statusDecision, latest} from '../web/today/outcome/model.mjs';
 import {ask, boundary, who} from './deck-fixture.mjs';
@@ -99,6 +100,12 @@ test('an incomplete reply or an unproven graph makes every Ask unknown', async (
   const fail = (path, change) => assert.rejects(one([], {change: (value, at) => at === path ? change(value) : value}), undefined, String(change));
   for (const change of [v => ({...v, query: 'other'}), v => ({...v, sparql: v.sparql + ' '}), v => ({...v, truncated: true}), v => ({...v, truncated: undefined}), v => ({...v, count: 2}),
     v => ({...v, rows: Array(501).fill(v.rows[0]), count: 501}), v => ({...v, error: 'x'}), () => undefined, v => ({...v, rows: [{ask: other, ask_revision: 1}]}), () => {throw Error('HTTP 503');}]) await fail('/ask', change);
+  // A reply over the limit says which kind of failure it is. 500 rows still fit.
+  const over = async (change, extra) => assert.rejects(one([], {change: (value, at) => at === '/ask' ? change(value) : value, ...extra}), error => error.code === 'reply-limit', String(change));
+  const rows = (v, n) => ({...v, rows: Array.from({length: n}, () => v.rows[0]), count: n});
+  await over(v => rows(v, 501)); await over(v => ({...v, truncated: true})); await over(v => ({...v, padding: 'x'.repeat(262144)}));
+  await assert.rejects(readerTransport('https://quipu.example.test/', async () => new Response('x'.repeat(2000), {headers: {'content-type': 'application/json'}}))('https://quipu.example.test/ask', {body: {}, signal: new AbortController().signal, cap: 1000}), error => error.code === 'reply-limit');
+  assert.equal((await one([], {change: (v, at) => at === '/ask' ? rows(v, 500) : v})).state, 'unknown', 'repeated rows refuse their Ask, not the reply');
   // Quipu answers "no rows" for a graph it does not know, so the graph is checked.
   for (const change of [() => ({count: 0, graphs: []}), v => {v.graphs[0].g = 43; return v;}, v => {v.graphs[0].creation.tx = 8; return v;}, v => {v.graphs[0].class = 'staged'; return v;}]) await fail('/graphs', change);
   await assert.rejects(one([], {deadlineMs: 20, change: () => new Promise(() => {})}), /deadline/);

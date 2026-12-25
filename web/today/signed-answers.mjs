@@ -1,7 +1,7 @@
 import {Unknown, NS, exact, integer, iri, text, utf8} from '../deck/value.mjs';
 import {scope, request as curatedRequest} from '../deck/model.mjs';
 import {identity, receiptProof} from '../deck/evidence.mjs';
-import {creationBinding} from '../deck/reader.mjs';
+import {creationBinding, overLimit} from '../deck/reader.mjs';
 import {decisionWords} from '../deck/answer-status.mjs';
 import {renderStored} from './stored-query.mjs';
 import {scalar} from './knowledge/model.mjs';
@@ -10,7 +10,9 @@ import {scalar} from './knowledge/model.mjs';
 // deployment supplies the admitted definition. Nothing here registers it.
 export const SIGNED_ANSWERS = 'ask_signed_answers_v1';
 export const MAX_ASKS = 50;
-const ROW_CAP = 501, slots = Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1));
+// One reply holds the answers and the history of every Ask in the call.
+export const ANSWER_LIMIT = Object.freeze({rows: 500, bytes: 262144});
+const slots = Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1));
 const PARAMS = ['project', 'requests', 'answers', ...slots];
 const admitted = new WeakSet();
 export const isSignedStatus = value => admitted.has(value);
@@ -97,9 +99,9 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
     let timer;
     const late = new Promise((_, reject) => {timer = setTimeout(() => {control.abort(); reject(new Unknown('Answer read deadline exceeded', 'transport'));}, deadlineMs);});
     late.catch(() => {});
-    const call = async (path, body, cap = 262144) => {
+    const call = async (path, body, cap = ANSWER_LIMIT.bytes) => {
       const value = await Promise.race([late, request(new URL(path, endpoint).href, {body, signal: control.signal, cap})]);
-      if (utf8(JSON.stringify(value) ?? '').length > cap) throw new Unknown('Answer response exceeds bound');
+      if (utf8(JSON.stringify(value) ?? '').length > cap) throw overLimit('Answer response exceeds bound');
       return value;
     };
     try {
@@ -114,8 +116,9 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
       // An omitted slot takes the server's default, which the rendering includes.
       const sent = Object.fromEntries(Object.entries(params).slice(0, PARAMS.length - MAX_ASKS + asks.length));
       const body = await call('/ask', {name: definition.name, params: sent});
-      if (body?.query !== definition.name || body.sparql !== renderStored(definition, params) || body.error || body.truncated !== false ||
-          !Array.isArray(body.rows) || body.count !== body.rows.length || body.count >= ROW_CAP) throw new Unknown('Answer coverage UNKNOWN');
+      if (body?.query !== definition.name || body.sparql !== renderStored(definition, params) || body.error || ![true, false].includes(body.truncated) ||
+          !Array.isArray(body.rows) || body.count !== body.rows.length) throw new Unknown('Answer coverage UNKNOWN');
+      if (body.truncated || body.count > ANSWER_LIMIT.rows) throw overLimit('Answer reply is over the row limit');
       const rows = body.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, scalar(value)])));
       if (rows.some(row => !asks.includes(row.ask))) throw new Unknown('Rows for another Ask');
       const result = new Map(), claims = [];

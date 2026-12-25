@@ -1,6 +1,6 @@
 import {snapshotPrivacy} from './snapshot-privacy.mjs';
 import {readSelection} from '../deck/handoff.mjs';
-import {signedWords} from './signed-answers.mjs';
+import {ANSWER_LIMIT,signedWords} from './signed-answers.mjs';
 
 // Opt-in projection for sources a deployment designates as controlled. It
 // redacts them before any panel holds the row and says whether one exact
@@ -138,6 +138,7 @@ export function linkExpiry(href,row){
 export function refusalText(error){
   if(typeof error?.controlledReason==='string')return error.controlledReason;
   if(error?.code==='answer-unknown')return 'Held · an earlier answer could not be ruled out';
+  if(error?.code==='answer-limit')return `Held · answer UNKNOWN: the answers read together are over the limit of ${ANSWER_LIMIT.rows} rows or ${ANSWER_LIMIT.bytes/1024} KB`;
   if(error?.code==='preparing')return 'Being prepared · this version has no signing request yet';
   if(error?.code==='expired')return 'Expired · the signing request has ended';
   if(['changed','superseded'].includes(error?.code))return 'Held · the signing request does not match this source revision';

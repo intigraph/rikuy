@@ -2,7 +2,7 @@ import {requestBatchKind, awaitsRequest, preparing} from './request-batch.mjs';
 import {handoffUrl, cardRequest} from '../deck/handoff.mjs';
 import {scope,readRequest as decodeRequest} from '../deck/model.mjs';
 import {identity as enrolledIdentity} from '../deck/evidence.mjs';
-import {MAX_ASKS, isSignedStatus, signedWords} from './signed-answers.mjs';
+import {ANSWER_LIMIT, MAX_ASKS, isSignedStatus, signedWords} from './signed-answers.mjs';
 import {webauthnSigner} from '../deck/sign.mjs';
 import {PendingWrite} from '../deck/pending.mjs';
 import {PendingStore} from '../deck/storage.mjs';
@@ -42,6 +42,7 @@ export const NOT_ADMITTED = Object.freeze({
   boundary: 'Signing is off here · we can’t verify what this answer would authorize',
   store: 'Signing is off here · this device can’t save your answer',
   answer: 'Answer UNKNOWN · we can’t verify whether this is already answered',
+  answerLimit: `Answer UNKNOWN · the answers and history of the questions read together are over the limit of ${ANSWER_LIMIT.rows} rows or ${ANSWER_LIMIT.bytes / 1024} KB`,
   ask: 'Not a typed Ask · no curated decision request exists'
 });
 const refuse = key => Object.freeze({enabled: false, reason: NOT_ADMITTED[key]});
@@ -113,10 +114,14 @@ export function makeAskDecisionAdapter(deployment = {}) {
     if (foreign) {
       // The request and the answer are separate facts. Neither read can hide or
       // stand in for the other, and only a current request can give a link.
+      let unread = {code: 'answer-unknown', reason: NOT_ADMITTED.answer};
       const [current, status] = await Promise.all([
         currentRequest(row, today).then(value => ({value}), error => ({error})),
         answersFor?.(row.item).then(value => isSignedStatus(value) && value.ask === row.item && value.state !== 'unknown' &&
-          value.revision === Number(row.revision) ? value : null, () => null)
+          value.revision === Number(row.revision) ? value : null, failure => {
+            if (failure?.code === 'reply-limit') unread = {code: 'answer-limit', reason: NOT_ADMITTED.answerLimit};
+            return null;
+          })
       ]);
       let {error} = current, handoff;
       if (!error) try {
@@ -127,8 +132,8 @@ export function makeAskDecisionAdapter(deployment = {}) {
       } catch (refusal) {error = refusal;}
       if (status === undefined) {if (error) throw error; return Object.freeze({handoff});}
       if (status === null) {
-        if (error?.code === 'preparing') throw Object.assign(error, {reason: `${error.reason} · ${NOT_ADMITTED.answer}`});
-        throw error ?? Object.assign(new Error('Signed answer UNKNOWN'), {code: 'answer-unknown', reason: NOT_ADMITTED.answer});
+        if (error?.code === 'preparing') throw Object.assign(error, {reason: `${error.reason} · ${unread.reason}`});
+        throw error ?? Object.assign(new Error('Signed answer UNKNOWN'), unread);
       }
       if (!signedWords(status)) {if (error) throw error; return Object.freeze({handoff});}
       // One request takes one decision, so a used request gives no second link.

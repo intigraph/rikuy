@@ -51,6 +51,9 @@ export function creationBinding(response, expected) {
   if (graph.iri !== expected.iri || graph.class !== 'committed' || !Number.isSafeInteger(graph.g) || graph.g <= 0 || !expected.creation || JSON.stringify(graph.creation) !== JSON.stringify(expected.creation)) throw new Unknown('Graph creation identity changed');
 }
 
+// Still an integrity failure. The code lets a card name the limit.
+export const overLimit = message => Object.assign(new Unknown(message), {code: 'reply-limit'});
+
 export function readerTransport(endpoint, fetcher = globalThis.fetch) {
   const origin = new URL(endpoint);
   if (origin.protocol !== 'https:' || origin.origin + '/' !== endpoint || origin.username || origin.password || typeof fetcher !== 'function') throw new Unknown('Explicit HTTPS reader origin required');
@@ -71,7 +74,7 @@ export function readerTransport(endpoint, fetcher = globalThis.fetch) {
         try {part = await reader.read();} catch {throw new Unknown('Reader stream unavailable', 'transport');}
         const {done, value} = part; if (done) break;
         size += value.byteLength;
-        if (size > cap) throw new Unknown('Reader response exceeds byte bound');
+        if (size > cap) throw overLimit('Reader response exceeds byte bound');
         chunks.push(value);
       }
       const bytes = new Uint8Array(size); let offset = 0;

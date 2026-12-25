@@ -109,8 +109,15 @@ test('a Brief card shows a verified answer, links only when unanswered, and refu
     await assert.rejects(today({decisions: [later], change: (v, path) => path === '/attest/receipt' ? change(v) : v})(open), unknown);
   // An answer for the version before stays visible beside the new request.
   assert.deepEqual(state(await today({decisions: [yes], revision: 8, r: renewed})({...open, revision: 8})), ['HISTORY', true, false]);
-  for (const options of [{change: () => {throw Error('timeout');}}, {change: v => ({...v, truncated: true})}, {revision: 8}, {decisions: [{...yes, row: {...yes.row, signer: 'b3RoZXI'}}]},
+  for (const options of [{change: () => {throw Error('timeout');}}, {revision: 8}, {decisions: [{...yes, row: {...yes.row, signer: 'b3RoZXI'}}]},
     {readAnswers: async () => new Map()}, {readAnswers: async () => new Map([[ask.seed, {ask: ask.seed, state: 'unanswered', revision: 7, history: []}]])}]) await assert.rejects(today(options)(card), unknown);
+});
+
+test('a reply over the read limit says so on each card, and gives no link', async () => {
+  const limited = {change: v => ({...v, truncated: true})}, said = /Answer UNKNOWN · .*over the limit of 500 rows or 256 KB$/;
+  await assert.rejects(today(limited)(card), error => error.code === 'answer-limit' && said.test(error.reason));
+  await assert.rejects(today({...limited, r: null})(open), error => error.code === 'preparing' && /^Being prepared/.test(error.reason) && said.test(error.reason));
+  await assert.rejects(handoffOnly(today(limited))(card), error => /^Held · answer UNKNOWN: .*500 rows or 256 KB$/.test(refusalText(error)));
 });
 
 test('cards drawn together share one answer read', async () => {

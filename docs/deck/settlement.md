@@ -132,11 +132,21 @@ How it reads:
   no request is sent and every Ask is UNKNOWN.
 - A reply that is cut short, changed or late makes all of its Asks UNKNOWN. A
   decision that fails a check makes only its own Ask UNKNOWN.
+- One reply holds at most 500 rows and 256 KB, history included. A larger reply
+  makes every Ask in that call UNKNOWN, with no link, and each card names the
+  limit.
 - A current choice or Later also needs its verified native receipt, so it adds
   one small read. Without that receipt it is UNKNOWN: it is not shown as signed or
   saved, and it does not count as using up its request.
 - An earlier answer adds no receipt read. It rests on the pinned answer graph,
   which takes only attested writes, and on the checks above.
+
+Why history shares the limit: the version that was signed is inside the signed
+conditions, not in a column of its own. So the query cannot keep only current
+answers without reading and unpacking every decision. A second query for history
+would need its own text, cost check and admission. If the limit is reached in
+use, the owner of the query can return the signed version as a column and split
+the two reads.
 
 How the card shows it:
 
