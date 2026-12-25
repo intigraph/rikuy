@@ -68,7 +68,7 @@ describe('Change and risk below the urgent question',{skip},()=>{
   const look=page=>page.evaluate(()=>{
     const root=document.getElementById('trends'),box=n=>n.getBoundingClientRect();
     const charts=[...root.querySelectorAll('section')].map(section=>({
-      head:section.querySelector('h4').textContent,line:section.querySelector('.note').textContent,
+      head:section.querySelector('h4 button .trend-label').textContent,line:section.querySelector('h4 button .note').textContent,
       days:[...section.querySelectorAll('.trend-days button')].map(b=>b.dataset.state),
       text:[...section.querySelectorAll('.trend-days button')].map(b=>b.innerText.replace(/\s+/g,' ').trim()),
       marks:[...section.querySelectorAll('.trend-days button')].map(b=>{const m=b.querySelector('.trend-bar'),s=getComputedStyle(m);

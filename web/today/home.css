@@ -61,10 +61,13 @@ html:has(.evidence[open]){overflow:hidden}
 #trends h4{font-size:.875rem;line-height:1.4;font-weight:600}
 #trends h5{margin-top:10px;font-size:.8125rem}
 .trend-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));align-items:end;gap:10px 20px;margin-top:6px}
-.trend-value{margin-left:4px;font-size:1.125rem;font-variant-numeric:tabular-nums}
+#trends h4 .inspect{display:block;width:100%;min-height:44px;padding:0;font:inherit;color:inherit;text-decoration:none}
+#trends h4 .inspect:hover{background:var(--accent-soft)}
+#trends h4 .note{display:block;font-weight:400}
+.trend-value{color:var(--accent);text-decoration:underline;text-underline-offset:3px;margin-left:4px;font-size:1.125rem;font-variant-numeric:tabular-nums}
 .trend-word{font-size:.6875rem;color:var(--muted)}
 #trends h4 .trend-word{white-space:nowrap}
-.trend-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch;margin-top:4px}
+.trend-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));align-items:stretch;margin-top:1px}
 .trend-days .inspect{display:flex;flex-direction:column;align-items:center;justify-content:end;gap:2px;min-height:64px;font:inherit;font-size:.75rem;line-height:1.2;text-align:center;padding:3px 1px;text-decoration:none;border-bottom:1px solid currentColor}
 .trend-days .inspect span{max-width:100%}
 .trend-days .inspect:hover,.trend-days .inspect:focus-visible{background:var(--accent-soft)}
