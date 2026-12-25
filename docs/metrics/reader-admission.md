@@ -89,8 +89,10 @@ another query does not matter.
   `web/knowledge/query-definitions.json`. This script does not list those queries,
   so no packet it prints can turn that page on yet.
 
-A deployment that still has a text receipt shows Watches as UNKNOWN until it
-supplies a passing packet.
+Without a passing row, Watches sends no request and says so. A FAIL row in a
+`measured` packet reads as switched off because it was too slow and being made
+faster. Anything else, such as a text receipt or no row, reads as off because its
+speed has not been proven. Both show when the check was last right on that device.
 
 ## Limits
 

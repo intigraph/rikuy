@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {buildPacket} from '../scripts/admission/reader-packet.mjs';
 import {WATCHES, WATCH_GRAPH, watchDefinition, watchParams, expandedWatch} from '../web/today/knowledge/watches.mjs';
-import {semwebReader, REGISTRATION_SHA} from '../web/today/watches/model.mjs';
+import {semwebReader, REGISTRATION_SHA, SPEED_OFF} from '../web/today/watches/model.mjs';
 import {KnowledgeClient} from '../web/knowledge/client.mjs';
 import {GRAPH} from '../web/knowledge/model.mjs';
 import {readCostPacket} from './read-cost-fixture.mjs';
@@ -96,7 +96,8 @@ test('an edited query under the old registration SHA sends nothing', async () =>
 test('invalid read-cost evidence sends nothing from the Today watch', async () => {
   for (const [what, receipt] of Object.entries(badReceipts())) {
     const h = watch({receipt});
-    await assert.rejects(h.read(), /read-cost/i, what);
+    const message = what === 'a failed measurement' ? SPEED_OFF.slow : SPEED_OFF.unproven;
+    await assert.rejects(h.read(), {message}, what);
     assert.equal(h.calls.length, 0, what);
   }
 });

@@ -1,8 +1,13 @@
 import {WATCHES,watchDefinition,watchParams} from '../knowledge/watches.mjs';
-import {readCostPasses} from '../read-cost.mjs';
+import {readCostFailed,readCostPasses} from '../read-cost.mjs';
 // The admitted deadline is the read's own: it runs from when the read is sent,
 // so queueing behind sibling reads or a refresh never cancels it.
 const canonical=watchDefinition(WATCHES[0]);
+// Shown to the reader as they are. Trying again cannot help with either.
+export const SPEED_OFF=Object.freeze({
+  slow:'This check is switched off for now because it was too slow, and it is being made faster',
+  unproven:'This check is off because its speed has not been proven'
+});
 // SHA-256 of the registry load request that registered this query, byte for byte.
 export const REGISTRATION_SHA='b47c636df47dad8a2896fd753f6d486a90ef651dc0ffe06dcea77c6ad6334084';
 // Hash the definition that would be sent, so an edited query cannot pass under the
@@ -18,8 +23,9 @@ export async function matchesRegistration(definition){
 export function semwebReader({request,endpoint,definition,admission,now=()=>Date.now()}){
   const registered=matchesRegistration(definition);
   return async(body,signal)=>{
+    const receipt=admission?.readCostReceipt;
+    if(!readCostPasses(receipt,canonical.name))throw Error(readCostFailed(receipt,canonical.name)?SPEED_OFF.slow:SPEED_OFF.unproven);
     if(admission?.enabled!==true||admission.scope!=='default ROOT'||admission.windowDays!==30||admission.capBytes!==262144||admission.deadlineMs!==6000||admission.registrationSHA!==REGISTRATION_SHA)throw Error('Semweb registration / read-cost admission pending');
-    if(!readCostPasses(admission.readCostReceipt,canonical.name))throw Error('Watch read-cost evidence is missing or failed');
     if(!await registered)throw Error('Watch query does not match its registration');
     if(JSON.stringify(definition)!==JSON.stringify(canonical)||body.name!==canonical.name||Object.keys(body).sort().join(',')!=='name,params')throw Error('Unadmitted watch query');
     const params=body.params,keys=Object.keys(params??{}).sort().join(',');
