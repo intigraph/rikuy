@@ -12,8 +12,9 @@ export function requestBatchKind(entry, item) {
 
 // An open Ask whose request is missing, expired or for an earlier version waits
 // for the curator. That says nothing about answers, and it offers no control.
+// Nothing renews a request for another item type, so no such card says it waits.
 // `request` is null only after a complete read found none.
-export const awaitsRequest = (row, request, now = Date.now() / 1000) => row.status === 'open' &&
+export const awaitsRequest = (row, request, now = Date.now() / 1000) => row.kind === 'ask' && row.status === 'open' &&
   (request === null || request.itemRevision < Number(row.revision) || request.itemRevision === Number(row.revision) && request.expiresAt <= now);
 export const preparing = row => Object.assign(new Error('No current signing request'), {code: 'preparing',
   reason: `Being prepared · version ${row.revision} of this question has no signing request yet`});

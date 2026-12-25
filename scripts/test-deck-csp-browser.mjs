@@ -80,7 +80,7 @@ try {
       assert.equal(await page.locator('label').innerText(), 'Comment');
       assert.equal(await page.getByLabel('Comment').count(), 1);
       assert.equal(await page.getByRole('button', {name: 'Discard draft'}).isDisabled(), true);
-      assert.match(await page.getByRole('status').innerText(), /Choose an answer/);
+      assert.match(await page.getByRole('status').innerText(), /can’t confirm that signing is open/);
       assert.deepEqual(calls, [['/ask', JSON.stringify({request: ask.id})]]);
       await page.getByRole('button', {name: 'Yes', exact: true}).click();
       await page.getByRole('status').filter({hasText: 'do not sign again'}).waitFor();

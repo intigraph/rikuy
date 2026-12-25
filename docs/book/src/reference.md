@@ -106,7 +106,9 @@ A deployment may supply `askDecisionAdapter` together with
 HTTPS origin as the signing destination. On another secure origin it requires an
 admitted curator read and boundary, validates the displayed card against that
 request, then returns `{handoff: {url}}`. Today renders **Sign on the Deck** as a
-link; evaluating or rendering the adapter never navigates or signs.
+link; evaluating or rendering the adapter never navigates or signs. The published
+request decides this, not the item type: a task with a current request gets the
+link, and an item without one keeps its ordinary card.
 The factory's deployment config accepts an optional `availabilityNote` string,
 returned as `handoff.availabilityNote` and displayed as plain text beside the
 handoff link (for example, "Signing opens when a window is announced"). Omit it
@@ -126,6 +128,7 @@ Each status exposes `data-reason` for probes. Selection refusals state an action
 | `expired` | The admitted expiry has passed and no verified answer exists. Shows local expiry time; open today's decision. |
 | `changed` | Selected seed, item revision, target, target revision or other selection fields differ. Open the decision again from the brief. |
 | `unreachable` | Fetch, HTTP or timeout failure. Nothing was signed; try again. |
+| `signing-closed` | The signing grant is missing, revoked, ended or not open yet. The choices are off and the card says which. |
 | `unverified` | Query identity, bounds or receipt verification fails. UNKNOWN; do not sign. |
 
 `config.requestSpace(iri)` is an optional deployment-owned predicate. If omitted,
@@ -147,6 +150,8 @@ The destination's admitted `config.read(selection)` must return one bounded
 request/answer bundle. Deck validates every field against the curated request,
 including expiry, before displaying controls and on every subsequent read.
 The bundle includes the Ask's current revision and status as `freshItem`.
+It can include `itemText`, and the configuration can include `readGrant`, for the
+[recommendation and the sign-by time](https://github.com/intigraph/rikuy/blob/main/docs/deck/contract.md#what-the-page-says-before-a-tap).
 It retains its own signer, transport and storage admission. A verified answer needs
 no settlement; [When an Ask counts as answered](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md)
 gives the rule and the optional `readAnswers` reader for cards.

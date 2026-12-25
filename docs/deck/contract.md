@@ -100,6 +100,50 @@ silently extended.
 The reader checks the retained deadline and the server's recording time as
 well. A browser timestamp is never used as evidence.
 
+## What the page says before a tap
+
+While a question waits for an answer, the card shows three lines above its
+choices. A tap on any action starts signing, so the lines come first. Opening the
+page asks for no challenge and calls no authenticator.
+
+| Line | Where it comes from | Without that evidence |
+|---|---|---|
+| Recommended option | The item's own text, read at the item revision in the request. It counts only when that text gives exactly the request's options, in the same order. | "Recommendation unavailable" |
+| Sign-by time, with its time zone | The earlier of the request's end and the end of the matching signing grant | "Sign-by time unavailable", with the request's end and a warning that signing can close sooner |
+| What a tap does | The actions in the request | |
+
+The URL supplies none of this. The page never assumes how long a grant lasts.
+
+### The signing grant
+
+The signing gateway takes an answer only while it holds a grant for that request.
+A deployment can pass `readGrant(query)` in the Deck configuration. The `query`
+holds the first seven fields below. The function returns all ten and no others, or
+`null` when a complete read found no grant.
+
+| Field | Meaning |
+|---|---|
+| `requestGraph`, `requestId`, `requestRevision` | The exact request |
+| `manifestSha256` | SHA-256 of the request's canonical manifest, in hex |
+| `answerGraph`, `audience`, `signer` | Where the answer goes, the store, and the enrolled key |
+| `validFrom`, `validUntil` | Unix seconds, copied from the stored grant |
+| `revoked` | `true` or `false` |
+
+| Reply | What happens |
+|---|---|
+| All fields match and the grant is open | The sign-by time shows and the choices are on |
+| No `readGrant`, no reply in two seconds, or a transport failure | The time is unavailable. The page says that it cannot confirm that signing is open. The choices stay on, because the gateway still refuses an answer without a grant. |
+| `null`, revoked, ended or not yet open | The choices are off, with the reason |
+| Another request, signer or store, or a malformed reply | UNKNOWN. The choices are off. |
+
+If the sign-by time passes while the page is open, the next tap reads again and
+signs nothing. This display is not authority: the gateway checks its own grant.
+
+**Still owed:** no server route returns a grant. Quipu keeps it as owner-local
+policy and exports it neither as facts nor over HTTP. Until Quipu or the deployment
+provides an admitted, bounded read with these fields, `readGrant` stays unset and
+the page cannot show a sign-by time.
+
 ## Verifying an answer
 
 To decide whether a request is answered, the reader:

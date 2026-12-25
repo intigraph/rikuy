@@ -10,3 +10,5 @@ button.rk-choice { margin: 0 .4rem .5rem 0; max-width: calc(100% - .4rem); }
 [role="status"] { padding: 1rem; background: var(--c-panel); border-left: 4px solid var(--c-quiet); }
 section > p { white-space: pre-wrap; overflow-wrap: anywhere; }
 [data-delivery] { color: var(--c-cord); background: var(--c-field); overflow-wrap: anywhere; animation: none; transition: none; }
+.signing-terms { margin: 1rem 0; padding: .1rem 1rem; border: 1px solid var(--c-dim); }
+[data-recommendation="recommended"], [data-sign-by="bound"] { font-weight: 700; }

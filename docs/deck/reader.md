@@ -49,6 +49,18 @@ read-cost receipt.
 
 This source registers no queries and grants no permission to run them.
 
+## Optional item text for the recommendation
+
+`DeckReader` accepts one more setting, `itemText`: the definition of
+`daily_brief_ask_item_v5` in `web/today/asks/item.json`, for the same item graph.
+The Brief already uses that point read, so this adds no query to register. Admit
+its cost for the Deck before you set it. It is off by default.
+
+It is read only while the question waits for an answer, between the two item reads
+that prove the revision. It has 1.5 seconds and 16 KB. A failed, changed or
+ambiguous reply leaves out `itemText` and never fails the decision read. The page
+then says that the recommendation is unavailable.
+
 ## Checking the graphs
 
 The reader requires retained creation provenance for all three committed

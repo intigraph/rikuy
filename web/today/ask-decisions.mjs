@@ -25,7 +25,8 @@ function handoffLink(document, row, handoff) {
 // No factory, transport, enrollment or writer is selected in the public build.
 // Resolves to {state, status, preparing} for a verified signed answer, or to undefined.
 export async function mountAskDecision(root, row, adapter, onAnswers) {
-  if (row.kind !== 'ask' || typeof adapter !== 'function') throw Error('Typed Ask and admitted adapter required');
+  // The published request decides whether a card can be signed, not the item type.
+  if (typeof adapter !== 'function') throw Error('Admitted adapter required');
   const deps = await adapter(Object.freeze({...row}));
   if (deps?.signed) {
     // Only a status that the answer reader verified in this page passes here.

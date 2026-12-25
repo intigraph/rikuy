@@ -190,3 +190,14 @@ test('a changed second target keeps the answer and drops the link to work', asyn
   assert.deepEqual([moved.choice, moved.target, moved.targetRevision], ['Yes', undefined, undefined]);
   assert.equal(execution(moved, () => ({state: 'succeeded'}), at), null);
 });
+
+test('a verified answer on a published task is shown and removes its link', async () => {
+  const task = {...open, kind: 'task'}, yes = await decide();
+  assert.deepEqual(state(await today()(task)), [undefined, true, undefined]);
+  assert.deepEqual(state(await today({decisions: [yes]})(task)), ['ANSWERED', false, false]);
+  await assert.rejects(today({change: () => {throw Error('failed read');}})(task), unknown);
+  // Without a published request there is no answer to look for.
+  let reads = 0;
+  assert.deepEqual(await today({r: null, readAnswers: async () => {reads++; return new Map();}})(task), {enabled: false, reason: NOT_ADMITTED.ask});
+  assert.equal(reads, 0);
+});

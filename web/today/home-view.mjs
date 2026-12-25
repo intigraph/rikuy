@@ -202,7 +202,6 @@ function decisionCard(card,row){
         }
       }
       if(!askDecisionAdapter){fail(NOT_ADMITTED.signer);return;}
-      if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
       actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
       const signed=await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter,(answers,request,boundary)=>{
         if(current===attempt&&actions.isConnected&&!choices.decision)outcome?.signed(row,answers,request,boundary);
@@ -221,6 +220,7 @@ function decisionCard(card,row){
       if(waitingForOptions)fail('Could not check whether this is already decided. The read took too long.');
       else if(checkingPlain)fail('Could not check this question, so choosing is off. The check '+(error===timeout?'took too long.':'failed.'));
       else if(error===timeout)fail('We couldn’t check signing in time');
+      else if(error?.reason===NOT_ADMITTED.ask)draw(error.reason);
       else if(typeof error?.reason==='string'){
         fail(error.reason);
         if(error.code==='preparing')card.dataset.signing='preparing';
