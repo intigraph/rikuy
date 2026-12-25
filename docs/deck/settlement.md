@@ -124,6 +124,9 @@ How it reads:
 - The answer graph is checked against its pin once per page. Quipu returns no
   rows, and no error, for a graph that it does not know.
 - Every Ask must have a row, even without an answer. A missing row is UNKNOWN.
+- The query must leave out decisions whose action is Comment. A comment is not an
+  answer, and this reader does not show it. If a comment row arrives anyway, its
+  Ask is UNKNOWN, even beside a valid answer. The Deck reads comments itself.
 - The value for an unused slot is the `default` in the supplied definition. This
   repository names none. If one is missing, is not an IRI or could name an item,
   no request is sent and every Ask is UNKNOWN.

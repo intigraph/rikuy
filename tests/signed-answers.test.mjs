@@ -66,6 +66,16 @@ test('any failed check makes that Ask unknown, and no other', async () => {
   assert.equal((await answerService({[seed]: {revision: 7}}).read([seed, other])).get(other).state, 'unknown');
 });
 
+test('the query leaves out comments, so a comment row makes its own Ask unknown', async () => {
+  const yes = await decide(), comment = await decide(ask, {operation: 'c', action: 'comment', optionLabel: null, comment: 'A note'});
+  assert.equal(comment.row.action, 'comment');
+  for (const decisions of [[yes, comment], [comment]]) {
+    const found = await answerService({[seed]: {revision: 7, decisions}, [other]: {revision: 2}}).read([seed, other]);
+    assert.deepEqual([found.get(seed).state, found.get(other).state], ['unknown', 'unanswered']);
+  }
+  assert.equal((await one([yes])).state, 'answered');
+});
+
 test('a current choice or Later needs its own verified receipt', async () => {
   const later = await decide(ask, {operation: 'c', action: 'later'}), yes = await decide(), card = {item: seed, title: 'Synthetic', revision: 7};
   const failures = {unverified: v => ({...v, verified: false}), 'not found': v => ({...v, found: false}), missing: () => undefined, unreadable: () => {throw Error('HTTP 503');},
