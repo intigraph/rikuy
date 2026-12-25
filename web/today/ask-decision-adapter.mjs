@@ -31,6 +31,7 @@ import {PendingStore} from '../deck/storage.mjs';
 //                      takes Ask IRIs, never request IDs. Cards drawn together
 //                      share one call. A missing entry is UNKNOWN. Without it
 //                      a card offers the link and claims no answer.
+//   readGrant,         optional, on the signing origin: see ../deck/signing-terms.mjs
 //   availabilityNote,  optional plain-text note on a signing handoff card
 //   openStore,         optional; defaults to the Deck PendingStore
 // }
@@ -68,7 +69,7 @@ function batched(read) {
 }
 
 export function makeAskDecisionAdapter(deployment = {}) {
-  const {identity, environment, boundary, readRequest, readAnswers, transport, acknowledgementReader, openStore = PendingStore.open} = deployment ?? {};
+  const {identity, environment, boundary, readRequest, readAnswers, transport, acknowledgementReader, readGrant, openStore = PendingStore.open} = deployment ?? {};
   // Checked once per factory: a missing piece refuses every card the same way.
   let who, b, problem = null;
   let foreign = false;
@@ -97,6 +98,7 @@ export function makeAskDecisionAdapter(deployment = {}) {
           if (Object.keys(rest).length) throw new Error('Unexpected request batch fields');
           const candidate = {graph: b.requestGraph, requestId, currentRevision: revision, revisionIri, manifest, complete: true};
           if (decodeRequest(candidate, b).seed === row.item) found.push(candidate);
+          else if (kind === 'ask') throw new Error('Request names this item but binds another');
         } catch (error) {if (kind === 'ask') throw error;}
       }
       if (found.length > 1) throw new Error('Request batch ambiguous');
@@ -110,13 +112,19 @@ export function makeAskDecisionAdapter(deployment = {}) {
   let writer;
   return async (row,today) => {
     if (problem) return refuse(problem);
-    if (row?.kind !== 'ask') return refuse('ask');
+    // A published request binds any item type. Without one, only a typed Ask can
+    // wait for the curator; another item keeps its ordinary card.
+    let published;
+    if (row?.kind !== 'ask') {
+      published = await currentRequest(row, today);
+      if (published === null) return refuse('ask');
+    }
     if (foreign) {
       // The request and the answer are separate facts. Neither read can hide or
       // stand in for the other, and only a current request can give a link.
       let unread = {code: 'answer-unknown', reason: NOT_ADMITTED.answer};
       const [current, status] = await Promise.all([
-        currentRequest(row, today).then(value => ({value}), error => ({error})),
+        Promise.resolve(published ?? currentRequest(row, today)).then(value => ({value}), error => ({error})),
         answersFor?.(row.item).then(value => isSignedStatus(value) && value.ask === row.item && value.state !== 'unknown' &&
           value.revision === Number(row.revision) ? value : null, failure => {
             if (failure?.code === 'reply-limit') unread = {code: 'answer-limit', reason: NOT_ADMITTED.answerLimit};
@@ -146,6 +154,6 @@ export function makeAskDecisionAdapter(deployment = {}) {
       writer = new PendingWrite({identity: who, store, transport, sign: webauthnSigner(who, environment)});
     }
     const card = Object.freeze({...row});
-    return Object.freeze({enabled: true, boundary: b, identity: who, writer, acknowledgementReader, read: () => readRequest(card)});
+    return Object.freeze({enabled: true, boundary: b, identity: who, writer, acknowledgementReader, readGrant, read: () => readRequest(card)});
   };
 }

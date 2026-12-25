@@ -4,11 +4,12 @@ import {scope, buildProposal, operationIri} from './model.mjs';
 import {identity} from './evidence.mjs';
 import {readStatus, answerWords} from './answer-status.mjs';
 import {deliveryLabel} from './acknowledgement.mjs';
+import {recommendation, recommendationWords, readTerms, termsWords, passkeyWords, zonedTime} from './signing-terms.mjs';
 import {DeckRefusal, reasonCode, showReason} from './reason.mjs';
 
 // The deployment supplies bounded admitted readers and a durable PendingWrite.
 // No endpoint, raw query, credential, enrollment or automatic retry is here.
-export async function mount(root, {enabled = false, boundary, identity: who, read, writer, acknowledgementReader, onAnswers, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
+export async function mount(root, {enabled = false, boundary, identity: who, read, writer, acknowledgementReader, readGrant, onAnswers, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
   const document = root.ownerDocument;
   const node = (tag, text) => {const n = document.createElement(tag);
     if (tag === 'button') n.className = 'rk-choice';
@@ -19,7 +20,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   if (enabled !== true) return;
   const b = scope(boundary), operator = identity(who);
   if (typeof read !== 'function' || !writer || JSON.stringify(identity(writer.identity)) !== JSON.stringify(operator)) throw new Unknown('Admitted reader and matching durable writer required');
-  let bundle, r, admitted = [], busy = false;
+  let bundle, r, terms, admitted = [], busy = false;
   const pending = () => writer.store.get();
   const disable = () => body.querySelectorAll('button').forEach(button => button.disabled = true);
   const storageError = () => {
@@ -65,7 +66,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
           ? 'Your answer is signed — choose “Check status” to verify the result.'
           : 'Delivery is unknown — choose “Check status” without signing again.';
     }
-    body.querySelectorAll('[data-action]').forEach(button => button.disabled = busy || !!record || body.dataset.state !== 'WAITING');
+    body.querySelectorAll('[data-action]').forEach(button => button.disabled = busy || !!record || body.dataset.state !== 'WAITING' || terms.blocked);
     const recover = body.querySelector('[data-recover]'); if (recover) recover.disabled = busy || !record;
     const cancel = body.querySelector('[data-cancel]'); if (cancel) cancel.disabled = busy || record?.state !== 'PENDING';
   }
@@ -74,8 +75,10 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     const view = await readStatus(next, b, operator), {answers, ask: nextRequest} = view;
     // An expired request takes no new answer. A verified answer outlives it.
     if (view.state === 'WAITING' && now() >= nextRequest.expiresAt) throw new DeckRefusal('expired', {request: nextRequest});
+    const waiting = view.state === 'WAITING';
+    const nextTerms = waiting ? await readTerms(readGrant, nextRequest, b, operator, now) : null;
     if (view.state !== 'HISTORY') onAnswers?.(answers, nextRequest, b);
-    bundle = next; r = nextRequest; admitted = answers;
+    bundle = next; r = nextRequest; terms = nextTerms; admitted = answers;
     body.replaceChildren(); body.dataset.state = view.state;
     body.append(node('h1', r.title), node('p', `Request version ${r.revision}`));
     if (view.state === 'ANSWERED') {
@@ -88,13 +91,33 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
       const refreshDelivery = node('button', 'Refresh delivery');
       refreshDelivery.addEventListener('click', () => run(refresh)); body.append(refreshDelivery);
     }
+    const advice = waiting && r.actions.includes('choose') ? recommendation(next.itemText, r, b) : null;
+    if (waiting) {
+      const facts = node('div'); facts.className = 'signing-terms';
+      if (advice) {const line = node('p', recommendationWords(advice)); line.dataset.recommendation = advice.state; facts.append(line);}
+      const [before, seconds, after = ''] = termsWords(terms, r), line = node('p', before);
+      line.dataset.signBy = terms.state;
+      if (seconds !== undefined) {
+        const time = node('time', zonedTime(seconds)); time.dateTime = new Date(seconds * 1000).toISOString();
+        line.append(time, after);
+      }
+      facts.append(line);
+      if (!terms.blocked) {const how = node('p', passkeyWords(r.actions)); how.dataset.passkey = ''; facts.append(how);}
+      body.append(facts);
+    }
     const label = node('label', 'Comment');
     const note = node('textarea'); note.maxLength = 4096;
     label.append(note);
     body.append(label);
     const addAction = (label, action, optionLabel = null) => {
       const button = node('button', label); button.dataset.action = action; button.disabled = true;
+      if (action === 'choose' && advice?.option === optionLabel) {
+        button.dataset.recommended = 'true';
+        if (!/\brecommended\b/i.test(label)) button.append(node('small', 'Recommended'));
+      }
       button.addEventListener('click', () => run(async () => {
+        // The page can stay open past the time it showed. Read again, sign nothing.
+        if (now() >= terms.until) {await refresh(); return;}
         const bytes = new Uint8Array(32); crypto.getRandomValues(bytes);
         const operationId = await sha256(bytes);
         const p = buildProposal({boundary: b, ask: r, freshItem: bundle.freshItem, ...(r.settlement ? {freshTarget: bundle.freshTarget} : {}), signer: operator.signer, action: {operationId, action, optionLabel, comment: note.value}, now: now()});
@@ -113,7 +136,12 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     body.append(recover, cancel);
     for (const comment of view.comments) body.append(node('p', `${comment.actor} · ${localTime(comment.recordedAt * 1000)}: ${comment.text}`));
     status.setAttribute('data-reason', view.state.toLowerCase());
-    if (view.state === 'WAITING') {
+    if (waiting && terms.blocked) {
+      status.setAttribute('data-reason', terms.state === 'mismatch' ? 'unverified' : 'signing-closed');
+      status.textContent = 'You can’t sign this decision now.';
+    } else if (waiting && terms.state === 'unavailable') {
+      status.textContent = 'Not answered yet. This page can’t confirm that signing is open.';
+    } else if (waiting) {
       status.textContent = r.actions.includes('choose')
         ? 'Choose an answer, then confirm it on your device.'
         : r.actions.includes('comment') ? 'Write a comment and choose “Add comment” to send it.'

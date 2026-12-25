@@ -1,0 +1,175 @@
+// A published request on real Today, then its real Deck page, at phone size.
+// Synthetic rows and a fixed clock. Every request is answered here; a challenge,
+// an authenticator call or a request to another host fails the run.
+import assert from 'node:assert/strict';
+import {readFile, mkdir} from 'node:fs/promises';
+import {chromium} from 'playwright';
+import {answer, projection} from '../tests/today-startup-fixture.mjs';
+import {requestPublication, revisionIri} from '../web/deck/model.mjs';
+import {grantQuery} from '../web/deck/signing-terms.mjs';
+
+const load = async path => JSON.parse(await readFile('web/today/' + path + '.json', 'utf8'));
+const requestsDef = await load('asks/requests'), graph = (await load('asks/query')).graph, prefix = new URL('/item/', graph).href;
+const id = name => graph.split('/').at(-1) + '-' + name, at = value => Date.parse(value) / 1000;
+const NOW = '2026-12-25T20:00:00Z', REQUEST_END = at('2027-01-01T16:00:00Z'), GRANT_END = at('2026-12-28T17:51:38Z');
+const TODAY = 'https://today.example.test', DECK = 'https://sign.example.test';
+const boundary = {requestGraph: requestsDef.graph, answerGraph: 'https://example.test/answers', itemGraph: graph, itemPrefix: prefix,
+  revisionPredicate: 'urn:revision', statusPredicate: 'urn:status', openStatus: 'urn:open'};
+const identity = {signer: 'dGVzdA', audience: 'synthetic-store', origin: DECK, rpId: 'sign.example.test', actor: 'fixture'};
+const options = ['Repair the sample lamp for about $25', 'Buy another sample lamp for $275–300', 'Buy neither and use the old one'];
+const text = {options: ` A) ${options[0]} B) ${options[1]} C) ${options[2]}\nREC: B because it is ready now`, rec: ' B because it is ready now'};
+const ask = (name, changes = {}) => ({id: 'urn:aegis:deck:ask:' + id(name), revision: 1, seed: prefix + id(name), itemRevision: 7, title: 'Which sample lamp should we use?',
+  options, actions: ['choose', 'later', 'comment'], expiresAt: REQUEST_END, ...changes});
+const manifest = r => requestPublication(r, boundary).datums[1].o.value;
+const published = r => ({requestId: r.id, revision: r.revision, revisionIri: revisionIri(r), manifest: manifest(r)});
+const row = (name, changes = {}) => ({item: prefix + id(name), id: id(name), title: 'Which sample lamp should we use?', priority: 1, status: 'open', revision: 7,
+  modified: '2026-12-25T19:00:00Z', created: '2026-12-24T00:00:00Z', gate: 'needs-stiwi', kind: 'task', ...changes});
+
+const shots = process.env.RIKUY_TERMS_SCREENSHOTS; if (shots) await mkdir(shots, {recursive: true});
+const browser = await chromium.launch({executablePath: process.env.RIKUY_BROWSER_EXECUTABLE || undefined});
+async function open({today, deck} = {}) {
+  const context = await browser.newContext({viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true, locale: 'en-US', timezoneId: 'America/New_York', serviceWorkers: 'block'});
+  const page = await context.newPage(), bad = [], writes = [];
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', error => bad.push(error.message));
+  await page.clock.setFixedTime(new Date(NOW));
+  await page.addInitScript(() => {
+    window.signed = [];
+    if (navigator.credentials) navigator.credentials.get = async () => {window.signed.push('authenticator'); throw Error('no authenticator here');};
+  });
+  await context.route('**/*', async route => {
+    const request = route.request(), url = new URL(request.url()), path = url.pathname;
+    if (![TODAY, DECK].includes(url.origin)) {bad.push(url.href); return route.abort();}
+    if (path === '/favicon.ico') return route.fulfill({status: 204});
+    if (request.method() === 'POST') {
+      if (url.origin === TODAY && path === '/ask') return route.fulfill({json: reply(request.postDataJSON(), today)});
+      if (url.origin === TODAY && path === '/projections') return route.fulfill({json: projection(request.postDataJSON())});
+      writes.push(path); return route.abort();
+    }
+    if (url.origin === TODAY && path === '/today/reader-config.mjs') return route.fulfill({contentType: 'text/javascript', body: `
+      import {makeAskDecisionAdapter} from './ask-decision-adapter.mjs';
+      export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,askDecisionsEnabled=true,controlledAsks=[];
+      export const askChoice={endpoint:location.origin+'/choice'};
+      export const askDecisionAdapter=makeAskDecisionAdapter({identity:${JSON.stringify(identity)},boundary:${JSON.stringify(boundary)},
+        environment:{secure:true,origin:location.origin},readRequest:async()=>{throw Error('batch only');}});`});
+    if (url.origin === DECK && path === '/deck/config.mjs') return route.fulfill({contentType: 'text/javascript', body: `
+      const d=${JSON.stringify(deck)};
+      window.deck=d;
+      export const config={enabled:true,boundary:${JSON.stringify(boundary)},identity:${JSON.stringify(identity)},read:async()=>d.bundle,
+        ${'grant' in (deck ?? {}) ? 'readGrant:async()=>d.grant,' : ''}
+        writer:{identity:${JSON.stringify(identity)},store:{get:async()=>null},submit:async p=>{window.signed.push(p.datums.find(x=>x.p.endsWith('optionLabel')).o.value);return {state:'UNKNOWN'};}}};`});
+    if (path === '/today/recently-deferred/coverage.json') return route.fulfill({json: {contract: 'seeds-deferral-coverage/v1', since: '2026-01-01T00:00:00Z', installationReceipt: 'synthetic'}});
+    // The signing origin serves only its own pages.
+    if (url.origin === DECK && !path.startsWith('/deck/')) {bad.push(url.href); return route.fulfill({status: 404});}
+    try {
+      const name = path.endsWith('/') ? path + 'index.html' : path;
+      await route.fulfill({contentType: /\.m?js$/.test(name) ? 'text/javascript' : name.endsWith('.css') ? 'text/css' : name.endsWith('.json') ? 'application/json' : 'text/html', body: await readFile('dist' + name)});
+    } catch {await route.fulfill({status: 404});}
+  });
+  return {page, close: async (signed = []) => {
+    assert.deepEqual([bad, writes, await page.evaluate(() => window.signed)], [[], [], signed]);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390, 'no sideways scroll');
+    await context.close();
+  }};
+}
+function reply(body, {rows, requests}) {
+  const base = answer(body), found = {
+    daily_brief_asks_v6: rows, daily_brief_deck_requests_v1: requests,
+    daily_brief_ask_items_v4: rows.map(({gate, kind, ...r}) => ({...r, ...text}))
+  }[body.name];
+  return found ? {...base, rows: found, count: found.length} : base;
+}
+const lamp = ask('lamp'), bundle = (r = lamp, itemText = {}) => ({complete: true, rows: [], freshItem: {graph, seed: r.seed, revision: 7, status: boundary.openStatus},
+  requestRow: {graph: boundary.requestGraph, requestId: r.id, currentRevision: r.revision, revisionIri: revisionIri(r), manifest: manifest(r), complete: true},
+  ...(itemText && {itemText: {graph, seed: r.seed, revision: 7, ...text, ...itemText}})});
+const grant = {...await grantQuery(lamp, boundary, identity), validFrom: at(NOW) - 60, validUntil: GRANT_END, revoked: false};
+let link;
+
+const cases = {
+  async 'Today links every item type with a published request'() {
+    const kinds = {lamp: {}, typed: {kind: 'ask', gate: 'ask-type'}, bug: {kind: 'bug'}, plain: {kind: undefined}};
+    const old = {stale: {itemRevision: 6}, newer: {itemRevision: 8}, lapsed: {expiresAt: at(NOW) - 1}};
+    const rows = [...Object.entries(kinds).map(([name, extra]) => row(name, extra)), ...Object.keys(old).map(name => row(name)), row('unpublished')];
+    const requests = [...Object.keys(kinds).map(name => published(ask(name))), ...Object.entries(old).map(([name, extra]) => published(ask(name, extra)))];
+    const {page, close} = await open({today: {rows, requests}});
+    await page.goto(TODAY + '/today/');
+    const card = name => page.locator(`.ask[data-item="${id(name)}"], .ask:has([data-item="${id(name)}"])`).first();
+    for (const name of Object.keys(kinds)) {
+      const sign = card(name).getByRole('link', {name: 'Sign on the Deck'}); await sign.waitFor();
+      const url = new URL(await sign.getAttribute('href'));
+      assert.equal(url.origin + url.pathname, DECK + '/deck/');
+      assert.deepEqual(Object.fromEntries(url.searchParams), {request: ask(name).id, revision: '1', seed: prefix + id(name), itemRevision: '7', expiresAt: String(REQUEST_END)});
+      assert.equal(await card(name).locator('.decision-choice:visible').count(), 0, name + ': no plain choice beside the link');
+      if (name === 'lamp') {link = url.href; if (shots) {await card(name).scrollIntoViewIfNeeded(); await page.screenshot({path: shots + '/today-task-390.png'});}}
+    }
+    for (const name of Object.keys(old)) {
+      await card(name).getByRole('button', {name: 'Check again'}).waitFor();
+      assert.equal(await card(name).getByRole('link', {name: 'Sign on the Deck'}).count(), 0, name);
+      assert.equal(await card(name).locator('.decision-choice:enabled').count(), 0, name + ': a bad request never opens a plain choice');
+      assert.doesNotMatch(await card(name).innerText(), /Being prepared/);
+    }
+    await card('unpublished').locator('.decision-choice:enabled').first().waitFor();
+    assert.equal(await card('unpublished').getByRole('link', {name: 'Sign on the Deck'}).count(), 0);
+    await close();
+  }
+};
+const deckCase = (name, deck, check, signed) => {cases['Deck: ' + name] = async () => {
+  const {page, close} = await open({deck: {bundle: bundle(), ...deck}});
+  await page.goto(link); await page.getByRole('heading', {name: lamp.title}).waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-action]'));
+  assert.deepEqual(await page.evaluate(() => window.signed), [], 'opening the page signs nothing');
+  const say = key => page.locator(`[data-${key}]:not(button)`).innerText(), enabled = page.locator('[data-action]:enabled');
+  await check({page, say, enabled});
+  if (shots) await page.screenshot({path: `${shots}/deck-${name.replace(/[^a-z]+/gi, '-').toLowerCase()}-390.png`});
+  await close(signed);
+};};
+const open6 = async enabled => {await enabled.first().waitFor(); assert.equal(await enabled.count(), 5);};
+deckCase('grant ends first', {grant}, async ({page, say, enabled}) => {
+  await open6(enabled);
+  assert.equal(await say('recommendation'), 'Recommended: ' + options[1]);
+  assert.equal(await say('sign-by'), 'Sign by Dec 28, 2026, 12:51:38 PM EST.');
+  assert.equal(await page.locator('[data-sign-by] time').getAttribute('datetime'), '2026-12-28T17:51:38.000Z');
+  assert.match(await say('passkey'), /^Tapping a choice, Later or Add comment starts signing with your existing passkey\./);
+  assert.deepEqual(await page.locator('button[data-recommended]').allInnerTexts().then(all => all.map(t => t.replace(/\s+/g, ' '))), [options[1] + ' Recommended']);
+  const [terms, first] = await Promise.all([page.locator('.signing-terms').boundingBox(), enabled.first().boundingBox()]);
+  assert.ok(terms.y + terms.height <= Math.min(844, first.y), 'the terms are on the first screen, above every choice');
+});
+deckCase('request ends first', {grant: {...grant, validUntil: REQUEST_END + 86400}}, async ({say, enabled}) => {
+  await open6(enabled); assert.equal(await say('sign-by'), 'Sign by Jan 1, 2027, 11:00:00 AM EST.');
+});
+deckCase('no grant evidence', {}, async ({page, say, enabled}) => {
+  await open6(enabled);
+  assert.equal(await say('sign-by'), 'Sign-by time unavailable. The request ends Jan 1, 2027, 11:00:00 AM EST, but signing can close sooner and this page can’t read when.');
+  assert.match(await page.getByRole('status').innerText(), /can’t confirm that signing is open/);
+});
+const blocked = words => async ({page, say, enabled}) => {
+  assert.match(await say('sign-by'), words); assert.equal(await enabled.count(), 0);
+  assert.equal(await page.locator('[data-passkey]').count(), 0);
+  assert.equal(await page.getByRole('status').innerText(), 'You can’t sign this decision now.');
+};
+deckCase('no grant exists', {grant: null}, blocked(/^Signing isn’t open/));
+deckCase('grant for another signer', {grant: {...grant, signer: 'b3RoZXI'}}, blocked(/^UNKNOWN — do not sign/));
+deckCase('grant for an older request', {grant: {...grant, requestRevision: 2}}, blocked(/^UNKNOWN — do not sign/));
+deckCase('grant revoked', {grant: {...grant, revoked: true}}, blocked(/^Signing was withdrawn/));
+deckCase('grant ended', {grant: {...grant, validUntil: at(NOW) - 1}}, blocked(/^Signing closed Dec 25, 2026, 2:59:59 PM EST/));
+for (const [name, value] of [['no item text', bundle(lamp, null)], ['item text for another version', bundle(lamp, {revision: 8})], ['item options differ', bundle(lamp, {options: 'A) One B) Two'})]])
+  deckCase(name, {grant, bundle: value}, async ({page, say, enabled}) => {
+    await open6(enabled); assert.match(await say('recommendation'), /^Recommendation unavailable/); assert.equal(await page.locator('button[data-recommended]').count(), 0);
+  });
+deckCase('one tap signs one choice', {grant}, async ({page, enabled}) => {
+  await open6(enabled); await page.locator('button[data-recommended]').tap();
+  await page.getByRole('status').filter({hasText: 'do not sign again'}).waitFor();
+}, [options[1]]);
+deckCase('time passes while open', {grant}, async ({page, say, enabled}) => {
+  await open6(enabled); await page.clock.setFixedTime(new Date(GRANT_END * 1000));
+  await enabled.first().tap(); await page.locator('[data-sign-by=ended]').waitFor();
+  assert.match(await say('sign-by'), /^Signing closed Dec 28/); assert.equal(await enabled.count(), 0);
+});
+
+try {
+  const [first, ...rest] = Object.entries(cases);
+  const run = async ([name, check]) => {try {await check();} catch (error) {error.message = name + ': ' + error.message; throw error;} console.log('PASS ' + name);};
+  await run(first); // Gives the link that every Deck case opens.
+  for (let i = 0; i < rest.length; i += 4) await Promise.all(rest.slice(i, i + 4).map(run));
+  console.log('PASS signing terms at 390x844: no challenge, authenticator call or nonlocal request on load');
+} finally {await browser.close();}

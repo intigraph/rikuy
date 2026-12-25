@@ -51,6 +51,16 @@ export function creationBinding(response, expected) {
   if (graph.iri !== expected.iri || graph.class !== 'committed' || !Number.isSafeInteger(graph.g) || graph.g <= 0 || !expected.creation || JSON.stringify(graph.creation) !== JSON.stringify(expected.creation)) throw new Unknown('Graph creation identity changed');
 }
 
+// Optional. The deployment supplies the point read that it already admitted for
+// the Brief, so this adds no query. It feeds the recommendation and nothing else.
+export const ITEM_TEXT = 'daily_brief_ask_item_v5';
+const ITEM_TEXT_MS = 1500;
+function itemTextDefinition(value, boundary) {
+  if (value?.name !== ITEM_TEXT || value.graph !== boundary.itemGraph || typeof value.template !== 'string' || !value.template.includes('<{seed}>') ||
+      JSON.stringify(value.params?.map(p => [p.name, p.type])) !== '[["seed","iri"]]') throw new Unknown('Unadmitted item text definition');
+  return Object.freeze({name: value.name, template: value.template, params: {seed: 'iri'}, cap: 2});
+}
+
 // Still an integrity failure. The code lets a card name the limit.
 export const overLimit = message => Object.assign(new Unknown(message), {code: 'reply-limit'});
 
@@ -89,13 +99,14 @@ export function readerTransport(endpoint, fetcher = globalThis.fetch) {
 // cap while streaming and propagates abort. This adapter also bounds decoded
 // replies, and refuses overlapping cycles. It selects no default endpoint.
 export class DeckReader {
-  constructor({endpoint, boundary, operator, provenanceNamespace, queryHashes, registrations, request, deadlineMs = 6000}) {
+  constructor({endpoint, boundary, operator, provenanceNamespace, queryHashes, registrations, request, itemText, deadlineMs = 6000}) {
     const url = new URL(endpoint);
     if (url.protocol !== 'https:' || url.origin + '/' !== endpoint || url.username || url.password || typeof request !== 'function' || !Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 6000) throw new Unknown('Explicit bounded HTTPS reader required');
     this.endpoint = endpoint; this.boundary = scope(boundary); this.operator = identity(operator);
     this.definitions = readerDefinitions(this.boundary, provenanceNamespace);
     exact(queryHashes, Object.keys(this.definitions));
     this.queryHashes = structuredClone(queryHashes); this.registrations = structuredClone(registrations);
+    this.itemText = itemText === undefined ? null : itemTextDefinition(itemText, this.boundary);
     this.request = request; this.deadlineMs = deadlineMs; this.busy = false;
   }
   async read(requestId) {
@@ -140,6 +151,21 @@ export class DeckReader {
       exact(items[0], ['revision', 'status']); integer(items[0].revision); iri(items[0].status);
       return {graph: this.boundary.itemGraph, seed: askValue.seed, ...items[0]};
     };
+    // Never fails the cycle: without it the page says that it has no recommendation.
+    const readText = async askValue => {
+      const def = this.itemText, params = {seed: askValue.seed}, own = new AbortController(), stop = () => own.abort();
+      ctl.signal.addEventListener('abort', stop, {once: true});
+      let limit;
+      try {
+        const late = new Promise((_, reject) => {limit = setTimeout(() => {stop(); reject(new Unknown('Item text deadline exceeded', 'transport'));}, ITEM_TEXT_MS);});
+        const rows = readerRows(await Promise.race([this.request(new URL('/ask', this.endpoint).href, {body: {name: def.name, params}, signal: own.signal, cap: 16384}), late, abort]), def, params);
+        const [row] = rows;
+        if (rows.length !== 1 || row.item !== askValue.seed || Number(row.revision) !== askValue.itemRevision ||
+            [row.options, row.rec].some(value => typeof value !== 'string' || value.length > 2048)) return null; // Either may be empty.
+        return {graph: this.boundary.itemGraph, seed: row.item, revision: askValue.itemRevision, options: row.options, rec: row.rec};
+      } catch {return null;}
+      finally {clearTimeout(limit); ctl.signal.removeEventListener('abort', stop);}
+    };
     try {
       for (const [role, def] of Object.entries(this.definitions)) {
         if (this.queryHashes[role] !== await sha256(utf8(JSON.stringify(def)))) throw new Unknown('Unadmitted reader definition');
@@ -183,11 +209,12 @@ export class DeckReader {
       const targetRequest = waiting && askValue.settlement ? {seed: askValue.settlement.target} : null;
       const targetItem = targetRequest ? await itemRow(targetRequest) : null;
       if (targetItem && targetItem.revision !== askValue.settlement.targetRevision) throw new Unknown('Changed linked item');
+      const itemText = waiting && this.itemText ? await readText(askValue) : null;
       const last = await requestRow();
       if (JSON.stringify(first) !== JSON.stringify(last)) throw new Unknown('Request changed during read');
       if (JSON.stringify(freshItem) !== JSON.stringify(await itemRow(askValue))) throw new Unknown('Item changed during read');
       if (targetItem && JSON.stringify(targetItem) !== JSON.stringify(await itemRow(targetRequest))) throw new Unknown('Linked item changed during read');
-      return {complete: true, requestRow: last, freshItem, rows,
+      return {complete: true, requestRow: last, freshItem, rows, ...(itemText && {itemText}),
         ...(targetItem ? {freshTarget: {graph: targetItem.graph, seed: targetItem.seed, revision: targetItem.revision}} : {})};
     } finally {
       clearTimeout(timer); ctl.signal.removeEventListener('abort', aborted); ctl.abort(); this.busy = false;
