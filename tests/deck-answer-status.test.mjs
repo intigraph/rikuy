@@ -1,16 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {answerStatus, answerWords, readStatus} from '../web/deck/answer-status.mjs';
-import {requestPublication, revisionIri} from '../web/deck/model.mjs';
 import {handoffUrl} from '../web/deck/handoff.mjs';
 import {makeAskDecisionAdapter, NOT_ADMITTED} from '../web/today/ask-decision-adapter.mjs';
 import {handoffOnly, refusalText} from '../web/today/controlled-asks.mjs';
 import {signedDecision, execution} from '../web/today/outcome/model.mjs';
+import {signedWords} from '../web/today/signed-answers.mjs';
+import {answerService, decide, requestRow} from './signed-answers-fixture.mjs';
 import {ask, action, boundary, evidence, freshItem, make, who} from './deck-fixture.mjs';
 
 const bound = {...ask, settlement: {target: boundary.itemPrefix + 'linked', targetRevision: 12}};
 const freshTarget = {graph: boundary.itemGraph, seed: bound.settlement.target, revision: 12};
-const requestRow = r => ({graph: boundary.requestGraph, requestId: r.id, currentRevision: r.revision, revisionIri: revisionIri(r), manifest: requestPublication(r, boundary).datums[1].o.value, complete: true});
 const signed = async (r = ask, changes = {}) => {
   const {row, response} = await evidence(make({ask: r, ...(r.settlement ? {freshTarget} : {}), action: {...action, ...changes}}));
   return {row, receipt: response};
@@ -82,47 +82,80 @@ test('the words never claim closure or finished work', async () => {
   assert.throws(() => answerWords({state: 'WAITING', answer: null}));
 });
 
-const card = {kind: 'ask', item: ask.seed, revision: ask.itemRevision, unblocks: bound.settlement.target};
-const only = read => read && (async ids => new Map([[ids[0], await read(ids[0])]]));
-const today = (read, r = ask, readAnswers = only(read)) => makeAskDecisionAdapter({identity: who, boundary, readAnswers, environment: {secure: true, origin: 'https://today.example.test'},
-  readRequest: async () => ({requestRow: requestRow(r)}), openStore: () => {throw Error('must not open');}});
+const card = {kind: 'ask', item: ask.seed, revision: ask.itemRevision, unblocks: bound.settlement.target}, open = {...card, status: 'open'};
+const renewed = {...ask, revision: 4, itemRevision: 8};
+const waits = error => error.code === 'preparing' && /^Being prepared · version \d+ of this question has no signing request yet$/.test(error.reason);
+const unknown = error => error.code === 'answer-unknown' && error.reason === NOT_ADMITTED.answer;
+// r: the curated request, or null for none. decisions: what the answer read returns.
+const today = ({r = ask, revision = 7, decisions = [], answers = true, change, readAnswers} = {}) => makeAskDecisionAdapter({identity: who, boundary,
+  environment: {secure: true, origin: 'https://today.example.test'}, openStore: () => {throw Error('must not open');},
+  readAnswers: readAnswers ?? (answers ? answerService({[ask.seed]: {revision, decisions}}, {change}).read : undefined),
+  readRequest: async () => r ? {requestRow: requestRow(r)} : {complete: true, requestRow: null, rows: []}});
+const state = result => [result.signed && signedWords(result.signed).state, !!result.handoff, result.preparing];
 
 test('a Brief card shows a verified answer, links only when unanswered, and refuses an unknown', async () => {
-  const seen = [], answered = await today(async id => {seen.push(id); return bundle();})(card);
-  assert.deepEqual([answered.signed.state, 'handoff' in answered, seen], ['ANSWERED', false, [ask.id]]);
-  assert.deepEqual(await today(() => bundle({rows: []}))(card), {handoff: {url: handoffUrl(who.origin, ask)}});
-  assert.deepEqual(await today(undefined)(card), {handoff: {url: handoffUrl(who.origin, ask)}});
-  assert.equal((await today(() => bundle({item: {revision: 8}}))({...card, revision: 8})).signed.state, 'HISTORY');
-  // The answer names the Ask. The card's linked work may have changed since.
-  assert.equal((await today(() => bundle({r: bound}), bound)({...card, unblocks: undefined})).signed.state, 'ANSWERED');
-  await assert.rejects(today(null, ask, async () => new Map())(card), error => error.code === 'answer-unknown', 'a missing entry is not "unanswered"');
-  const unknown = error => error.code === 'answer-unknown' && error.reason === NOT_ADMITTED.answer;
-  for (const read of [async () => {throw Error('timeout');}, async () => undefined, async () => ({...await bundle(), complete: false}),
-    async () => bundle({r: {...ask, revision: 4}}), async () => bundle({item: {revision: 8}})]) await assert.rejects(today(read)(card), unknown);
+  const link = {handoff: {url: handoffUrl(who.origin, ask)}}, yes = await decide();
+  assert.deepEqual(state(await today({decisions: [yes]})(open)), ['ANSWERED', false, false]);
+  assert.deepEqual(await today()(card), link);
+  assert.deepEqual(await today({answers: false})(card), link);
+  // No linked work is needed, and later changes to it do not change the answer.
+  for (const unblocks of [undefined, boundary.itemPrefix + 'other']) assert.deepEqual(state(await today({r: bound, decisions: [await decide(bound)]})({...card, unblocks})), ['ANSWERED', false, false]);
+  // Later uses up its request. A newer request can be answered.
+  const later = await decide(ask, {action: 'later'});
+  assert.deepEqual(state(await today({decisions: [later]})(open)), ['LATER', false, false]);
+  assert.deepEqual(state(await today({decisions: [later], r: {...ask, revision: 4}})(open)), ['LATER', true, false]);
+  // An answer for the version before stays visible beside the new request.
+  assert.deepEqual(state(await today({decisions: [yes], revision: 8, r: renewed})({...open, revision: 8})), ['HISTORY', true, false]);
+  for (const options of [{change: () => {throw Error('timeout');}}, {change: v => ({...v, truncated: true})}, {revision: 8}, {decisions: [{...yes, row: {...yes.row, signer: 'b3RoZXI'}}]},
+    {readAnswers: async () => new Map()}, {readAnswers: async () => new Map([[ask.seed, {ask: ask.seed, state: 'unanswered', revision: 7, history: []}]])}]) await assert.rejects(today(options)(card), unknown);
 });
 
 test('cards drawn together share one answer read', async () => {
-  const calls = [], requests = ['1', '2', '3'].map(n => ({...ask, id: 'https://example.test/request/' + n, seed: boundary.itemPrefix + n}));
-  const adapter = makeAskDecisionAdapter({identity: who, boundary, environment: {secure: true, origin: 'https://today.example.test'},
-    readRequest: async row => ({requestRow: requestRow(requests.find(r => r.seed === row.item))}),
-    readAnswers: async ids => {calls.push(ids); return new Map(ids.map(id => {const r = requests.find(q => q.id === id); return [id, {complete: true, requestRow: requestRow(r), rows: [], freshItem: {...freshItem, seed: r.seed}}];}));}});
-  const draw = () => Promise.all(requests.map(r => adapter({...card, item: r.seed})));
+  const requests = ['1', '2', '3'].map(n => ({...ask, id: 'https://example.test/request/' + n, seed: boundary.itemPrefix + n}));
+  const {read, calls} = answerService(Object.fromEntries(requests.map(r => [r.seed, {revision: 7}])));
+  const adapter = makeAskDecisionAdapter({identity: who, boundary, readAnswers: read, environment: {secure: true, origin: 'https://today.example.test'},
+    readRequest: async row => ({requestRow: requestRow(requests.find(r => r.seed === row.item))})});
+  const draw = () => Promise.all(requests.map(r => adapter({...card, item: r.seed}))), reads = () => calls.filter(c => c.path === '/ask').length;
   assert.ok((await draw()).every(result => result.handoff));
-  assert.deepEqual(calls, [requests.map(r => r.id)]);
+  assert.equal(reads(), 1);
   await draw();
-  assert.equal(calls.length, 2, 'a later draw reads again, once');
+  assert.equal(reads(), 2, 'a later draw reads again, once');
+});
+
+test('an open Ask without a current request is being prepared, apart from any answer', async t => {
+  const batch = rows => ({requests: async () => ({graph: boundary.requestGraph, rows})}), yes = await decide();
+  await assert.rejects(today({r: null})(open), waits, 'missing, point read');
+  await assert.rejects(today({r: null})(open, batch([])), waits, 'missing, batch');
+  await assert.rejects(today({revision: 8})({...open, revision: 8}), waits, 'request for an earlier version');
+  // An answer read that fails is still said to be UNKNOWN.
+  await assert.rejects(today({r: null, readAnswers: async () => new Map()})(open), error => error.code === 'preparing' && error.reason.endsWith(NOT_ADMITTED.answer));
+  // The earlier answer stays visible beside it. A current answer waits for nothing.
+  assert.deepEqual(state(await today({r: null, revision: 8, decisions: [yes]})({...open, revision: 8})), ['HISTORY', false, true]);
+  assert.deepEqual(state(await today({r: null, decisions: [yes]})(open)), ['ANSWERED', false, false]);
+  assert.match(await handoffOnly(today({r: null}))(open).catch(refusalText), /^Being prepared/);
+  // Unreadable, ambiguous or newer evidence and an Ask that is not open are not "being prepared".
+  const value = {requestId: 'urn:aegis:deck:ask:1', manifest: 'not JSON'};
+  for (const attempt of [() => today({r: null})(open, {requests: async () => {throw Error('timeout');}}), () => today({r: null})(open, batch([value])), () => today({r: null})({...open, status: 'closed'}, batch([])),
+    () => today({revision: 6})({...open, revision: 6}), () => today({r: bound})({...open, unblocks: boundary.itemPrefix + 'other'})])
+    await assert.rejects(attempt, error => error.code !== 'preparing');
+  t.mock.timers.enable({apis: ['Date'], now: ask.expiresAt * 1000});
+  await assert.rejects(today({answers: false})(open), waits, 'expired request');
 });
 
 test('an expired request takes no new answer but keeps the one it has', async t => {
+  const yes = await decide(), answers = await answerService({[ask.seed]: {revision: 7, decisions: [yes]}}).read([ask.seed]), none = await answerService({[ask.seed]: {revision: 7}}).read([ask.seed]);
   t.mock.timers.enable({apis: ['Date'], now: ask.expiresAt * 1000});
-  assert.equal((await today(() => bundle())(card)).signed.state, 'ANSWERED');
-  await assert.rejects(today(() => bundle({rows: []}))(card), error => error.code === 'expired');
+  const draw = found => {const result = today({readAnswers: async () => found})(card); setImmediate(() => t.mock.timers.tick(20)); return result;};
+  assert.deepEqual(state(await draw(answers)), ['ANSWERED', false, false]);
+  await assert.rejects(draw(none), error => error.code === 'expired');
 });
 
 test('a private card reports a signed answer without its text', async () => {
-  for (const [item, revision, text] of [[{}, 7, /^Decision recorded/], [{revision: 8}, 8, /earlier version/]])
-    await assert.rejects(handoffOnly(today(() => bundle({item})))({...card, revision}), error => text.test(refusalText(error)) && !refusalText(error).includes('Yes'));
-  await assert.rejects(handoffOnly(today(async () => {throw Error('Yes');}))(card), error => refusalText(error) === 'Held · an earlier answer could not be ruled out');
+  const yes = await decide();
+  for (const [options, revision, text] of [[{}, 7, /^Decision recorded/], [{revision: 8}, 8, /earlier version.*being prepared/]])
+    await assert.rejects(handoffOnly(today({decisions: [yes], ...options}))({...open, revision}), error => text.test(refusalText(error)) && !refusalText(error).includes('Yes'));
+  assert.deepEqual(Object.keys(await handoffOnly(today({decisions: [yes], revision: 8, r: renewed}))({...open, revision: 8})), ['handoff']);
+  await assert.rejects(handoffOnly(today({change: () => {throw Error('Yes');}}))(card), error => refusalText(error) === 'Held · an earlier answer could not be ruled out');
 });
 
 test('a changed second target keeps the answer and drops the link to work', async () => {

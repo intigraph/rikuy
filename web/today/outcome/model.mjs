@@ -1,5 +1,6 @@
 import {disposition} from '../../deck/evidence.mjs';
 import {isChoiceReceipt} from '../ask-choice-adapter.mjs';
+import {isSignedStatus} from '../signed-answers.mjs';
 import {isWriterChoice} from '../asks/model.mjs';
 import {recordId,RECORD_GRAPH} from '../record-reader.mjs';
 
@@ -37,6 +38,15 @@ export function signedDecision(row,answers,request,boundary,checked){
     return decision(row,answer.optionLabel??'Later',new Date(answer.recordedAt*1000).toISOString(),
       'Verified signed · Deck',target,answer.receiptIri,checked,target&&request.settlement.targetRevision);
   }catch{return null;}
+}
+
+// The same, from the shared answer read. History is never the last decision.
+export function statusDecision(row,status,checked){
+  const found=isSignedStatus(status)&&(status.answer??status.later);
+  if(!found||status.ask!==row.item||status.revision!==row.revision)return null;
+  const target=status.answer&&found.settlement?.target===row.unblocks?found.settlement?.target:undefined;
+  return decision(row,found.option??'Later',new Date(found.recordedAt*1000).toISOString(),
+    'Verified signed · Deck',target,found.receiptIri,checked,target&&found.settlement.targetRevision);
 }
 
 export function latest(values){

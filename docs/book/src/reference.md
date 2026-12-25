@@ -149,7 +149,7 @@ including expiry, before displaying controls and on every subsequent read.
 The bundle includes the Ask's current revision and status as `freshItem`.
 It retains its own signer, transport and storage admission. A verified answer needs
 no settlement; [When an Ask counts as answered](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md)
-gives the rule and the optional `readAnswers` hook for cards.
+gives the rule and the optional `readAnswers` reader for cards.
 A malformed, mismatched or expired selection is refused with a reason.
 
 Both public configs remain disabled. Deploy the destination support and its

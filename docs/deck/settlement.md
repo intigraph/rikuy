@@ -29,8 +29,9 @@ like any other Ask.
 
 ## The states
 
-`readStatus` in `web/deck/answer-status.mjs` decides the state. The Deck and the
-Brief card both use it.
+The Deck decides the state with `readStatus` in `web/deck/answer-status.mjs`. A
+Brief card uses `signedAnswersReader` in `web/today/signed-answers.mjs`. Both
+apply this table and use the same words.
 
 | State | When | What the person sees |
 |---|---|---|
@@ -53,9 +54,25 @@ These are UNKNOWN, never "not answered":
 - an incomplete, cut-short or failed read;
 - an item read that is older than the request;
 - a Brief card and an answer read that show different revisions;
-- two decisions for one request;
+- two choices for one revision, or two decisions for one request;
 - a receipt that is missing, unverified, or for another signer or Ask;
 - a changed or closed Ask that has no verified decision.
+
+## Being prepared
+
+An open Ask can also wait for its signing request. This is about the request, not
+the answer. The Brief card says "Being prepared", and names the version, when a
+complete read finds:
+
+- no request for the Ask;
+- a request for an earlier version only; or
+- a request that has expired.
+
+The card offers no choice in this state, and shows an earlier answer beside it.
+It is drawn again after each new read of the Asks, so the link appears by itself.
+If the answer read failed, the card says that too.
+A failed or unreadable request read is UNKNOWN, not "being prepared". This does
+not publish anything: the [curator](curator.md) does that.
 
 ## What an answer does not say
 
@@ -85,24 +102,45 @@ after the request expires.
 ## Showing answers on the Brief
 
 On the Brief's own origin a card can only link to the Deck. To show answers
-there, the deployment gives `makeAskDecisionAdapter` a `readAnswers` function:
+there, the deployment gives `makeAskDecisionAdapter` a `readAnswers` function
+from `signedAnswersReader`. It reads with one shared stored query,
+`ask_signed_answers_v1`, that the other tools which show Asks can use too.
 
-```text
-readAnswers: async requestIds => Map of request ID to its DeckReader bundle
-```
+The deployment supplies all of the trust. None of it comes from a returned row:
 
-- Without it, a card offers the link and claims nothing about an answer.
-- Cards drawn together share one call, with at most 50 request IDs. The
-  deployment must answer it with bounded batch reads, not one read per Ask, and
-  must admit that cost first.
-- A request that is missing from the reply is UNKNOWN.
-- A card is checked when it is drawn. It is not checked again until its row
-  changes, the person presses *Check again*, or the page reloads.
+| Setting | What it holds |
+|---|---|
+| `endpoint`, `request` | The Quipu origin and a bounded transport such as `readerTransport` |
+| `definition` | The admitted query: its name, 53 IRI parameters and template |
+| `boundary` | The item, request and answer graphs, and the open status |
+| `operators` | Every enrolled signer and actor whose answers count. Keep a retired one, so that its history stays readable. |
+| `answersGraph` | The pinned number and creation record of the answer graph |
+
+How it reads:
+
+- One call covers 1 to 50 Asks. Cards drawn together share it. It is never one
+  query per Ask.
+- The answer graph is checked against its pin once per page. Quipu returns no
+  rows, and no error, for a graph that it does not know.
+- Every Ask must have a row, even without an answer. A missing row is UNKNOWN.
+- A reply that is cut short, changed or late makes all of its Asks UNKNOWN. A
+  decision that fails a check makes only its own Ask UNKNOWN.
+- Each current answer also needs its verified native receipt, so an answered Ask
+  adds one small read.
+- An earlier answer adds no receipt read. It rests on the pinned answer graph,
+  which takes only attested writes, and on the checks above.
+
+How the card shows it:
+
+- Without `readAnswers`, a card offers the link and claims nothing about an answer.
+- An earlier answer stays visible beside the link for a new request.
+- Any other card is checked when it is drawn. It is not checked again until its
+  row changes, the person presses *Check again*, or the page reloads.
 - A private card says only that a decision is recorded. It never shows the option.
 
-**Still owed:** one shared stored query that answers this for many Asks at once,
-for the Brief and for the other tools that show Asks. Its name and columns are
-not agreed, so nothing here depends on them. This source registers no query.
+**Still owed:** the query is not registered, and its text belongs to another
+repository. Its read cost, the pins, the operator list and read access to the
+three graphs need admission first. Until then `readAnswers` stays unset.
 
 ## Requests with linked work
 

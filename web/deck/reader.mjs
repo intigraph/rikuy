@@ -45,7 +45,7 @@ export function readerRows(response, def, params) {
   return response.rows;
 }
 
-function creationBinding(response, expected) {
+export function creationBinding(response, expected) {
   if (response?.count !== 1 || response.graphs?.length !== 1) throw new Unknown('Exact registered graph required');
   const graph = response.graphs[0];
   if (graph.iri !== expected.iri || graph.class !== 'committed' || !Number.isSafeInteger(graph.g) || graph.g <= 0 || !expected.creation || JSON.stringify(graph.creation) !== JSON.stringify(expected.creation)) throw new Unknown('Graph creation identity changed');

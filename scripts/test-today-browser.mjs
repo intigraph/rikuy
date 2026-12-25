@@ -375,34 +375,38 @@ async function signingHandoff(){
 async function signedAnswerCards(){
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage(),blocked=[],errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const fixture=(await readFile(new URL('../tests/deck-fixture.mjs',import.meta.url),'utf8')).replaceAll('../web/','/');
+  const fixtures=Object.fromEntries(await Promise.all(['deck-fixture','signed-answers-fixture'].map(async name=>['/tests/'+name+'.mjs',(await readFile(new URL('../tests/'+name+'.mjs',import.meta.url),'utf8')).replaceAll('../web/','/')])));
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin){blocked.push(url.href);return route.abort();}
-    if(url.pathname==='/tests/deck-fixture.mjs')return route.fulfill({contentType:'text/javascript',body:fixture});
+    if(fixtures[url.pathname])return route.fulfill({contentType:'text/javascript',body:fixtures[url.pathname]});
     return route.continue();
   });
   try{
     await page.goto(origin+'/today/');
     await page.waitForFunction(()=>document.querySelector('#connection')?.textContent.includes('Live updates are off on this site'));
     await page.evaluate(async()=>{
-      const f=await import('/tests/deck-fixture.mjs'),m=await import('/deck/model.mjs');
+      const f=await import('/tests/deck-fixture.mjs'),{answerService,decide,requestRow}=await import('/tests/signed-answers-fixture.mjs');
       const {setAskDecisionAdapter,renderAsks}=await import('/today/home-view.mjs');
       const {makeAskDecisionAdapter}=await import('/today/ask-decision-adapter.mjs');
-      const cards={},reads=window.answerReads=[],rows=[];
-      for(const [name,change] of Object.entries({answered:{},later:{action:'later'},history:{revision:8},open:{none:true},conflict:{second:true},partial:{complete:false},slow:{fail:true}})){
-        const ask={...f.ask,id:'https://example.test/request/'+name,seed:f.boundary.itemPrefix+name,title:'Synthetic '+name+' question?'},item={...f.freshItem,seed:ask.seed};
-        const sign=(operationId,optionLabel)=>f.evidence(f.make({ask,freshItem:item,action:{operationId,action:change.action??'choose',optionLabel:change.action?null:optionLabel,comment:''}}));
-        const found=change.none?[]:[await sign('a'.repeat(64),'Yes'),...(change.second?[await sign('c'.repeat(64),'No')]:[])];
-        const requestRow={graph:f.boundary.requestGraph,requestId:ask.id,currentRevision:ask.revision,revisionIri:m.revisionIri(ask),manifest:m.requestPublication(ask,f.boundary).datums[1].o.value,complete:true};
-        cards[ask.seed]=cards[ask.id]={requestRow,fail:change.fail,bundle:{complete:change.complete??true,requestRow,rows:found.map(e=>({row:e.row,receipt:e.response})),freshItem:{...item,revision:change.revision??item.revision}}};
+      const asks={},requests={},rows=[];
+      for(const [name,change] of Object.entries({answered:{},later:{action:'later'},history:{revision:8},renewed:{revision:8,renew:true},open:{none:true},fresh:{none:true},conflict:{second:true},unsigned:{unsigned:true},missing:{missing:true}})){
+        const ask={...f.ask,id:'https://example.test/request/'+name,seed:f.boundary.itemPrefix+name,title:'Synthetic '+name+' question?'},revision=change.revision??7;
+        const decisions=change.none?[]:[await decide(ask,{operation:String(rows.length),...(change.action?{action:change.action}:{})})];
+        if(change.second)decisions.push(await decide(ask,{operation:'c',optionLabel:'No'}));
+        if(change.unsigned)delete decisions[0].row.attestation;
+        if(!change.missing)asks[ask.seed]={revision,decisions};
+        requests[ask.seed]=change.renew?{...ask,revision:4,itemRevision:8}:ask;
         // No linked work: the answer names the Ask itself.
-        rows.push({id:name,kind:'ask',item:ask.seed,revision:change.revision??7,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],expires:'2033-01-01T00:00:00Z'});
+        rows.push({id:name,kind:'ask',item:ask.seed,revision,title:ask.title,options:'Yes | No',priority:1,status:'open',created:'2026-11-01T00:00:00Z',gates:['ask-type'],expires:'2033-01-01T00:00:00Z'});
       }
+      const service=answerService(asks);
+      window.answerReads=()=>service.calls.filter(call=>call.path==='/ask').map(call=>Object.keys(call.body.params).length-3);
       setAskDecisionAdapter(makeAskDecisionAdapter({identity:f.who,boundary:f.boundary,environment:{secure:true,origin:'https://today.example.test'},
-        readRequest:async row=>({requestRow:cards[row.item].requestRow}),
-        readAnswers:async ids=>{reads.push(ids);return new Map(ids.filter(id=>!cards[id].fail).map(id=>[id,cards[id].bundle]));}}));
-      renderAsks({rows,incomplete:false},null,Date.now());
+        readRequest:async row=>row.id==='fresh'&&!window.published?{complete:true,requestRow:null,rows:[]}:{requestRow:requestRow(requests[row.item])},
+        readAnswers:service.read}));
+      window.drawAsks=at=>renderAsks({rows,incomplete:false},null,at);
+      drawAsks(1);
     });
     const card=name=>page.locator(`.ask[data-item="${name}"]`);
     for(const [name,state,text] of [['answered','ANSWERED',/Answered: Yes[^]*does not show that the task is closed/],['later','LATER',/Saved for later[^]*stays open/],['history','HISTORY',/Earlier answer: Yes[^]*for version 7\.[^]*now at version 8, so this answer is history/]]){
@@ -414,20 +418,36 @@ async function signedAnswerCards(){
       assert.equal(await card(name).getAttribute('data-decided'),state==='ANSWERED'?'true':null);
     }
     await card('open').getByRole('link',{name:'Sign on the Deck'}).waitFor();
-    for(const name of ['conflict','partial','slow']){
+    const renewed=card('renewed').locator('.ask-signing');
+    await renewed.getByText('Earlier answer: Yes').waitFor();
+    assert.equal(await renewed.getByRole('link',{name:'Sign on the Deck'}).count(),1,'a new request sits beside the earlier answer');
+    for(const name of ['conflict','unsigned','missing']){
       await card(name).getByText(/^Answer UNKNOWN/).waitFor();
       assert.equal(await card(name).locator('.ask-signing').count(),0,name+' offers no link');
       assert.equal(await card(name).locator('.decision-choice:enabled').count(),0);
     }
-    assert.deepEqual(await page.evaluate(()=>window.answerReads.map(ids=>ids.length)),[7],'the cards share one read');
-    const again=card('slow').getByRole('button',{name:'Check again'});
-    const before=await page.evaluate(()=>window.answerReads.length);
+    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[9],'the cards share one read');
+    // Missing request: a pending state beside the other cards, then its link by itself.
+    const fresh=card('fresh'),pending='Being prepared · version 7 of this question has no signing request yet';
+    await fresh.getByText(pending).waitFor();
+    assert.equal(await fresh.getAttribute('data-signing'),'preparing');
+    assert.equal(await fresh.getAttribute('data-signed-answer'),null);
+    assert.equal(await fresh.locator('.decision-choice:enabled').count(),0);
+    assert.match(await card('history').locator('.ask-signing').innerText(),/Being prepared · version 8/);
+    await page.evaluate(()=>{window.published=true;drawAsks(1);});
+    assert.equal(await fresh.getByText(pending).count(),1,'the same source read keeps the card');
+    await page.evaluate(()=>drawAsks(2));
+    await fresh.getByRole('link',{name:'Sign on the Deck'}).waitFor();
+    assert.equal(await fresh.getAttribute('data-signing'),null);
+    if(process.env.RIKUY_ANSWER_SHOT)await card('history').screenshot({path:process.env.RIKUY_ANSWER_SHOT.replace('.png','-history.png')});
+    const again=card('missing').getByRole('button',{name:'Check again'});
+    const before=await page.evaluate(()=>window.answerReads().length);
     await again.tap();
-    await page.waitForFunction(count=>window.answerReads.length===count+1,before);
+    await page.waitForFunction(count=>window.answerReads().length===count+1,before);
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true,'no horizontal scroll at phone width');
     if(process.env.RIKUY_ANSWER_SHOT)await card('answered').screenshot({path:process.env.RIKUY_ANSWER_SHOT});
     assert.deepEqual(errors,[]);assert.deepEqual(blocked,[]);
-    console.log('PASS Brief cards at 390x844: answered, later, earlier version, unanswered and UNKNOWN from synthetic receipts');
+    console.log('PASS Brief cards at 390x844: answered, later, earlier version, unanswered, being prepared and UNKNOWN from synthetic receipts');
   }finally{await context.close();}
 }
 async function demoDecisionCards(){

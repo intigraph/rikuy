@@ -1,0 +1,109 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {isSignedStatus, signedAnswersReader, signedWords} from '../web/today/signed-answers.mjs';
+import {statusDecision, latest} from '../web/today/outcome/model.mjs';
+import {ask, boundary, who} from './deck-fixture.mjs';
+import {answerService, answersGraph, decide, definition} from './signed-answers-fixture.mjs';
+
+const seed = ask.seed, other = boundary.itemPrefix + '2', newer = {...ask, revision: 4, itemRevision: 8};
+const one = async (decisions, {revision = 7, ...options} = {}) => (await answerService({[seed]: {revision, decisions}}, options).read([seed])).get(seed);
+const row = (d, changes) => ({...d, row: {...d.row, ...changes}});
+
+test('one signed choice at the current revision is the answer; everything else is separate', async () => {
+  const yes = await decide(), later = await decide(ask, {operation: 'c', action: 'later', at: 1900000000});
+  const answered = await one([yes]);
+  assert.deepEqual([answered.state, answered.answer.option, answered.answer.signedRevision, answered.answer.requestRevision], ['answered', 'Yes', 7, 3]);
+  assert.ok(isSignedStatus(answered) && !isSignedStatus({...answered}));
+  assert.throws(() => signedWords({...answered}), undefined, 'a copy proves nothing');
+  assert.equal(signedWords(answered).headline, 'Answered: Yes');
+  assert.equal(signedWords(await one([])), null);
+  const saved = await one([later]);
+  assert.deepEqual([saved.state, signedWords(saved).state], ['unanswered', 'LATER']);
+  // An earlier Later gives way to the answer. A later one conflicts with it.
+  const both = await one([later, yes]);
+  assert.deepEqual([both.state, both.history.map(d => d.action)], ['answered', ['later']]);
+  assert.equal((await one([yes, await decide(ask, {operation: 'c', action: 'later', at: 1900000001})])).state, 'unknown');
+});
+
+test('a choice for an earlier Ask revision is history, also after closure', async () => {
+  const old = await one([await decide()], {revision: 8}), words = signedWords(old);
+  assert.deepEqual([old.state, old.answer, old.history.length, words.state], ['unanswered', undefined, 1, 'HISTORY']);
+  assert.match(words.detail, /for version 7\. The question is now at version 8, so this answer is history/);
+  const again = await one([await decide(), await decide(newer, {operation: 'c', optionLabel: 'No'})], {revision: 8});
+  assert.deepEqual([again.answer.option, again.history[0].option, again.history[0].signedRevision], ['No', 'Yes', 7]);
+  assert.equal((await one([await decide()], {revision: 6})).state, 'unknown', 'signed above the current revision');
+});
+
+test('any failed check makes that Ask unknown, and no other', async () => {
+  const d = await decide(), expect = JSON.parse(d.row.expect), manifest = JSON.parse(d.row.manifest);
+  const conditions = f => row(d, {expect: JSON.stringify(f(structuredClone(expect)))});
+  const at = p => expect.findIndex(e => e.p === p);
+  const curated = changes => row(d, {manifest: JSON.stringify({...manifest, ...changes})});
+  const cases = {
+    unattested: [row(d, {attestation: undefined})], 'bad decision IRI': [row(d, {decision: 'urn:x'})],
+    signer: [row(d, {signer: 'b3RoZXI'})], actor: [row(d, {actor: 'other'})], 'ordinary graph': [row(d, {attest_graph: boundary.requestGraph})],
+    'no Ask revision': [conditions(e => e.filter((_, i) => i !== at(boundary.revisionPredicate)))],
+    'two Ask revisions': [conditions(e => [...e, e[at(boundary.revisionPredicate)]])],
+    'another Ask signed': [conditions(e => {e[at(boundary.revisionPredicate)].s = other; return e;})],
+    'not open when signed': [conditions(e => {e[at(boundary.statusPredicate)].o.value = 'urn:closed'; return e;})],
+    'request revision': [row(d, {request_revision: 7})], 'missing manifest': [row(d, {manifest: undefined})],
+    'manifest Ask revision': [curated({itemRevision: 8})], 'manifest seed': [curated({seed: other})], 'manifest id': [curated({id: 'urn:other'})], 'manifest revision': [curated({revision: 9})],
+    'action not offered': [row(await decide(ask, {action: 'later'}), {manifest: JSON.stringify({...manifest, actions: ['choose']})})],
+    'undeclared option': [row(d, {option: 'Maybe'})], 'undeclared action': [row(d, {action: 'comment'})],
+    'two choices': [d, await decide(ask, {operation: 'c', optionLabel: 'No'})], 'same choice twice': [d, await decide(ask, {operation: 'c'})],
+    'two attestations': [d, row(d, {attestation: 'urn:quipu:attest:' + 'd'.repeat(64)})], malformed: [row(d, {expect: '{'})]
+  };
+  // At revision 8 the same decision is history. It has no receipt read behind it.
+  await Promise.all(Object.entries(cases).flatMap(([name, decisions]) => (name.endsWith('twice') || name === 'two choices' ? [7] : [7, 8]).map(async revision => {
+    const found = await answerService({[seed]: {revision, decisions}, [other]: {revision: 2}}).read([seed, other]);
+    assert.deepEqual([found.get(seed).state, found.get(other).state], ['unknown', 'unanswered'], name + ' at ' + revision);
+    assert.throws(() => signedWords(found.get(seed)), undefined, name);
+  })));
+  // Rows for one Ask that contradict each other.
+  for (const extra of [{ask: seed, ask_revision: 8}, {...d.row, decision: d.row.decision.replace(/a+$/, 'e'.repeat(64)), attestation: 'urn:quipu:attest:' + 'e'.repeat(64), ask_revision: 9}])
+    assert.equal((await one([await decide(ask, {action: 'later'})], {change: (v, path) => path === '/ask' ? {...v, rows: [...v.rows, extra], count: 2} : v, revision: 8})).state, 'unknown');
+  // An Ask that the reply does not cover is unknown, never unanswered.
+  assert.equal((await answerService({[seed]: {revision: 7}}).read([seed, other])).get(other).state, 'unknown');
+  // A current answer also needs its own verified receipt.
+  for (const change of [v => ({...v, verified: false}), v => ({...v, found: false}), () => undefined, v => {v.receipt.challenge.actor = 'other'; return v;}, v => {v.receipt.recorded_at++; return v;}])
+    assert.equal((await one([d], {change: (value, path) => path === '/attest/receipt' ? change(value) : value})).state, 'unknown');
+});
+
+test('an incomplete reply or an unproven graph makes every Ask unknown', async () => {
+  const fail = (path, change) => assert.rejects(one([], {change: (value, at) => at === path ? change(value) : value}), undefined, String(change));
+  for (const change of [v => ({...v, query: 'other'}), v => ({...v, sparql: v.sparql + ' '}), v => ({...v, truncated: true}), v => ({...v, truncated: undefined}), v => ({...v, count: 2}),
+    v => ({...v, rows: Array(501).fill(v.rows[0]), count: 501}), v => ({...v, error: 'x'}), () => undefined, v => ({...v, rows: [{ask: other, ask_revision: 1}]}), () => {throw Error('HTTP 503');}]) await fail('/ask', change);
+  // Quipu answers "no rows" for a graph it does not know, so the graph is checked.
+  for (const change of [() => ({count: 0, graphs: []}), v => {v.graphs[0].g = 43; return v;}, v => {v.graphs[0].creation.tx = 8; return v;}, v => {v.graphs[0].class = 'staged'; return v;}]) await fail('/graphs', change);
+  await assert.rejects(one([], {deadlineMs: 20, change: () => new Promise(() => {})}), /deadline/);
+});
+
+test('one call covers up to 50 Asks, and only current answers add a receipt read', async () => {
+  const asks = Object.fromEntries(Array.from({length: 50}, (_, i) => [boundary.itemPrefix + (i + 1), {revision: 7}]));
+  asks[seed].decisions = [await decide()];
+  const {read, calls} = answerService(asks);
+  assert.equal((await read(Object.keys(asks))).size, 50);
+  await read([seed]);
+  assert.deepEqual(calls.map(c => c.path), ['/graphs', '/ask', '/attest/receipt', '/ask', '/attest/receipt'], 'the graph is checked once');
+  assert.deepEqual(Object.keys(calls[3].body.params), ['project', 'requests', 'answers', 'ask1'], 'unused slots are left out');
+  for (const bad of [[], [seed, seed], ['urn:other'], [boundary.itemPrefix], [...Object.keys(asks), boundary.itemPrefix + '51']]) await assert.rejects(read(bad));
+});
+
+test('a retired operator keeps its history readable, and a bad setup is refused', async () => {
+  const retired = {...who, actor: 'retired'}, d = await decide();
+  assert.equal((await one([d], {operators: [retired, who]})).state, 'answered');
+  assert.equal((await one([d], {operators: [retired]})).state, 'unknown');
+  const good = {endpoint: 'https://quipu.example.test/', request: async () => {}, definition, boundary, operators: [who], answersGraph};
+  for (const bad of [{endpoint: 'http://quipu.example.test/'}, {definition: {...definition, name: 'other'}}, {definition: {...definition, params: definition.params.slice(1)}}, {operators: []}, {operators: [who, who]}, {answersGraph: {g: 42}}, {deadlineMs: 7000}])
+    assert.throws(() => signedAnswersReader({...good, ...bad}));
+});
+
+test('the last decision takes the shared answer, but never history or a copy', async () => {
+  const target = boundary.itemPrefix + 'linked', card = {item: seed, title: 'Synthetic', revision: 7, unblocks: target}, now = 1900000002000;
+  const status = await one([await decide({...ask, settlement: {target, targetRevision: 12}})]), found = statusDecision(card, status, now);
+  assert.equal(latest([found]), found);
+  assert.deepEqual([found.choice, found.target, found.targetRevision], ['Yes', target, 12]);
+  assert.equal(statusDecision({...card, unblocks: undefined}, status, now).target, undefined);
+  assert.equal(statusDecision(card, {...status}, now), null);
+  assert.equal(statusDecision({...card, revision: 8}, await one([await decide()], {revision: 8}), now), null);
+});

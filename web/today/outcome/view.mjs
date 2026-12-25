@@ -1,5 +1,5 @@
 import {localTime} from '../local-time.mjs';
-import {execution,latest,plainDecision,signedDecision,workOwner} from './model.mjs';
+import {execution,latest,plainDecision,signedDecision,statusDecision,workOwner} from './model.mjs';
 
 // A single page-local selection. Rebuild from the existing Ask batch and
 // admitted Deck reads after reload. Never persist a receipt or a selection.
@@ -89,6 +89,7 @@ export function mountOutcome(root,{read,lookup,now=Date.now}={}){
       paint();
     },
     recorded(row,proof){observe(plainDecision(row,proof,now()));},
+    status(row,value){observe(statusDecision(row,value,now()));},
     signed(row,answers,request,boundary){observe(signedDecision(row,answers,request,boundary,now()));}
   };
 }

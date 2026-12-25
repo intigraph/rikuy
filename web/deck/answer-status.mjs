@@ -43,11 +43,15 @@ export async function readStatus(bundle, boundary, operator) {
 const localTime = seconds => new Date(seconds * 1000).toLocaleString(undefined, {dateStyle: 'medium', timeStyle: 'short'});
 const LIMIT = 'This records the answer only. It does not show that the task is closed or that the work is done.';
 
-// Plain words for a decision, shared by the Deck and the Brief card.
-export function answerWords({state, answer, ask, item}) {
-  if (!answer) throw new Unknown('No verified decision to describe');
-  const choice = answer.action === 'later' ? 'Later' : answer.optionLabel, signed = `Signed by ${answer.actor} on ${localTime(answer.recordedAt)} for version ${ask.itemRevision}.`;
-  if (state === 'HISTORY') return {headline: `Earlier answer: ${choice}`, detail: `${signed} The question is now at version ${item.revision}, so this answer is history and does not count for that version.`, limit: LIMIT};
+// Plain words for a decision, shared by the Deck and the Brief card. No signer,
+// receipt or signed content is shown.
+export function decisionWords({state, action, option, recordedAt, signedRevision, revision, by = ''}) {
+  const choice = action === 'later' ? 'Later' : option, signed = `Signed ${by && `by ${by} `}on ${localTime(recordedAt)} for version ${signedRevision}.`;
+  if (state === 'HISTORY') return {headline: `Earlier answer: ${choice}`, detail: `${signed} The question is now at version ${revision}, so this answer is history and does not count for that version.`, limit: LIMIT};
   if (state === 'LATER') return {headline: 'Saved for later', detail: `${signed} The question stays open.`, limit: ''};
   return {headline: `Answered: ${choice}`, detail: signed, limit: LIMIT};
+}
+export function answerWords({state, answer, ask, item}) {
+  if (!answer) throw new Unknown('No verified decision to describe');
+  return decisionWords({state, action: answer.action, option: answer.optionLabel, recordedAt: answer.recordedAt, signedRevision: ask.itemRevision, revision: item.revision, by: answer.actor});
 }

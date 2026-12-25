@@ -1,5 +1,6 @@
 import {snapshotPrivacy} from './snapshot-privacy.mjs';
 import {readSelection} from '../deck/handoff.mjs';
+import {signedWords} from './signed-answers.mjs';
 
 // Opt-in projection for sources a deployment designates as controlled. It
 // redacts them before any panel holds the row and says whether one exact
@@ -120,8 +121,8 @@ export function heldReason(row,stale,now=Date.now()){
 // Signing inside the card would print the private question on Today.
 export const handoffOnly=adapter=>async row=>{
   const deps=await adapter(row);
-  if(deps?.signed)throw Object.assign(Error('Already signed'),{controlledReason:deps.signed.state==='HISTORY'?
-    'Held · a signed answer exists for an earlier version of this question':'Decision recorded · open the Deck for its receipt'});
+  if(deps?.signed&&!deps.handoff)throw Object.assign(Error('Already signed'),{controlledReason:signedWords(deps.signed)?.state==='HISTORY'?
+    'Held · a signed answer exists for an earlier version of this question'+(deps.preparing?' · the new request is being prepared':''):'Decision recorded · open the Deck for its receipt'});
   if(!deps?.handoff)throw Object.assign(Error('Signed handoff required'),{controlledReason:'Held · signing is off on this site'});
   return {handoff:deps.handoff};
 };
@@ -137,6 +138,7 @@ export function linkExpiry(href,row){
 export function refusalText(error){
   if(typeof error?.controlledReason==='string')return error.controlledReason;
   if(error?.code==='answer-unknown')return 'Held · an earlier answer could not be ruled out';
+  if(error?.code==='preparing')return 'Being prepared · this version has no signing request yet';
   if(error?.code==='expired')return 'Expired · the signing request has ended';
   if(['changed','superseded'].includes(error?.code))return 'Held · the signing request does not match this source revision';
   return 'Held · no verified signing request for this source revision';

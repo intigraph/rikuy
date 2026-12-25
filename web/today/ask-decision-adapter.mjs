@@ -1,8 +1,8 @@
-import {requestBatchKind} from './request-batch.mjs';
+import {requestBatchKind, awaitsRequest, preparing} from './request-batch.mjs';
 import {handoffUrl, cardRequest} from '../deck/handoff.mjs';
 import {scope,readRequest as decodeRequest} from '../deck/model.mjs';
 import {identity as enrolledIdentity} from '../deck/evidence.mjs';
-import {readStatus} from '../deck/answer-status.mjs';
+import {MAX_ASKS, isSignedStatus, signedWords} from './signed-answers.mjs';
 import {webauthnSigner} from '../deck/sign.mjs';
 import {PendingWrite} from '../deck/pending.mjs';
 import {PendingStore} from '../deck/storage.mjs';
@@ -27,10 +27,10 @@ import {PendingStore} from '../deck/storage.mjs';
 //   boundary,          Deck graph/item boundary
 //   readRequest,       admitted curator read: async row => request/answer bundle
 //   transport,         attested-write {challenge, commit, receipt, readback}
-//   readAnswers,       optional, for handoff cards: async requestIds => a Map
-//                      from request ID to its DeckReader bundle. Cards drawn
-//                      together share one call. A missing entry is UNKNOWN.
-//                      Without it a card offers the link and claims no answer.
+//   readAnswers,       optional, for handoff cards: a signedAnswersReader. It
+//                      takes Ask IRIs, never request IDs. Cards drawn together
+//                      share one call. A missing entry is UNKNOWN. Without it
+//                      a card offers the link and claims no answer.
 //   availabilityNote,  optional plain-text note on a signing handoff card
 //   openStore,         optional; defaults to the Deck PendingStore
 // }
@@ -48,11 +48,11 @@ const refuse = key => Object.freeze({enabled: false, reason: NOT_ADMITTED[key]})
 const fn = (value, ...names) => !!value && names.every(name => typeof value[name] === 'function');
 
 // One read for the cards that are drawn together, never one read per card.
-const BATCH_MS = 20, BATCH_IDS = 50;
+const BATCH_MS = 20;
 function batched(read) {
   let open;
   return async id => {
-    if (!open || open.ids.size >= BATCH_IDS) {
+    if (!open || open.ids.size >= MAX_ASKS) {
       const batch = open = {ids: new Set()};
       batch.reply = new Promise(resolve => setTimeout(resolve, BATCH_MS)).then(() => {
         if (open === batch) open = undefined;
@@ -61,7 +61,7 @@ function batched(read) {
     }
     open.ids.add(id);
     const found = await open.reply;
-    if (!(found instanceof Map) || !found.has(id)) throw new Error('Answer read does not cover this request');
+    if (!(found instanceof Map) || !found.has(id)) throw new Error('Answer read does not cover this Ask');
     return found.get(id);
   };
 }
@@ -81,46 +81,59 @@ export function makeAskDecisionAdapter(deployment = {}) {
   if (!problem && !foreign && !fn(transport, 'challenge', 'commit', 'receipt', 'readback')) problem = 'transport';
   if (!problem) {try {b = scope(boundary);} catch {problem = 'boundary';}}
   const answersFor = typeof readAnswers === 'function' ? batched(readAnswers) : null;
+  // The one curated request for this Ask as {row, id, revision, ...}, or null
+  // when a complete read found none.
+  const currentRequest = async (row, today) => {
+    let requestRow;
+    if (today) {
+      const batch = await today.requests(), found = [];
+      if (batch.graph !== b.requestGraph) throw new Error('Foreign request batch graph');
+      for (const value of batch.rows) {
+        const kind = requestBatchKind(value, row.item);
+        if (kind === 'ignore') continue;
+        try {
+          const {requestId, revision, revisionIri, manifest, ...rest} = value;
+          if (Object.keys(rest).length) throw new Error('Unexpected request batch fields');
+          const candidate = {graph: b.requestGraph, requestId, currentRevision: revision, revisionIri, manifest, complete: true};
+          if (decodeRequest(candidate, b).seed === row.item) found.push(candidate);
+        } catch (error) {if (kind === 'ask') throw error;}
+      }
+      if (found.length > 1) throw new Error('Request batch ambiguous');
+      requestRow = found[0] ?? null;
+    } else {
+      const bundle = await readRequest(Object.freeze({...row}));
+      requestRow = bundle?.complete === true && bundle.requestRow === null ? null : bundle?.requestRow;
+    }
+    return requestRow === null ? null : {...decodeRequest(requestRow, b), row: requestRow};
+  };
   let writer;
   return async (row,today) => {
     if (problem) return refuse(problem);
     if (row?.kind !== 'ask') return refuse('ask');
     if (foreign) {
-      let bundle;
-      if(today){
-        const batch=await today.requests(),found=[];
-        if(batch.graph!==b.requestGraph)throw new Error('Foreign request batch graph');
-        const rows=batch.rows;
-        for(const value of rows){
-          const kind=requestBatchKind(value,row.item);
-          if(kind==='ignore')continue;
-          try {
-            const {requestId,revision,revisionIri,manifest,...rest}=value;
-            if(Object.keys(rest).length)throw new Error('Unexpected request batch fields');
-            const requestRow={graph:b.requestGraph,requestId,currentRevision:revision,revisionIri,manifest,complete:true};
-            const decoded=decodeRequest(requestRow,b);
-            if(decoded.seed===row.item)found.push(requestRow);
-          } catch(error) {if(kind==='ask')throw error;}
-        }
-        if(found.length!==1)throw new Error('Request batch missing or ambiguous');
-        bundle={requestRow:found[0]};
-      }else bundle = await readRequest(Object.freeze({...row}));
-      if (readAnswers !== undefined) {
-        let status;
-        try {
-          const curated = decodeRequest(bundle?.requestRow, b), observed = await answersFor(curated.id);
-          status = await readStatus(observed, b, who);
-          if (JSON.stringify(status.ask) !== JSON.stringify(curated) || status.ask.seed !== row.item) throw new Error('Answer read is for another request');
-          if (status.item.revision !== Number(row.revision)) throw new Error('Answer read and card show different revisions');
-        } catch (error) {
-          // A request that no longer fits the card has its own clearer refusal.
-          cardRequest(bundle?.requestRow, b, row);
-          throw Object.assign(new Error('Signed answer UNKNOWN', {cause: error}), {code: 'answer-unknown', reason: NOT_ADMITTED.answer});
-        }
-        if (status.state !== 'WAITING') return Object.freeze({signed: status, boundary: b});
+      // The request and the answer are separate facts. Neither read can hide or
+      // stand in for the other, and only a current request can give a link.
+      const [current, status] = await Promise.all([
+        currentRequest(row, today).then(value => ({value}), error => ({error})),
+        answersFor?.(row.item).then(value => isSignedStatus(value) && value.ask === row.item && value.state !== 'unknown' &&
+          value.revision === Number(row.revision) ? value : null, () => null)
+      ]);
+      let {error} = current, handoff;
+      if (!error) try {
+        if (awaitsRequest(row, current.value)) throw preparing(row);
+        if (!current.value) throw new Error('Request missing');
+        const request = cardRequest(current.value.row, b, row);
+        handoff = Object.freeze({url: handoffUrl(who.origin, request), ...(typeof deployment.availabilityNote === 'string' && deployment.availabilityNote ? {availabilityNote: deployment.availabilityNote} : {})});
+      } catch (refusal) {error = refusal;}
+      if (status === undefined) {if (error) throw error; return Object.freeze({handoff});}
+      if (status === null) {
+        if (error?.code === 'preparing') throw Object.assign(error, {reason: `${error.reason} · ${NOT_ADMITTED.answer}`});
+        throw error ?? Object.assign(new Error('Signed answer UNKNOWN'), {code: 'answer-unknown', reason: NOT_ADMITTED.answer});
       }
-      const request = cardRequest(bundle?.requestRow, b, row);
-      return Object.freeze({handoff: Object.freeze({url: handoffUrl(who.origin, request), ...(typeof deployment.availabilityNote === 'string' && deployment.availabilityNote ? {availabilityNote: deployment.availabilityNote} : {})})});
+      if (!signedWords(status)) {if (error) throw error; return Object.freeze({handoff});}
+      // One request takes one decision, so a used request gives no second link.
+      const used = status.answer || status.later && status.later.requestId === current.value?.id && status.later.requestRevision === current.value.revision;
+      return Object.freeze({signed: status, preparing: !status.answer && error?.code === 'preparing', ...(handoff && !used ? {handoff} : {})});
     }
     if (!writer) {
       let store;
