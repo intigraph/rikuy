@@ -53,7 +53,8 @@ These are UNKNOWN, never "not answered":
 
 - an incomplete, cut-short or failed read;
 - an item read that is older than the request;
-- a Brief card and an answer read that show different revisions;
+- a Brief card and an answer read that show different revisions, whichever is
+  newer. This also holds for a card on the signing origin;
 - two choices for one revision, or two decisions for one request;
 - a receipt for a choice or a Later that is missing, unreadable, unverified, or
   for another signer or Ask;

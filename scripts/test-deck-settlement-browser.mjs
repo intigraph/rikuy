@@ -8,7 +8,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const browser = await chromium.launch({executablePath: process.env.RIKUY_BROWSER_EXECUTABLE || undefined,
   headless: process.env.RIKUY_BROWSER_HEADED !== '1', args: ['--no-sandbox', '--disable-dev-shm-usage']});
 try {
-  for (const mode of ['storage-failure', 'draft', 'uncertain', 'signed', 'accepted', 'lost-response', 'no-port', 'no-target', 'later', 'answered', 'closed', 'history', 'expired-answer', 'expired', 'conflict', 'forged', 'today-card', 'mismatched-card', 'adapter-card', 'adapter-mismatch']) {
+  for (const mode of ['storage-failure', 'draft', 'uncertain', 'signed', 'accepted', 'lost-response', 'no-port', 'no-target', 'later', 'answered', 'closed', 'history', 'expired-answer', 'expired', 'conflict', 'forged', 'today-card', 'mismatched-card', 'newer-card', 'history-card', 'adapter-card', 'adapter-mismatch']) {
     const context = await browser.newContext(process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted' ? {viewport: {width: 1280, height: 720}, recordVideo: {dir: process.env.RIKUY_SETTLEMENT_DEMO_DIR, size: {width: 1280, height: 720}}} : {viewport: {width: 390, height: 844}, isMobile: true, hasTouch: true}), page = await context.newPage(), errors = [], blocked = [];
     page.on('pageerror', e => errors.push(e.message));
     await context.route('**/*', async route => {
@@ -22,7 +22,7 @@ try {
     await page.goto('https://sign.example.test/');
     await page.evaluate(async mode => {
       const f = await import('/tests/deck-fixture.mjs'), m = await import('/web/deck/model.mjs'), {mount} = await import('/web/deck/view.mjs');
-      const adapterMode = mode.startsWith('adapter-'), today = mode === 'today-card' || mode === 'mismatched-card' || adapterMode;
+      const adapterMode = mode.startsWith('adapter-'), today = ['today-card', 'mismatched-card', 'newer-card', 'history-card'].includes(mode) || adapterMode;
       const boundary = today ? {...f.boundary, itemPrefix: 'https://seeds.local/item/', itemGraph: 'https://seeds.local/project/aegis'} : f.boundary;
       const ask = {...f.ask, ...(today ? {seed: boundary.itemPrefix + 'aegis-fixture'} : {}), settlement: {target: boundary.itemPrefix + 'aegis-linked', targetRevision: 12}};
       if (mode === 'no-target') delete ask.settlement;
@@ -38,10 +38,10 @@ try {
         reconcile: async () => ({state: 'ACCEPTED', proposal: JSON.parse(evidence.row.manifest), proof: {receiptIri: evidence.row.receiptIri}}),
         acknowledge: async () => {pending = null;}
       };
-      const signed = ['answered', 'closed', 'history', 'expired-answer', 'conflict', 'forged'].includes(mode);
+      const signed = ['answered', 'closed', 'history', 'expired-answer', 'conflict', 'forged', 'newer-card', 'history-card'].includes(mode);
       if (signed) {
         const answer = (operationId, optionLabel) => f.evidence(m.buildProposal({boundary, ask, signer: f.who.signer, now: 1900000000, action: {operationId, action: 'choose', optionLabel, comment: ''},
-          freshItem: f.freshItem, freshTarget: {graph: boundary.itemGraph, seed: ask.settlement.target, revision: 12}}));
+          freshItem: {...f.freshItem, graph: boundary.itemGraph, seed: ask.seed}, freshTarget: {graph: boundary.itemGraph, seed: ask.settlement.target, revision: 12}}));
         evidence = await answer('a'.repeat(64), 'Yes');
         if (mode === 'conflict') second = await answer('c'.repeat(64), 'No');
         if (mode === 'forged') evidence.response.verified = false;
@@ -49,13 +49,14 @@ try {
       const deps = {enabled: true, boundary, identity: f.who, writer,
         nativeSettlement: mode === 'no-port' ? undefined : native, now: () => mode.startsWith('expired') ? ask.expiresAt : 1900000000,
         read: async () => ({complete: true, requestRow: {graph: boundary.requestGraph, requestId: ask.id, currentRevision: ask.revision, revisionIri: m.revisionIri(ask), manifest: m.requestPublication(ask, boundary).datums[1].o.value, complete: true},
-          freshItem: {...f.freshItem, graph: boundary.itemGraph, seed: ask.seed, ...(mode === 'history' ? {revision: 8} : mode === 'closed' ? {revision: 8, status: 'urn:closed'} : {})},
+          freshItem: {...f.freshItem, graph: boundary.itemGraph, seed: ask.seed, ...(['history', 'newer-card', 'history-card'].includes(mode) ? {revision: 8} : mode === 'closed' ? {revision: 8, status: 'urn:closed'} : {})},
           ...(ask.settlement ? {freshTarget: {graph: boundary.itemGraph, seed: ask.settlement.target, revision: 12}} : {}),
           rows: [evidence, second].filter(Boolean).map(e => ({row: e.row, receipt: e.response}))})};
       if (today) {
         const {mountAskDecision} = await import('/web/today/ask-decisions.mjs');
         const row = {kind: 'ask', item: ask.seed, revision: ask.itemRevision, unblocks: ask.settlement.target, expires: new Date(ask.expiresAt * 1000).toISOString()};
         if (mode === 'mismatched-card' || mode === 'adapter-mismatch') row.unblocks = boundary.itemPrefix + 'aegis-other';
+        if (mode === 'history-card') row.revision = 8;
         let adapter = async () => deps;
         if (adapterMode) {
           // The real factory composes the Deck PendingWrite; no authenticator is touched here.
@@ -66,14 +67,15 @@ try {
             transport: {challenge: refused, commit: refused, receipt: refused, readback: refused}});
         }
         try {await mountAskDecision(document.querySelector('main'), row, adapter);}
-        catch (e) {if (mode !== 'mismatched-card' && mode !== 'adapter-mismatch') throw e; document.querySelector('main').textContent = 'Mismatched card refused';}
+        catch (e) {if (mode === 'newer-card') document.querySelector('main').textContent = e.reason;
+          else if (mode !== 'mismatched-card' && mode !== 'adapter-mismatch') throw e; else document.querySelector('main').textContent = 'Mismatched card refused';}
       } else if (mode.startsWith('expired')) {
         const {mountDeck} = await import('/web/deck/selected.mjs'), {handoffUrl} = await import('/web/deck/handoff.mjs');
         await mountDeck(document.querySelector('main'), deps, handoffUrl(location.origin, ask, 1900000000));
       } else await mount(document.querySelector('main'), deps);
     }, mode);
     const shown = {answered: ['answered', /^Answered: Yes\. .*does not show that the task is closed/], closed: ['history', /^Earlier answer: Yes\. .*for version 7\./],
-      'expired-answer': ['answered', /^Answered: Yes\./], history: ['history', /^Earlier answer: Yes\. .*for version 7\. .*now at version 8, so this answer is history/],
+      'expired-answer': ['answered', /^Answered: Yes\./], 'history-card': ['history', /^Earlier answer: Yes\. .*now at version 8/], history: ['history', /^Earlier answer: Yes\. .*for version 7\. .*now at version 8, so this answer is history/],
       expired: ['expired', /expired at/], conflict: ['unverified', /^UNKNOWN/], forged: ['unverified', /^UNKNOWN/]}[mode];
     if (shown) {
       const status = page.getByRole('status'), box = await status.boundingBox();
@@ -119,11 +121,12 @@ try {
       console.log('PASS admitted adapter fixture mounts Today card through mountAskDecision; no signing or writes');
       await context.close(); continue;
     }
-    if (mode === 'mismatched-card' || mode === 'adapter-mismatch') {
+    if (mode === 'mismatched-card' || mode === 'adapter-mismatch' || mode === 'newer-card') {
+      if (mode === 'newer-card') assert.equal(await page.locator('main').innerText(), 'Answer UNKNOWN · this card shows version 7, but the answer read found version 8');
       assert.equal(await page.locator('button').count(), 0);
       assert.deepEqual(await page.evaluate(() => window.calls), {send: 0, read: 0, sign: 0});
       assert.deepEqual(errors, []); assert.deepEqual(blocked, []);
-      console.log('PASS mismatched Today card: no signing controls or writes');
+      console.log(`PASS ${mode}: no signing controls or writes`);
       await context.close(); continue;
     }
     if (process.env.RIKUY_SETTLEMENT_DEMO_DIR && mode === 'accepted') await page.waitForTimeout(1000);

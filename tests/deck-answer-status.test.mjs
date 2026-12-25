@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {answerStatus, answerWords, readStatus} from '../web/deck/answer-status.mjs';
+import {requestPublication} from '../web/deck/model.mjs';
 import {handoffUrl} from '../web/deck/handoff.mjs';
 import {makeAskDecisionAdapter, NOT_ADMITTED} from '../web/today/ask-decision-adapter.mjs';
+import {mountAskDecision} from '../web/today/ask-decisions.mjs';
 import {handoffOnly, refusalText} from '../web/today/controlled-asks.mjs';
 import {signedDecision, execution} from '../web/today/outcome/model.mjs';
 import {signedWords} from '../web/today/signed-answers.mjs';
@@ -166,6 +168,19 @@ test('a private card reports a signed answer without its text', async () => {
     await assert.rejects(handoffOnly(today({decisions: [yes], ...options}))({...open, revision}), error => text.test(refusalText(error)) && !refusalText(error).includes('Yes'));
   assert.deepEqual(Object.keys(await handoffOnly(today({decisions: [yes], revision: 8, r: renewed}))({...open, revision: 8})), ['handoff']);
   await assert.rejects(handoffOnly(today({change: () => {throw Error('Yes');}}))(card), error => refusalText(error) === 'Held · an earlier answer could not be ruled out');
+});
+
+test('a card on the signing origin refuses an answer read at another revision', async () => {
+  const b = {...boundary, itemPrefix: 'https://seeds.local/item/', itemGraph: 'https://seeds.local/project/aegis'}, r = {...ask, seed: 'https://seeds.local/item/example'};
+  const item = {...freshItem, graph: b.itemGraph, seed: r.seed}, {row, response} = await evidence(make({boundary: b, ask: r, freshItem: item}));
+  const mounted = (cardRevision, revision) => mountAskDecision({}, {kind: 'ask', item: r.seed, revision: cardRevision}, async () => ({enabled: true, boundary: b, identity: who,
+    read: async () => ({complete: true, rows: [{row, receipt: response}], freshItem: {...item, revision},
+      requestRow: {...requestRow(ask), manifest: requestPublication(r, b).datums[1].o.value}})}));
+  // The read is newer than the card, or older. Neither is the answer to this card.
+  for (const [shown, read] of [[7, 8], [8, 7]])
+    await assert.rejects(mounted(shown, read), error => error.code === 'answer-unknown' && error.reason === `Answer UNKNOWN · this card shows version ${shown}, but the answer read found version ${read}`);
+  // At one revision the check passes, and only the missing page stops the card.
+  for (const revision of [7, 8]) await assert.rejects(mounted(revision, revision), TypeError);
 });
 
 test('a changed second target keeps the answer and drops the link to work', async () => {

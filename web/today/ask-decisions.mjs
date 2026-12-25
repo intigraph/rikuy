@@ -52,9 +52,12 @@ export async function mountAskDecision(root, row, adapter, onAnswers) {
     // Target and deadline bound a new signature. A verified answer needs neither.
     const decided = bundle.rows?.length > 0 && (await readStatus(bundle, b, deps.identity)).state !== 'WAITING';
     if (!decided && r.seed === row.item && awaitsRequest(row, r, deps.now?.())) throw preparing(row);
+    // The card and the answer read must show the same Ask revision, in both directions.
+    if (decided && r.seed === row.item && bundle.freshItem.revision !== Number(row.revision)) throw Object.assign(Error('Answer read and card show different revisions'),
+      {code: 'answer-unknown', reason: `Answer UNKNOWN · this card shows version ${row.revision}, but the answer read found version ${bundle.freshItem.revision}`});
     if (b.itemGraph !== GRAPH || b.itemPrefix !== 'https://seeds.local/item/' || r.seed !== row.item ||
-        (decided ? bundle.freshItem.revision < Number(row.revision) : r.itemRevision !== Number(row.revision) ||
-        (r.settlement && r.settlement.target !== row.unblocks) || (row.expires !== undefined && r.expiresAt !== Date.parse(row.expires) / 1000))) throw Object.assign(Error('Curated decision does not match the displayed Ask'), {reason: 'Decision refused · the curated request does not match this card'});
+        (!decided && (r.itemRevision !== Number(row.revision) ||
+        (r.settlement && r.settlement.target !== row.unblocks) || (row.expires !== undefined && r.expiresAt !== Date.parse(row.expires) / 1000)))) throw Object.assign(Error('Curated decision does not match the displayed Ask'), {reason: 'Decision refused · the curated request does not match this card'});
     return bundle;
   };
   // Do not display signing controls until the exact card/request binding reads.
