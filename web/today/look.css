@@ -96,6 +96,7 @@ footer{color:var(--c-dim)}
      shows the rest, like the page status. */
   .needs-you .source-status,.ask-order{font-size:.6875rem;line-height:1.35;margin:0 0 2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   .needs-you .source-status:focus-within,.needs-you .source-status:hover,.ask-order:focus,.ask-order:hover{white-space:normal;overflow:visible}
+  #asks-status a[href="#remaining-decisions"]{display:inline-flex;align-items:center;min-height:24px;vertical-align:middle}
   .ask-order{margin-bottom:4px}
   .ask-order:focus-visible{outline:3px solid var(--c-ask);outline-offset:2px}
   .ask{padding:6px 8px;margin:0 0 4px}

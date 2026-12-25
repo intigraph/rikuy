@@ -114,6 +114,8 @@ describe('Needs you summary on a phone',{skip},()=>{
     test('the keyboard reaches the section, its evidence and back at '+at,async()=>{
       const {page,done}=await open(size,[...gates(6),...asks(3)]);
       const link=page.getByRole('link',{name:'8 more decisions'});
+      assert.match(await page.locator('#ask-order').innerText(),/We feature the highest-ranked direct question first\. All other questions and work follow in priority order\./);
+      if(size[0]<600)assert.ok((await link.boundingBox()).height>=24);
       await link.focus();
       assert.ok(await link.evaluate(n=>{const s=getComputedStyle(n);return s.outlineStyle!=='none'&&parseFloat(s.outlineWidth)>=2;}),'focus ring on the link');
       await page.keyboard.press('Enter');

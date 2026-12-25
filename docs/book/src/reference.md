@@ -191,7 +191,9 @@ owner, priority, status and age stay visible.
   the link, and a tap checks the expiry once more.
 - **Groups.** Today features the most urgent question. The count beside it
   takes you to the remaining decisions. Related cards share a group label and
-  total across both lists. Each has its own source, request and signing link.
+  total across both lists. In the remaining list, related cards stay together
+  at the position of the first group member. Each has its own source, request
+  and signing link.
 - **Mistakes.** An entry with a bad field, or a source listed twice, stays private
   and held. An entry with no usable item IRI stops Today from starting any reader.
 

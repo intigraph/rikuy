@@ -313,8 +313,8 @@ export function renderAsks(view,reason,at,stale){
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
-  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Direct questions come first. Other items follow in the same order.`+
-    (view.rows.some(row=>row.controlled?.group)?' Related private decisions share a group label.':'');
+  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. We feature the highest-ranked direct question first. All other questions and work follow in priority order.`+
+    (view.rows.some(row=>row.controlled?.group)?' In the remaining list, related private decisions stay together at the position of the first group member.':'');
   const cardFor=(row,index)=>{
     // A controlled card is checked again on every source read, never kept.
     const key=JSON.stringify(row.controlled?[row,at,!!stale]:row),cached=decisionCards.get(row.item||row.id);

@@ -110,6 +110,7 @@ try{
       rules:[rule('one',{group:'g',groupLabel:'Release approvals'}),rule('two',{group:'g'})]});
     await status(card('one'),/^Ready/);await status(card('two'),/^Ready/);
     assert.equal(await page.locator('.ask[data-controlled]').count(),2,'one card per source');
+    assert.match(await page.locator('#ask-order').textContent(),/related private decisions stay together at the position of the first group member/);
     const group=page.getByRole('group',{name:'Release approvals'});
     assert.equal(await group.locator('.ask').count(),2);
     assert.equal(await page.locator('#ask-top .ask').count(),1);
