@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {NS, sha256, utf8} from '../web/deck/value.mjs';
 import {readerTransport} from '../web/deck/reader.mjs';
 import {isSignedStatus, signedAnswersReader, signedWords} from '../web/today/signed-answers.mjs';
 import {statusDecision, latest} from '../web/today/outcome/model.mjs';
@@ -91,9 +92,11 @@ test('a current choice or Later needs its own verified receipt', async () => {
       assert.equal(statusDecision(card, found, 1900000002000), null, `${kind}: ${name} is never "Verified signed"`);
     }
   }
-  // The row says Later, but the receipt under its nonce signed a choice.
-  const relabelled = {row: {...later.row}, response: structuredClone((await decide(ask, {operation: 'c'})).response)};
-  assert.equal((await one([relabelled])).state, 'unknown');
+  // The row says Later, but its verified receipt signed a choice, a comment, or a Later that names an option.
+  const receiptOf = async changes => structuredClone((await decide(ask, {operation: 'c', ...changes})).response), named = await receiptOf({action: 'later'});
+  named.receipt.challenge.proposal.datums.push({s: later.row.decision, p: NS + 'optionLabel', o: {kind: 'str', value: 'Yes'}});
+  named.receipt.content_hash = 'sha256:' + await sha256(utf8(JSON.stringify(named.receipt.challenge)));
+  for (const response of [await receiptOf({}), await receiptOf({action: 'comment', optionLabel: null}), named]) assert.equal((await one([{row: later.row, response}])).state, 'unknown');
 });
 
 test('an incomplete reply or an unproven graph makes every Ask unknown', async () => {
