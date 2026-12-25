@@ -11,7 +11,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.011, "truncated": false},
         {"status": 200, "seconds": 0.012, "truncated": false},
@@ -34,7 +34,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.021, "truncated": false},
         {"status": 200, "seconds": 0.022, "truncated": false},
@@ -57,7 +57,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.031, "truncated": false},
         {"status": 200, "seconds": 0.032, "truncated": false},
@@ -80,7 +80,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.041, "truncated": false},
         {"status": 200, "seconds": 0.042, "truncated": false},
@@ -103,7 +103,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.051, "truncated": false},
         {"status": 200, "seconds": 0.052, "truncated": false},
@@ -126,7 +126,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.061, "truncated": false},
         {"status": 200, "seconds": 0.062, "truncated": false},
@@ -149,7 +149,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.071, "truncated": false},
         {"status": 200, "seconds": 0.072, "truncated": false},
@@ -172,7 +172,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.081, "truncated": false},
         {"status": 200, "seconds": 0.082, "truncated": false},
@@ -195,7 +195,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.091, "truncated": false},
         {"status": 200, "seconds": 0.092, "truncated": false},
@@ -218,7 +218,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.101, "truncated": false},
         {"status": 200, "seconds": 0.102, "truncated": false},
@@ -241,7 +241,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.111, "truncated": false},
         {"status": 200, "seconds": 0.112, "truncated": false},
@@ -264,7 +264,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.121, "truncated": false},
         {"status": 200, "seconds": 0.122, "truncated": false},
@@ -287,7 +287,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.131, "truncated": false},
         {"status": 200, "seconds": 0.132, "truncated": false},
@@ -310,7 +310,7 @@
         "tag": "synthetic-registry",
         "sha": "0000000000000000000000000000000000000000"
       },
-      "rollback": "synthetic rollback",
+      "rollback": "synthetic-registry-rollback",
       "samples": [
         {"status": 200, "seconds": 0.141, "truncated": false},
         {"status": 200, "seconds": 0.142, "truncated": false},

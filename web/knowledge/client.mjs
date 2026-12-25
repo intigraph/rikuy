@@ -1,5 +1,7 @@
 import {localTime} from '../today/local-time.mjs';
-import {readWatches} from './watches.mjs';
+import {WATCHES,readWatches,watchDefinition} from './watches.mjs';
+import {readCostPasses} from '../today/read-cost.mjs';
+import {matchesRegistration} from '../today/watches/model.mjs';
 import {readPRFlow} from './pr-flow.mjs';
 import {GRAPH,Unknown,registryProof,queryRows,validatePanel,windowParams,summarize} from './model.mjs';
 
@@ -49,7 +51,9 @@ export class KnowledgeClient {
       if(!this.active||generation!==this.generation)return;
       // Distinct queries are not an atomic store snapshot. Never invent a
       // snapshot tx for the future offline-decision contract.
-      const watches=await readWatches({config:this.config,request:(...args)=>this.read(...args),signal:ctl.signal,now:this.now()});
+      const watch=watchDefinition(WATCHES[0]),admission=this.config.watches;
+      const admitted=admission?.enabled&&readCostPasses(admission.readCostReceipt,watch.name)&&await matchesRegistration(watch);
+      const watches=await readWatches({config:admitted?this.config:{},request:(...args)=>this.read(...args),signal:ctl.signal,now:this.now()});
       const prFlow=await readPRFlow({config:this.config,request:(url,options)=>this.request(url,options),signal:ctl.signal,now:this.now()});
       if(this.config.prFlow?.enabled&&prFlow.state!=='observed')failed=true;
       if(!this.active||generation!==this.generation)return;
@@ -89,7 +93,8 @@ export class KnowledgeClient {
     if(!this.config.enabled){this.status('Preview · Live updates are off on this page.');return;}
     const endpoint=new URL(this.config.endpoint);
     if(endpoint.protocol!=='https:'||endpoint.username||endpoint.password||endpoint.pathname!=='/'||endpoint.search||endpoint.hash)throw new Unknown('HTTPS reader origin required');
-    if(!this.config.sourceVersion||!this.config.registration||!this.config.readCostReceipt)throw new Unknown('Production source/coverage/read-cost receipts required');
+    if(!this.config.sourceVersion||!this.config.registration
+      ||!Object.values(this.definitions).every(({name})=>readCostPasses(this.config.readCostReceipt,name)))throw new Unknown('Production source/coverage/read-cost receipts required');
     this.active=true;this.generation++;return this.tick();
   }
   pause(){

@@ -56,7 +56,7 @@ every current name and no evidence. For each reader, fill in:
 | `servedRevision` | Full commit SHA of the Rikuy build that was measured |
 | `measuredAt` | UTC time, such as `2026-01-31T09:00:00Z` |
 | `registration` | `tag` and the full commit `sha` that registered the query |
-| `rollback` | How to undo the registration, and which earlier query stays registered |
+| `rollback` | How to undo the registration, and which earlier query stays registered. Name the rollback tag (`...-rollback`), or say in a sentence what to revert, remove or restore. A placeholder such as `x` or `TBD` counts as missing |
 | `samples` | Exactly ten runs, in order, including any that failed |
 
 Each sample has the HTTP `status`, the elapsed `seconds` for the whole response,
@@ -74,6 +74,25 @@ parameters the page sends. Never retry a failed run or replace it.
 
 p50 is the mean of the fifth and sixth fastest runs. Neither p50 nor max is
 reported unless all ten runs succeeded.
+
+## Use the packet as the read-cost receipt
+
+The Watches panel and the Knowledge page take the printed packet itself, as JSON,
+for `readCostReceipt`. Text such as an approval note is refused. Before the first
+request, the reader checks that the packet is `measured` and has exactly one row
+for its query: PASS, ten runs, p50 and max under 1 second. A failed row for
+another query does not matter.
+
+- **Watches** reads `daily_brief_watch_semweb_v1`. It also hashes the query it is
+  about to send and refuses if that differs from the recorded registration SHA.
+- **Knowledge** needs a row for every query in
+  `web/knowledge/query-definitions.json`. This script does not list those queries,
+  so no packet it prints can turn that page on yet.
+
+A deployment that still has a text receipt shows Watches as UNKNOWN until it
+supplies a passing packet.
+
+## Limits
 
 The check trusts what the file says. It cannot tell whether a file labelled
 `measured` came from a real run, or whether a registration was applied, so a
