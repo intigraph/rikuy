@@ -11,6 +11,7 @@ import {buildProposal, canonicalProposal, operationIri, requestPublication, read
 import {admittedChallenge, readAnswer, disposition, readbackProof} from '../web/deck/evidence.mjs';
 import {DeckReader, readerDefinitions, readerRows, NATIVE_PROVENANCE_NS} from '../web/deck/reader.mjs';
 import {verifySeedsAnswer} from './admission/verify-seeds-answer.mjs';
+import {VERIFIER_BUNDLE} from './admission/verifier-bundle.mjs';
 import {settlementBinding} from '../web/deck/settlement.mjs';
 import {nativeLibraries, nativeSearchPaths} from './admission/native-libraries.mjs';
 const cli = process.env.QUIPU_CLI, artifacts = process.env.QUIPU_ARTIFACTS;
@@ -168,7 +169,7 @@ try {
           const nativeProfile = {endpoint, graph: boundary.itemGraph, audit_location: 'project', store_id: state.who.audience,
             machine_principal: 'fixture-settler', custody_directory: custody, custody_uid: process.getuid(),
             writer_credential_file: null, code_root: source, node: {path: process.execPath, sha256: sha(readFileSync(process.execPath))},
-            assets: Object.fromEntries(['scripts/verify-seeds-answer.mjs', 'scripts/admission/verify-seeds-answer.mjs', 'web/deck/value.mjs', 'web/deck/model.mjs', 'web/deck/evidence.mjs', 'web/deck/reader.mjs', 'web/deck/settlement.mjs'].map(name => [name, sha(readFileSync(join(source, name)))])),
+            assets: Object.fromEntries(VERIFIER_BUNDLE.map(name => [name, sha(readFileSync(join(source, name)))])),
             reader: {...profile, endpoint}, tls_ca: null};
           writeFileSync(fixturePath, JSON.stringify({profile: nativeProfile, binding: dto.binding, ca: certificate}), {mode: 0o600});
           await new Promise((resolve, reject) => execFile(process.env.SEEDS_NATIVE_PORT_TEST,

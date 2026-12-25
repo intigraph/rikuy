@@ -6,9 +6,8 @@ import {boundary, who, memory} from './deck-fixture.mjs';
 const row = Object.freeze({kind: 'ask', item: boundary.itemPrefix + '1'});
 const environment = {secure: true, origin: who.origin, credentials: {get: async () => {throw Error('no signing in this test');}}};
 const transport = {challenge: async () => {}, commit: async () => {}, receipt: async () => {}, readback: async () => {}};
-const nativeSettlement = {settle: async () => {}, reconcile: async () => {}};
 const readRequest = async () => ({complete: true});
-const admitted = {identity: who, environment, boundary, readRequest, transport, nativeSettlement, openStore: async () => memory()};
+const admitted = {identity: who, environment, boundary, readRequest, transport, openStore: async () => memory()};
 
 test('the public build (no deployment) refuses with a stated reason', async () => {
   for (const deployment of [undefined, null, {}]) {
@@ -26,8 +25,6 @@ test('each missing admission refuses with its own reason and never opens a store
     [{environment: {secure: true, origin: who.origin}}, 'origin'],
     [{readRequest: undefined}, 'curator'],
     [{transport: {challenge: transport.challenge}}, 'transport'],
-    [{nativeSettlement: undefined}, 'settlement'],
-    [{nativeSettlement: {settle: nativeSettlement.settle}}, 'settlement'],
     [{boundary: {...boundary, answerGraph: boundary.requestGraph}}, 'boundary']
   ];
   for (const [change, key] of cases) {
@@ -52,7 +49,7 @@ test('an admitted deployment composes the Deck PendingWrite once and binds the r
   assert.equal(a.writer, b.writer);
   assert.deepEqual(a.writer.identity, who);
   for (const name of ['submit', 'reconcile', 'acknowledge', 'cancelUnsigned']) assert.equal(typeof a.writer[name], 'function');
-  assert.equal(a.nativeSettlement, nativeSettlement);
+  assert.equal('nativeSettlement' in a, false, 'signing has no settlement precondition');
   await b.read();
   assert.equal(seen.item, boundary.itemPrefix + '2');
   assert.ok(Object.isFrozen(seen));

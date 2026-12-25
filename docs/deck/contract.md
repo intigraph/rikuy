@@ -82,13 +82,13 @@ Value rules:
 | Later | Yes | Records that the person deferred |
 | Comment | No | Needs non-blank text. The text is kept exactly, newlines included. |
 
-These answer facts do not close or revise the underlying work item. Closing
-it is the job of the optional [Seeds settlement](settlement.md), which adds
-the linked item's revision to the signed intent and calls a separately
-admitted Seeds transition.
+These answer facts do not close or revise the underlying work item, and they
+do not need to. A verified Choose counts as the answer as soon as it is signed.
+[When an Ask counts as answered](settlement.md) gives the rule.
 
-The reader shows the answer and any visible comment from the answer graph.
-Wiring this into the existing Brief and Seeds consumers is still owed.
+The reader shows the answer and any visible comment from the answer graph. The
+Brief card can show it too when a deployment supplies the read. A shared query
+for the Brief, Seeds and other consumers is still owed.
 
 ## Deadlines
 
@@ -121,7 +121,9 @@ None of the following ever counts as answered:
   origin or intent.
 
 `readAnswer` admits one immutable answer object. `disposition` folds the
-admitted answers for one exact request into a state:
+admitted answers for one exact request into a state. `readStatus` then compares
+the Ask's current revision, so that a decision for an earlier revision is shown
+as history. The states of one request are:
 
 | State | When |
 |---|---|

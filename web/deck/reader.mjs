@@ -1,6 +1,7 @@
 import {Unknown, NS, exact, iri, integer, text, utf8, sha256} from './value.mjs';
 import {scope, readRequest, decodeProposal} from './model.mjs';
-import {identity, readAnswer, receiptProof, readbackProof, disposition} from './evidence.mjs';
+import {identity, readAnswer, receiptProof, readbackProof} from './evidence.mjs';
+import {answerStatus} from './answer-status.mjs';
 
 // Native provenance vocabulary identifier, fixed by the primitive's contract.
 // A configurable lookalike would turn existing answers into a false empty set.
@@ -44,11 +45,14 @@ export function readerRows(response, def, params) {
   return response.rows;
 }
 
-function creationBinding(response, expected) {
+export function creationBinding(response, expected) {
   if (response?.count !== 1 || response.graphs?.length !== 1) throw new Unknown('Exact registered graph required');
   const graph = response.graphs[0];
   if (graph.iri !== expected.iri || graph.class !== 'committed' || !Number.isSafeInteger(graph.g) || graph.g <= 0 || !expected.creation || JSON.stringify(graph.creation) !== JSON.stringify(expected.creation)) throw new Unknown('Graph creation identity changed');
 }
+
+// Still an integrity failure. The code lets a card name the limit.
+export const overLimit = message => Object.assign(new Unknown(message), {code: 'reply-limit'});
 
 export function readerTransport(endpoint, fetcher = globalThis.fetch) {
   const origin = new URL(endpoint);
@@ -70,7 +74,7 @@ export function readerTransport(endpoint, fetcher = globalThis.fetch) {
         try {part = await reader.read();} catch {throw new Unknown('Reader stream unavailable', 'transport');}
         const {done, value} = part; if (done) break;
         size += value.byteLength;
-        if (size > cap) throw new Unknown('Reader response exceeds byte bound');
+        if (size > cap) throw overLimit('Reader response exceeds byte bound');
         chunks.push(value);
       }
       const bytes = new Uint8Array(size); let offset = 0;
@@ -130,11 +134,10 @@ export class DeckReader {
       const row = {graph: this.boundary.requestGraph, requestId, currentRevision: rows[0].revision, revisionIri: rows[0].revisionIri, manifest: rows[0].manifest, complete: true};
       readRequest(row, this.boundary); return row;
     };
-    const itemRow = async (askValue, permitChanged = false) => {
+    const itemRow = async askValue => {
       const items = await ask('item', {seed: askValue.seed});
       if (items.length !== 1) throw new Unknown('Item revision/status ambiguous');
       exact(items[0], ['revision', 'status']); integer(items[0].revision); iri(items[0].status);
-      if (!permitChanged && (items[0].revision !== askValue.itemRevision || items[0].status !== this.boundary.openStatus)) throw new Unknown('Changed or closed item');
       return {graph: this.boundary.itemGraph, seed: askValue.seed, ...items[0]};
     };
     try {
@@ -151,9 +154,7 @@ export class DeckReader {
       const first = await requestRow();
       if (first === null) return {complete: true, requestRow: null, rows: []};
       const askValue = readRequest(first, this.boundary);
-      const freshItem = await itemRow(askValue, !!askValue.settlement);
-      const targetRequest = askValue.settlement ? {seed: askValue.settlement.target, itemRevision: askValue.settlement.targetRevision} : null;
-      const targetItem = targetRequest ? await itemRow(targetRequest, true) : null;
+      const freshItem = await itemRow(askValue);
       const candidates = await ask('answers', {requestId, revision: askValue.revision});
       const rows = [], admitted = [], operations = new Set();
       // At most two requests in flight; no fanout of one request per answer.
@@ -176,16 +177,16 @@ export class DeckReader {
         readbackProof({graph: this.boundary.answerGraph, datums, attestedBy, complete: true}, proof);
         rows.push({row, receipt});
       }
+      // Throws unless a verified decision, or an open Ask at this revision, exists.
+      const waiting = answerStatus(admitted, askValue, this.boundary, freshItem).state === 'WAITING';
+      // A second target only bounds a new signature. An answer never depends on it.
+      const targetRequest = waiting && askValue.settlement ? {seed: askValue.settlement.target} : null;
+      const targetItem = targetRequest ? await itemRow(targetRequest) : null;
+      if (targetItem && targetItem.revision !== askValue.settlement.targetRevision) throw new Unknown('Changed linked item');
       const last = await requestRow();
       if (JSON.stringify(first) !== JSON.stringify(last)) throw new Unknown('Request changed during read');
-      if (JSON.stringify(freshItem) !== JSON.stringify(await itemRow(askValue, !!askValue.settlement))) throw new Unknown('Item changed during read');
-      if (targetItem && JSON.stringify(targetItem) !== JSON.stringify(await itemRow(targetRequest, true))) throw new Unknown('Linked item changed during read');
-      if (askValue.settlement) {
-        const view = disposition(admitted, askValue, this.boundary);
-        // Historical signed choices remain readable after native settlement.
-        // This does not prove settlement or authorize another signature.
-        if (view.state !== 'ANSWERED' && (freshItem.revision !== askValue.itemRevision || freshItem.status !== this.boundary.openStatus || targetItem.revision !== targetRequest.itemRevision)) throw new Unknown('Changed item without an admitted choice');
-      }
+      if (JSON.stringify(freshItem) !== JSON.stringify(await itemRow(askValue))) throw new Unknown('Item changed during read');
+      if (targetItem && JSON.stringify(targetItem) !== JSON.stringify(await itemRow(targetRequest))) throw new Unknown('Linked item changed during read');
       return {complete: true, requestRow: last, freshItem, rows,
         ...(targetItem ? {freshTarget: {graph: targetItem.graph, seed: targetItem.seed, revision: targetItem.revision}} : {})};
     } finally {

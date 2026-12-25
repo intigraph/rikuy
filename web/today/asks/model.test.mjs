@@ -85,10 +85,19 @@ test('explicit overseer Asks need no legacy title or human-gate label',()=>{
   }
 });
 
-test('a kind-ask row without a linked resource is an ordinary Needs-you card and the panel stays live',()=>{
-  for(const linkedResource of [undefined,false,'false']){
+test('an Ask without linked work is still an Ask; the panel stays live',()=>{
+  const plain={...row(),gate:'ask-type',kind:'ask',default:'Keep it',expires:'2026-12-01T12:00:00Z'};
+  for(const [changes,expected] of [[{},undefined],[{default:undefined,expires:undefined},undefined],[{default:' '},'incomplete'],[{expires:'yesterday'},'incomplete']]){
+    const next=JSON.parse(JSON.stringify({...plain,...changes})),[card]=asks(composite([next]),definitions,now).rows;
+    assert.deepEqual([card.kind,card.askMetadata,card.unblocks],[expected?undefined:'ask',expected,undefined]);
+    if(!expected)assert.deepEqual([card.default,card.expires],[next.default,next.expires]);
+  }
+});
+
+test('a link that is not a resource leaves an ordinary Needs-you card and the panel stays live',()=>{
+  for(const linkedResource of [false,'false']){
     const plain=row('aegis-plain',{gate:'ask-type',kind:'ask',title:'Renew the library card',owner:'https://seeds.local/principal/someone',due:'2026-11-30'});
-    if(linkedResource===undefined)delete plain.linkedResource;else plain.linkedResource=linkedResource;
+    Object.assign(plain,{linkedResource,unblocks:'some text'});
     const view=asks(composite([row(),plain]),definitions,now);
     assert.deepEqual(view.rows.map(r=>r.id).sort(),['aegis-one','aegis-plain']);
     const card=view.rows.find(r=>r.id==='aegis-plain');
@@ -98,6 +107,7 @@ test('a kind-ask row without a linked resource is an ordinary Needs-you card and
   }
   // Stray default/expiry on such a row is not given overseer treatment either.
   const stray=row('aegis-plain',{kind:'ask',gate:'desk',default:'Do nothing',expires:'2026-12-01T12:00:00Z'});
+  Object.assign(stray,{linkedResource:false,unblocks:'some text'});
   const card=asks(composite([stray]),definitions,now).rows[0];
   assert.equal(card.kind,undefined);assert.equal(card.default,undefined);assert.equal(card.expires,undefined);
 });

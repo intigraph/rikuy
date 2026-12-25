@@ -182,9 +182,17 @@ signing key and an enrollment command.
 
 The producer's data carries authority only inside the private pipe from the
 root-owned, hash-pinned program that Seeds selected. Running this script
-directly, or copying its JSON, does not admit a Seeds write. The seven-module
-bundle and the Node executable must be admitted separately. This source
-installs neither.
+directly, or copying its JSON, does not admit a Seeds write. The bundle and the
+Node executable must be admitted separately. This source installs neither.
+
+**The bundle.** `scripts/admission/verifier-bundle.mjs` lists all eight modules
+that the process loads, and a test fails when the list and the imports differ.
+`web/deck/answer-status.mjs` is the newest: the reader now imports it.
+
+A deployment that pins the earlier seven files must pin all eight, with new
+hashes, before it takes this source. Seeds keeps its own fixed list of file names
+and refuses a profile that does not match it exactly. So Seeds needs the same
+addition first. Until then the port refuses, and nothing is written.
 
 ### How it is qualified
 

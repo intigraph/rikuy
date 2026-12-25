@@ -103,8 +103,16 @@ It has no commit or registration method. It neither signs nor retries a write.
 
 ## Reading before and after
 
-The request and the item are read before and after the answers. A changed
-revision or a closed item refuses the result.
+The request and the item are read before and after the answers. Any change
+between the two reads refuses the result.
+
+- **With a verified decision,** a closed item or a newer item revision does not
+  hide the answer. The bundle returns the item as it is now, and
+  [the page decides](settlement.md) whether the answer is current or history.
+- **Without one,** a changed or closed item refuses the result.
+- An item read that is older than the request always refuses.
+- Linked work is read only while there is no decision, because only a new
+  signature depends on it.
 
 These are separate reads. They do not make an atomic snapshot, and they cannot
 rule out every change in between. The signed proposal's conditions, checked by

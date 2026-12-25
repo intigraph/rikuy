@@ -86,12 +86,20 @@ test('missing/foreign/unverified receipt and incomplete facts or links refuse', 
   for (const change of mutations) {const f = await fixture({change}); await assert.rejects(() => f.reader.read(ask.id));}
 });
 
-test('changed/closed or ambiguous item refuses before receipt calls', async () => {
-  for (const row of [{revision: ask.itemRevision + 1, status: boundary.openStatus}, {revision: ask.itemRevision, status: 'urn:closed'}, {revision: String(ask.itemRevision), status: boundary.openStatus}]) {
-    const f = await fixture({change: (v, {role}) => role === 'item' ? {...v, rows: [row]} : v});
-    await assert.rejects(() => f.reader.read(ask.id));
-    assert.equal(f.calls.some(c => c.path === '/attest/receipt'), false);
+test('ambiguous item refuses before receipt calls; a changed or closed item needs a verified decision', async () => {
+  const item = row => (v, {role}) => role === 'item' ? {...v, rows: [row]} : v;
+  const ambiguous = await fixture({change: item({revision: String(ask.itemRevision), status: boundary.openStatus})});
+  await assert.rejects(() => ambiguous.reader.read(ask.id));
+  assert.equal(ambiguous.calls.some(c => c.path === '/attest/receipt'), false);
+  for (const row of [{revision: ask.itemRevision + 1, status: boundary.openStatus}, {revision: ask.itemRevision, status: 'urn:closed'}]) {
+    const answered = await fixture({change: item(row)}), result = await answered.reader.read(ask.id);
+    assert.deepEqual([result.rows.length, result.freshItem.revision, result.freshItem.status], [1, row.revision, row.status]);
+    const empty = await fixture({change: (v, c) => c.role === 'answers' ? {...v, rows: [], count: 0} : item(row)(v, c)});
+    await assert.rejects(() => empty.reader.read(ask.id), /without a verified decision/);
   }
+  // An item read older than the request is stale, with or without an answer.
+  const stale = await fixture({change: item({revision: ask.itemRevision - 1, status: boundary.openStatus})});
+  await assert.rejects(() => stale.reader.read(ask.id), /older than the request/);
 });
 
 test('request bookend refuses a changed revision even after valid answer read-back', async () => {
@@ -104,7 +112,7 @@ test('request bookend refuses a changed revision even after valid answer read-ba
 test('item bookend refuses closure during an otherwise valid answer read', async () => {
   let count = 0;
   const f = await fixture({change: (v, {role}) => role === 'item' && ++count === 2 ? {...v, rows: [{revision: ask.itemRevision, status: 'urn:closed'}]} : v});
-  await assert.rejects(() => f.reader.read(ask.id), /closed/);
+  await assert.rejects(() => f.reader.read(ask.id), /Item changed during read/);
   assert.equal(f.calls.filter(c => c.body?.name === f.reader.definitions.item.name).length, 2);
 });
 
@@ -134,9 +142,13 @@ test('streaming transport caps bytes and restricts origin, methods, redirects an
   }
 });
 
-test('bound Ask reader brackets linked revision and retains historical choices after closure', async () => {
+test('a second target is bracketed only while unanswered; a signed answer never reads it', async () => {
   const r = {...ask, settlement: {target: boundary.itemPrefix + 'linked', targetRevision: 12}};
-  const f = await fixture({requestValue: r});
+  const unanswered = (v, c) => c.role === 'answers' ? {...v, rows: [], count: 0} : v;
+  const signed = await fixture({requestValue: r}), result = await signed.reader.read(r.id);
+  assert.equal(result.rows.length, 1); assert.equal('freshTarget' in result, false);
+  assert.equal(signed.calls.filter(c => c.body?.params?.seed === r.settlement.target).length, 0);
+  const f = await fixture({requestValue: r, change: unanswered});
   assert.deepEqual((await f.reader.read(r.id)).freshTarget, {graph: boundary.itemGraph, seed: r.settlement.target, revision: 12});
   assert.equal(f.calls.filter(c => c.body?.params?.seed === r.settlement.target).length, 2);
   const closed = await fixture({requestValue: r, change: (v, c) => c.role === 'item' ? {...v, rows: [{revision: c.options.body.params.seed === r.seed ? 8 : 13, status: 'urn:closed'}]} : v});
@@ -146,8 +158,9 @@ test('bound Ask reader brackets linked revision and retains historical choices a
   const noChoice = await fixture({requestValue: r, change: (v, c) => c.role === 'answers' ? {...v, rows: [], count: 0} : c.role === 'item' ? {...v, rows: [{revision: 99, status: boundary.openStatus}]} : v});
   await assert.rejects(() => noChoice.reader.read(r.id));
   let count = 0;
-  const race = await fixture({requestValue: r, change: (v, c) => c.role === 'item' && c.options.body.params.seed === r.settlement.target && ++count === 2 ? {...v, rows: [{revision: 13, status: boundary.openStatus}]} : v});
-  await assert.rejects(() => race.reader.read(r.id));
+  const race = await fixture({requestValue: r, change: (v, c) => c.role === 'item' && c.options.body.params.seed === r.settlement.target && ++count === 2 ? {...v, rows: [{revision: 13, status: boundary.openStatus}]} : unanswered(v, c)});
+  await assert.rejects(() => race.reader.read(r.id), /Linked item changed/);
+  assert.equal(count, 2);
 });
 
 test('only verified zero request rows establish missing; integrity failures stay unverified', async () => {
