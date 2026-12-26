@@ -20,7 +20,7 @@ const modified=new Date(Date.now()-60000).toISOString();
 const held=heldFixture(head,Date.now()),agent=held.entry();
 const rowsByName={
   rikuy_layout_v1:layoutRows('today',panels),
-  daily_brief_watch_semweb_v1:[{run:head.onto+'run',episode:head.onto+'episode',checked:modified,runDate:modified.slice(0,10)}],
+  daily_brief_watch_semweb_v2:[{run:head.onto+'run',episode:head.onto+'episode',checked:modified,runDate:modified.slice(0,10)}],
   daily_brief_source_control_v3:[{item:defs.find(d=>d.name==='daily_brief_source_control_v3').template.match(/<([^>]+\/item\/[^>]+)>/)[1],revision:1}],
   daily_brief_priorities_v4:[{kind:'item',item,id,title:'Synthetic priority',priority:0,status:'open',revision:1,modified}],
   daily_brief_held_head_v1:[{payload:JSON.stringify(held.head([agent]))}],

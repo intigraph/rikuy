@@ -1,4 +1,5 @@
-// Compare the current watch query with its rewrites on a local Quipu binary.
+// Compare the first watch query (v1) with its rewrites on a local Quipu binary.
+// The page sends windowFirst (v2).
 // It uses synthetic data in a temporary store over stdio. It contacts no server
 // and reads no user configuration. A memory-backed TMPDIR avoids disk waits.
 //
@@ -71,7 +72,7 @@ const present = rows => rows.map(row => Object.fromEntries(Object.entries(row).f
 let bad = 0;
 try {
   console.log(execFileSync(binary, ['--version'], {...options, encoding: 'utf8'}).trim());
-  console.log('\nAnswers: engine against the current query on the engine, and against the offline evaluator');
+  console.log('\nAnswers: engine against the v1 query on the engine, and against the offline evaluator');
   const check = ([name, {quads, tied}]) => session(load(quads), async query => {
     const same = tied === 'at the cap' ? rows => rows.length : tied ? bag : list;
     const before = present((await query(expand(DEFINITION.template))).rows);
@@ -96,7 +97,7 @@ try {
   console.log('\nWork: rows produced by all profiled operators, and the fastest of', RUNS, 'runs');
   for (const size of [{}, {old: 20}, {old: 40}, {old: 80}, {noise: 80}]) await session(load(history(size)), async query => {
     console.log(`  ${JSON.stringify({recent: 4, findings: 6, old: 0, noise: 0, ...size})}`);
-    for (const [name, template] of Object.entries({current: DEFINITION.template, ...CANDIDATES})) {
+    for (const [name, template] of Object.entries({v1: DEFINITION.template, ...CANDIDATES})) {
       const times = []; let profile, count;
       for (let i = 0; i < RUNS; i++) { ({execution_profile: profile, count} = await query(expand(template))); times.push(profile.elapsed_us / 1000); }
       const rows = profile.operators.reduce((sum, operator) => sum + operator.output_rows_sum, 0);
