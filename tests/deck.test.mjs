@@ -143,3 +143,100 @@ test('a server deadline beyond the request refuses before signing or retaining a
  assert.equal(signs, 0); assert.equal(await store.get(), null);
  const e = await evidence(); await assert.rejects(readAnswer(e.row, e.response, {...ask, expiresAt: 1900000100}, boundary, who));
 });
+
+const assertion = async () => ({client_data_json: 'a', authenticator_data: 'b', signature: 'c'});
+const nonce = 'b'.repeat(64);
+const expired = {status: 410, code: 'challenge_expired', nonce};
+const limited = {status: 429, retryAfter: 17};
+const date = seconds => new Headers({Date: new Date(seconds * 1000).toUTCString()});
+const empty = () => ({complete: true, rows: [], freshItem, requestRow: {
+  graph: boundary.requestGraph, requestId: ask.id, currentRevision: ask.revision,
+  revisionIri: revisionIri(ask), manifest: requestPublication(ask, boundary).datums[1].o.value, complete: true
+}});
+function attempt(reply, read = empty) {
+  const store = memory(), calls = [], p = make();
+  const transport = {challenge: () => issued(p), commit: async input => {calls.push(input.nonce); throw reply;},
+    receipt: async () => ({found: false, verified: false, receipt: null, tx: null})};
+  const writer = new PendingWrite({identity: who, store, transport, sign: async () => {
+    calls.push('sign'); return assertion();
+  }, now: () => 1900000000}).forRequest(ask, {boundary, read});
+  return {store, calls, transport, writer, submit: () => writer.submit(p, ask.expiresAt)};
+}
+for (const reply of [limited, expired]) test('recover forwarded commit after ' + reply.status, async () => {
+  const e = await evidence();
+  const a = attempt(reply, () => ({...empty(), rows: [{row: e.row, receipt: e.response}]}));
+  a.transport.readback = () => e.readback;
+  if (reply === limited) {
+    const pending = await a.submit();
+    assert.equal(pending.state, 'UNKNOWN');
+    assert.equal(pending.delay, 17);
+    await assert.rejects(a.submit());
+  }
+  a.transport.receipt = () => e.response;
+  assert.equal((await (reply === limited ? a.writer.reconcile() : a.submit())).state, 'ACCEPTED');
+  assert.deepEqual(a.calls, ['sign', nonce]);
+});
+test('revision read can recover the exact receipt but cannot release over another answer', async () => {
+  const e = await evidence();
+  const read = () => ({...empty(), rows: [{row: e.row, receipt: e.response}]});
+  const a = attempt(expired, read);
+  a.transport.readback = () => e.readback;
+  assert.equal((await a.submit()).state, 'ACCEPTED');
+  const other = 'c'.repeat(64);
+  const b = attempt({...expired, nonce: other}, read);
+  b.transport.challenge = p => issued(p, {nonce: other});
+  assert.equal((await b.submit()).state, 'UNKNOWN');
+  await assert.rejects(b.submit());
+});
+test('only a complete empty read after nonce expiry releases custody', async () => {
+  const a = attempt(expired);
+  assert.equal((await a.submit()).state, 'REFUSED');
+  assert.equal(await a.store.get(), null);
+  for (const read of [() => {throw Error('missing graph');}, () => ({...empty(), complete: false}),
+    () => ({...empty(), requestRow: null}), () => ({...empty(), rows: [{}]})]) {
+    const b = attempt(expired, read);
+    assert.equal((await b.submit()).state, 'UNKNOWN');
+    await assert.rejects(b.submit());
+  }
+  for (const reply of [{...expired, nonce: undefined}, {...expired, nonce: 'c'.repeat(64)}, limited]) {
+    assert.equal((await attempt(reply).submit()).state, 'UNKNOWN');
+  }
+});
+for (const skew of [-600, 600]) test('expiry uses server time despite clock skew ' + skew, async () => {
+  const a = attempt({...limited, headers: date(1900000000)});
+  await a.submit();
+  a.writer.now = () => 1900000300 + skew;
+  a.transport.receipt = () => ({found: false, headers: date(1900000300)});
+  assert.equal((await a.writer.reconcile()).state, 'UNKNOWN');
+  a.transport.receipt = () => ({found: false, headers: date(1900000310)});
+  assert.equal((await a.writer.reconcile()).state, 'REFUSED');
+  assert.equal(await a.store.get(), null);
+});
+test('ended grant is distinct and does not establish challenge expiry', async () => {
+  const a = attempt({status: 403, error: 'grant expired', nonce});
+  assert.equal((await a.submit()).state, 'UNKNOWN');
+  a.transport.receipt = () => ({found: false, headers: date(1900000310)});
+  assert.equal((await a.writer.reconcile()).state, 'GRANT_ENDED');
+});
+test('challenge limits return only the bounded delay without signing', async () => {
+  for (const failure of [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '17'}})]) {
+    const store = memory(), transport = {challenge: async () => {throw failure;}};
+    const writer = new PendingWrite({identity: who, store, transport, sign: assert.fail});
+    assert.deepEqual(await writer.submit(make(), ask.expiresAt), {state: 'LIMITED', seconds: 17});
+    assert.equal(await store.get(), null);
+  }
+});
+
+test('ambiguous or foreign refusals retain the original nonce through recovery', async () => {
+  for (const reply of [{status: 504}, {status: 408}, {status: 403, error: 'grant expired', nonce: 'e'.repeat(64)}, Error('challenge expired')]) {
+    const store = memory(), reads = [], p = make();
+    const transport = {challenge: () => issued(p), commit: async () => {throw reply;},
+      receipt: async ({nonce}) => {reads.push(nonce); return {found: false};}};
+    const writer = new PendingWrite({identity: who, store, transport, sign: assertion, now: () => 1900000000});
+    assert.equal((await writer.submit(p, ask.expiresAt)).state, 'UNKNOWN');
+    writer.now = () => 1900000601;
+    assert.equal((await writer.reconcile()).state, 'UNKNOWN');
+    await assert.rejects(writer.submit(p, ask.expiresAt));
+    assert.deepEqual(reads, ['b'.repeat(64), 'b'.repeat(64)]);
+  }
+});

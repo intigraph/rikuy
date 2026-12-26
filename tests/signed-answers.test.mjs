@@ -158,3 +158,24 @@ test('the last decision takes the shared answer, but never history or a copy', a
   assert.equal(statusDecision(card, {...status}, now), null);
   assert.equal(statusDecision({...card, revision: 8}, await one([await decide()], {revision: 8}), now), null);
 });
+
+test('request expiry is exclusive even for history without a receipt lookup', async () => {
+  const r = {...ask, expiresAt: 1900000100};
+  for (const action of ['choose', 'later']) {
+    for (const delta of [-1, 0, 1]) {
+      const decision = await decide(r, {action, at: r.expiresAt + delta});
+      const result = await one([decision], {revision: 8});
+      assert.equal(result.state, delta < 0 ? 'unanswered' : 'unknown');
+    }
+  }
+});
+
+test('verified receipt conditions must bind the query row to this exact question and request', async () => {
+  for (const action of ['choose', 'later']) {
+    const decision = await decide(ask, {action});
+    for (const other of [{...ask, itemRevision: 8}, {...ask, revision: 4}, {...ask, id: ask.id + '-other'}]) {
+      const {response} = await decide(other, {action});
+      assert.equal((await one([{row: decision.row, response}])).state, 'unknown');
+    }
+  }
+});

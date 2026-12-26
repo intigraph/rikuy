@@ -185,7 +185,11 @@ caller that passes its own `verified: true` gains no authority.
 
 - It uses IndexedDB transactions, scoped to the exact operator, store lineage
   and graph configuration.
-- Across tabs, one insertion wins.
+- Across tabs, one insertion wins per request ID and revision. Older single-slot
+  records still apply to the revision in their signed conditions. A retained
+  comment on an expired revision cannot block its replacement. Database version
+  2 preserves the old slot and fences version 1 writers. If another tab blocks
+  the upgrade, close other tabs with this page and reload before signing.
 - It stores the proposal, nonce, content hash and request deadline *before*
   signing.
 - If durable storage fails, it does not fall back to memory.
@@ -196,10 +200,26 @@ There is no software-key fallback.
 
 ### One commit, never two
 
-1. Before the single commit call, the stored state changes to UNKNOWN.
-2. A timeout, a refusal or a missing receipt never allows a second commit or a
-   second signature.
-3. Recovery only reads, using the same nonce.
+1. Before the single commit call, store the challenge expiry and change the
+   state to UNKNOWN. Recovery only reads. A timeout, HTTP 429 or an expiry
+   error can follow a successful commit.
+2. Release a matching UNKNOWN nonce only after **both** checks succeed in order.
+   First the service must report challenge expiry for that exact nonce, or
+   its HTTP Date must be at least six seconds past the challenge expiry.
+   The device clock and an ended grant cannot establish this. Then the pinned
+   receipt lookup must report the nonce absent and the admitted reader must
+   return a complete empty answer set for that exact request and revision,
+   including its usual graph registration and current request checks.
+   Missing graphs, partial reads and conflicting evidence keep custody.
+   A verified answer follows the usual acceptance path.
+3. At challenge time a rate limit permits another choice. After a commit
+   429 the page checks delivery automatically up to five times, including a
+   check at the estimated expiry boundary, then offers “Check again”.
+   Only a delay of 1 to 999999 seconds from Retry-After, retryAfter or the
+   service retry message is displayed. The default check interval is five
+   seconds. The transport preserves Date, status, nonce and the expiry reason
+   in code, error or message. An ended grant disables signing even after
+   confirmed absence. Challenge expiry with confirmed absence allows a new tap.
 4. ACCEPTED requires both a verified receipt and a complete matching read-back
    of the facts and their provenance.
 5. The page re-reads its current view before it acknowledges and clears the

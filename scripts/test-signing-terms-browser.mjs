@@ -6,6 +6,9 @@ import {readFile, mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {answer, projection} from '../tests/today-startup-fixture.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
+import {requestRow} from '../tests/signed-answers-fixture.mjs';
+import * as fixture from '../tests/deck-fixture.mjs';
+import {issued} from '../tests/deck-fixture.mjs';
 import {grantQuery} from '../web/deck/signing-terms.mjs';
 
 const load = async path => JSON.parse(await readFile('web/today/' + path + '.json', 'utf8'));
@@ -166,10 +169,253 @@ deckCase('time passes while open', {grant}, async ({page, say, enabled}) => {
   assert.match(await say('sign-by'), /^Signing closed Dec 28/); assert.equal(await enabled.count(), 0);
 });
 
+deckCase('retry delay from service and proxy', {}, async ({page, enabled}) => {
+  await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {mount} = await import('/deck/view.mjs');
+    const failures = [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '24'}})];
+    config.writer = new PendingWrite({identity: config.identity, store: {get: async () => null},
+      transport: {challenge: async () => {throw failures.shift();}}, sign: () => window.signed.push('unexpected')});
+    await mount(document.querySelector('main'), config);
+  });
+  for (const seconds of [17, 24]) {
+    await enabled.first().tap();
+    await page.locator('main[aria-busy=false]').waitFor();
+    assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now, try again in ' + seconds + ' seconds');
+    await open6(enabled);
+  }
+});
+
+deckCase('commit limit checks without another signature', {}, async ({page, enabled}) => {
+  await page.exposeFunction('issueLimited', p => issued(p, {audience: identity.audience, actor: identity.actor, expires_at: at(NOW) + 300}));
+  await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {mount} = await import('/deck/view.mjs');
+    const store = await PendingStore.open(config.identity, config.boundary);
+    window.counts = {signs: 0, commits: 0, reads: 0};
+    const writer = new PendingWrite({identity: config.identity, store,
+      sign: async () => {counts.signs++; return {client_data_json: 'a', authenticator_data: 'b', signature: 'c'};},
+      transport: {
+        challenge: window.issueLimited,
+        commit: async () => {
+          counts.commits++;
+          return new Response(null, {status: 429, headers: {'Retry-After': '17', Date: new Date().toUTCString()}});
+        },
+        receipt: async () => {counts.reads++; return {found: false};}
+      }});
+    await mount(document.querySelector('main'), {...config, writer});
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms < 10000) return schedule(fn, ms, ...args);
+      window.nextCheck = fn;
+      window.delay = ms;
+    };
+  });
+  await enabled.first().tap();
+  await page.waitForFunction(() => window.nextCheck);
+  assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now. Checking whether your answer arrived, next look in 17 seconds.');
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await enabled.count(), 0);
+    const delay = await page.evaluate(() => {
+      const next = window.nextCheck;
+      window.nextCheck = null;
+      next();
+      return window.delay;
+    });
+    if (i < 4) assert.equal(delay, 17000);
+    else assert.ok(delay > 17000 && delay <= 306000);
+    await page.locator('main[aria-busy=false]').waitFor();
+  }
+  assert.equal(await page.evaluate(() => window.nextCheck), null);
+  await page.getByRole('button', {name: 'Check again'}).tap();
+  await page.locator('main[aria-busy=false]').waitFor();
+  assert.deepEqual(await page.evaluate(() => counts), {signs: 1, commits: 1, reads: 7});
+});
+
+deckCase('database upgrade fences both opening orders', {}, async ({page}) => {
+  const results = await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {sha256, utf8} = await import('/deck/value.mjs');
+    const {identity} = await import('/deck/evidence.mjs');
+    const {scope} = await import('/deck/model.mjs');
+    const name = 'rikuy-online-intent-v1-' + await sha256(utf8(JSON.stringify([identity(config.identity), scope(config.boundary)])));
+    const legacy = () => new Promise((resolve, reject) => {
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('pending');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const current = () => PendingStore.open(config.identity, config.boundary);
+    const old = await legacy();
+    const blocked = await current().then(store => store.close(), error => error.message);
+    old.close();
+    const modern = await current();
+    const fenced = await legacy().then(db => db.close(), error => error.name);
+    modern.close();
+    return [blocked, fenced];
+  });
+  assert.deepEqual(results, ['Close other tabs with this page, then reload', 'VersionError']);
+});
+
+deckCase('waiting views lose their shared attempt or leave the page', {}, async ({page}) => {
+  const {ask, boundary, who, freshItem} = fixture;
+  const results = await page.evaluate(async ({boundary, who, bundle, proof, grant}) => {
+    const {mount} = await import('/deck/view.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {row, response, readback} = proof, {challenge, content_hash} = response.receipt;
+    const timers = [], schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => ms === 17000 ? timers.push(fn) : schedule(fn, ms, ...args);
+    const results = [];
+    for (const scenario of ['accepted', 'ended', 'replaced', 'detached']) {
+      const roots = [document.createElement('div'), document.createElement('div')];
+      document.querySelector('main').replaceChildren(...roots);
+      const stores = await Promise.all(roots.map(() => PendingStore.open(who, boundary)));
+      const slot = stores[0].forRequest({id: bundle.requestRow.requestId, revision: bundle.requestRow.currentRevision});
+      const record = {nonce: challenge.nonce, proposal: challenge.proposal, contentHash: content_hash,
+        notAfter: 2000000000, state: 'PENDING'};
+      await slot.insert(record);
+      await slot.change(record.nonce, {state: 'UNKNOWN', expired: true, delay: 17, grantEnded: scenario !== 'accepted'});
+      let reads = 0, grants = 0, receipts = 0, resolved = false;
+      for (const [i, root] of roots.entries()) {
+        const writer = new PendingWrite({identity: who, store: stores[i], sign: () => window.signed.push('unexpected'),
+          transport: {receipt: async () => {receipts++; return scenario === 'accepted' ? response : {found: false};},
+            readback: async () => readback}});
+        await mount(root, {enabled: true, boundary, identity: who, writer, now: () => 1900000000,
+          read: async () => {
+            if (i) reads++;
+            return resolved && scenario === 'accepted' ? {...bundle, rows: [{row, receipt: response}]} : bundle;
+          },
+          readGrant: async () => {
+            if (i) grants++;
+            if (resolved) throw Error('permission unavailable');
+            return grant;
+          }});
+      }
+      const fire = async root => {
+        timers.shift()();
+        while (root.getAttribute('aria-busy') === 'true') await new Promise(resolve => schedule(resolve, 0));
+      };
+      resolved = true;
+      if (scenario === 'detached') {
+        roots[1].remove();
+        timers.shift();
+      } else {
+        await fire(roots[0]);
+        if (await slot.get()) throw Error('first view did not clear the attempt');
+        if (scenario === 'replaced') await slot.insert({...record, nonce: 'c'.repeat(64)});
+      }
+      const before = receipts;
+      await fire(roots[1]);
+      const enabled = roots[1].querySelectorAll('[data-action]:enabled').length;
+      roots[1].querySelector('[data-action]').click();
+      results.push([scenario, roots[1].querySelector('section').dataset.state, reads, grants, receipts - before,
+        enabled, roots[1].getAttribute('aria-busy') === 'true']);
+      const left = await slot.get();
+      if (left?.state === 'PENDING') await slot.remove(left.nonce, left.state);
+      stores.forEach(store => store.close());
+    }
+    return results;
+  }, {boundary, who, bundle: {complete: true, requestRow: requestRow(ask), rows: [], freshItem},
+    proof: await fixture.evidence(), grant: {...await grantQuery(ask, boundary, who), validFrom: 1899999999, validUntil: 1900000300, revoked: false}});
+  assert.deepEqual(results, [
+    ['accepted', 'ANSWERED', 2, 1, 0, 0, false],
+    ['ended', 'WAITING', 2, 2, 0, 0, false],
+    ['replaced', 'WAITING', 2, 2, 0, 0, false],
+    ['detached', 'WAITING', 1, 1, 0, 0, false]
+  ]);
+});
+
+deckCase('ended permission disables choices', {}, async ({page, enabled}) => {
+  await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    config.writer.submit = async () => ({state: 'GRANT_ENDED'});
+  });
+  await enabled.first().tap();
+  await page.locator('main[aria-busy=false]').waitFor();
+  assert.equal(await enabled.count(), 0);
+  assert.equal(await page.getByRole('status').innerText(), 'Signing is not possible right now, the permission for it has ended. Nothing was saved.');
+});
+
+deckCase('retained intents stay with their request across reload', {}, async ({page, enabled}) => {
+  // Start in the original single-slot database, before the request expires.
+  await page.evaluate(async ({lamp, now}) => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {buildProposal} = await import('/deck/model.mjs');
+    const store = await PendingStore.open(config.identity, config.boundary);
+    const proposal = buildProposal({boundary: config.boundary, ask: lamp, freshItem: window.deck.bundle.freshItem, signer: config.identity.signer, now,
+      action: {operationId: 'a'.repeat(64), action: 'comment', optionLabel: null, comment: 'A note'}});
+    const nonce = 'b'.repeat(64);
+    await store.insert({proposal, nonce, contentHash: 'sha256:' + 'c'.repeat(64), notAfter: lamp.expiresAt, state: 'PENDING'});
+    await store.change(nonce, {state: 'ACCEPTED'});
+    store.close();
+  }, {lamp, now: at(NOW)});
+  await page.reload();
+  let challenges = 0;
+  await page.exposeFunction('issueFixture', p => issued(p, {
+    nonce: (++challenges).toString(16).padStart(64, '0'), audience: identity.audience,
+    actor: identity.actor, expires_at: REQUEST_END + 300
+  }));
+  const draw = async current => page.evaluate(async current => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {mount} = await import('/deck/view.mjs');
+    const store = await PendingStore.open(config.identity, config.boundary);
+    let commits = 0;
+    const writer = new PendingWrite({identity: config.identity, store,
+      sign: async () => ({client_data_json: 'a', authenticator_data: 'b', signature: 'c'}),
+      transport: {
+        challenge: window.issueFixture,
+        commit: async ({nonce}) => {
+          if (++commits === 1) return {nonce, status: 410, code: 'challenge_expired'};
+          throw Error('lost reply');
+        },
+        receipt: async () => ({found: false})
+      }});
+    window.intentStore = store;
+    await mount(document.querySelector('main'), {...config, writer, read: async () => current});
+  }, current);
+  await draw(bundle());
+  assert.equal(await enabled.count(), 0);
+  await draw(bundle(ask('other')));
+  await open6(enabled);
+  await page.clock.setFixedTime(new Date(REQUEST_END * 1000));
+  const renewed = {...lamp, revision: 2, expiresAt: REQUEST_END + 86400};
+  await draw(bundle(renewed));
+  await open6(enabled);
+  await enabled.first().tap();
+  await page.locator('[data-reason=refused]').waitFor();
+  await open6(enabled);
+  await enabled.first().tap();
+  await page.locator('[data-recover]:enabled').waitFor();
+  assert.equal(challenges, 2);
+  assert.equal(await enabled.count(), 0);
+  // A delayed refusal from the previous attempt cannot discard the new one.
+  assert.deepEqual(await page.evaluate(async ({lamp, renewed}) => {
+    const slot = window.intentStore.forRequest(renewed);
+    const refused = await slot.refused('1'.padStart(64, '0')).then(() => true, () => false);
+    return [refused, (await slot.get()).state, (await window.intentStore.forRequest(lamp).get()).state];
+  }, {lamp, renewed}), [false, 'UNKNOWN', 'ACCEPTED']);
+  await page.clock.setFixedTime(new Date((REQUEST_END + 601) * 1000));
+  await draw(bundle(renewed));
+  await page.locator('[data-recover]:enabled').tap();
+  await page.locator('main[aria-busy=false]').waitFor();
+  assert.equal(await enabled.count(), 0);
+  assert.equal(challenges, 2);
+  await draw(bundle(ask('other', {expiresAt: REQUEST_END + 86400})));
+  await open6(enabled);
+});
+
 try {
   const [first, ...rest] = Object.entries(cases);
   const run = async ([name, check]) => {try {await check();} catch (error) {error.message = name + ': ' + error.message; throw error;} console.log('PASS ' + name);};
   await run(first); // Gives the link that every Deck case opens.
-  for (let i = 0; i < rest.length; i += 4) await Promise.all(rest.slice(i, i + 4).map(run));
+  for (let i = 0; i < rest.length; i += 2) await Promise.all(rest.slice(i, i + 2).map(run));
   console.log('PASS signing terms at 390x844: no challenge, authenticator call or nonlocal request on load');
 } finally {await browser.close();}

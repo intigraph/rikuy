@@ -201,3 +201,15 @@ test('a verified answer on a published task is shown and removes its link', asyn
   assert.deepEqual(await today({r: null, readAnswers: async () => {reads++; return new Map();}})(task), {enabled: false, reason: NOT_ADMITTED.ask});
   assert.equal(reads, 0);
 });
+
+test('a verified comment leaves the Deck WAITING and cannot extend signing past expiry', async () => {
+  const {mountDeck} = await import('../web/deck/selected.mjs');
+  const data = await bundle({rows: [await signed(ask, comment)]});
+  for (const now of [ask.expiresAt, ask.expiresAt + 1]) {
+    const element = () => ({setAttribute() {}, replaceChildren() {}});
+    const root = {ownerDocument: {createElement: element}, replaceChildren(status) {this.status = status;}};
+    await mountDeck(root, {enabled: true, identity: who, boundary, writer: {identity: who}, now: () => now, read: async () => data},
+      handoffUrl(who.origin, ask, now - 2));
+    assert.match(root.status.textContent, /expired at/);
+  }
+});
