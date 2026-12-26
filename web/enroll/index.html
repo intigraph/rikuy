@@ -17,18 +17,23 @@
     </header>
     <section class="rk-panel">
       <h2>Your device</h2>
-      <p>Your private key stays on your device. Only share the public details below.</p>
+      <p>Your private key stays on this device. Creating a key does not turn on signing.</p>
+      <p>Share only the public details for registration. Then check the fingerprint.</p>
       <p class="rk-status" role="status" aria-live="polite">Setup is unavailable until this page checks your device and site.</p>
       <button class="rk-choice" type="button" disabled>Create signing key</button>
     </section>
-    <section class="rk-panel">
-      <h2 id="fingerprint-label">Fingerprint</h2>
-      <p>After registration, ask for the fingerprint and check that it matches the code below.</p>
-      <output id="fingerprint" aria-labelledby="fingerprint-label"></output>
-      <label for="packet">Public details for registration</label>
-      <textarea id="packet" readonly rows="8" spellcheck="false"></textarea>
-    </section>
-    <footer class="rk-rail">Creating a key does not register it or turn on signing.</footer>
+    <div id="registration" hidden>
+      <section class="rk-panel">
+        <h2><label for="packet">Public details for registration</label></h2>
+        <textarea id="packet" readonly rows="6" spellcheck="false"></textarea>
+      </section>
+      <section class="rk-panel">
+        <h2 id="fingerprint-label">Check the fingerprint</h2>
+        <p>After registration, ask for the registered fingerprint. Check that it matches this code before signing.</p>
+        <output id="fingerprint" aria-labelledby="fingerprint-label"></output>
+      </section>
+    </div>
+    <footer class="rk-rail">The person setting up your account registers the key.</footer>
   </main>
   <script type="module" src="./app.mjs"></script>
 </body>
