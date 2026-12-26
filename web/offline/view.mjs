@@ -21,18 +21,32 @@ export async function mount({root,status,outbox,store,identity,online=()=>naviga
   const act=fn=>async()=>{if(busy)return;busy=true;try{await fn();}catch(error){message(error.message);}finally{busy=false;await render();}};
   async function render(){
     const fragment=doc.createDocumentFragment(),cached=await store.getSnapshot(),records=await store.list();
-    fragment.append(node(doc,'p',`${online()?'Connected':'Offline'} · device ${identity.deviceId} · saved copy ${cached?.tx??'UNAVAILABLE'}`));
-    const refresh=node(doc,'button','Refresh questions');refresh.disabled=!online()||busy;refresh.onclick=act(async()=>{await outbox.refresh();message('Saved questions are up to date.');});fragment.append(refresh);
-    const merge=node(doc,'button','Sync saved answers');merge.disabled=!online()||busy;merge.onclick=act(async()=>{await outbox.flush();message('Check each answer below to see what was recorded.');});fragment.append(merge);
-    const asks=node(doc,'section');asks.append(node(doc,'h2','Saved questions'));
+    const info=node(doc,'p',`${online()?'Connected':'Offline'} · device ${identity.deviceId} · saved copy ${cached?.tx??'UNAVAILABLE'}`);
+    info.className='device';
+    const jump=node(doc,'a',records.length+(records.length===1?' saved answer':' saved answers')+' ↓');
+    jump.href='#answers';
+    fragment.append(info,jump);
+    const actions=node(doc,'div');actions.className='sync-actions';
+    const refresh=node(doc,'button','Refresh questions');refresh.disabled=!online()||busy;refresh.onclick=act(async()=>{await outbox.refresh();message('Saved questions are up to date.');});actions.append(refresh);
+    const merge=node(doc,'button','Sync saved answers');merge.disabled=!online()||busy;merge.onclick=act(async()=>{await outbox.flush();message('Check each answer below to see what was recorded.');});actions.append(merge);fragment.append(actions);
+    const asks=node(doc,'section');asks.append(node(doc,'h2','Saved questions'),
+      node(doc,'p','Answers stay on this device until they sync. Saving alone does not authorize action.'));
     if(!cached)asks.append(node(doc,'p','No saved questions yet — connect and choose “Refresh questions”.'));
     for(const ask of cached?.asks??[]){
       const article=node(doc,'article');article.dataset.ask=ask.id;article.append(node(doc,'h3',ask.summary),node(doc,'p',`${ask.id} · version ${ask.revision} · saved copy ${cached.tx} · expires ${localTime(ask.expiresAt)}`));
-      const label=node(doc,'label','Note (sent with your signed answer)'),note=node(doc,'textarea');note.maxLength=8192;label.append(note);article.append(label);
+      const label=node(doc,'label','Note (sent with your signed answer)'),note=node(doc,'textarea');note.maxLength=8192;label.append(note);
+      const editor=node(doc,'details'),summary=node(doc,'summary','Add a note (optional)');
+      const preview=node(doc,'p');preview.className='note-preview';
+      const showNote=()=>{
+        summary.textContent=note.value?'Edit note':'Add a note (optional)';
+        preview.textContent=note.value?'Note to send with your answer: '+note.value:'';
+      };
+      note.addEventListener('input',showNote);
+      editor.append(summary,label);article.append(editor,preview);
       for(const choice of ask.choices){const button=node(doc,'button',choice);button.dataset.choice=choice;button.disabled=busy;button.onclick=act(async()=>{await outbox.decide(ask.id,choice,note.value);message('Saved on this device — reconnect or choose “Sync saved answers” to send it.');});article.append(button);}
       asks.append(article);
     }fragment.append(asks);
-    const queue=node(doc,'section');queue.append(node(doc,'h2','Your answers'));
+    const queue=node(doc,'section');queue.id='answers';queue.tabIndex=-1;queue.append(node(doc,'h2','Your answers'));
     if(!records.length)queue.append(node(doc,'p','No saved answers yet.'));
     for(const record of records.sort((a,b)=>a.sequence-b.sequence)){
       const state=record.state==='MERGED'&&!record.receipt?'UNKNOWN':record.state;

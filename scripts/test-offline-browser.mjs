@@ -50,11 +50,9 @@ const syntheticAdapter=`
       record(7,'MERGED')]},
     outbox:{transport:{protocol:'quipu-brief-offline-v1',snapshot:never,submit:never,receipt:never},refresh:async()=>{window.__refreshed=(window.__refreshed||0)+1;},flush:async()=>{},decide:never}
   });`;
-const NO_ADAPTER='Unavailable · Quipu offline snapshot/enrollment/settlement adapter is not delivered. No online-challenge or unsigned graph-write fallback is permitted.';
-const PREVIEW='You can’t send a decision from this preview.';
 const STATES={
-  default:{routes:{},status:'Preview · Offline decisions are off on this site.',content:PREVIEW,enabled:[],disabled:[INSTALL]},
-  'no adapter':{routes:{'/offline/config.mjs':enabledConfig},status:NO_ADAPTER,content:PREVIEW,enabled:[],disabled:[INSTALL]},
+  default:{routes:{},status:'Offline decisions are off here. Go back to Today to check your questions.',content:'',enabled:[],disabled:[INSTALL]},
+  'no adapter':{routes:{'/offline/config.mjs':enabledConfig},status:'Offline access is unavailable. Go back to Today while connected.',content:'',enabled:[],disabled:[INSTALL]},
   'synthetic session':{routes:{'/offline/config.mjs':enabledConfig,'/offline/adapters.mjs':syntheticAdapter},
     status:'Ready · This device can save decisions offline.',content:'Connected · device synthetic-device · saved copy 7',
     enabled:BUTTONS,disabled:[INSTALL,QUERY]}
@@ -94,7 +92,7 @@ async function inspect(page,size,state,failures){
   // with a ring that shows; a disabled control never takes it. This comes first
   // because scrolling to a control also moves where Tab starts.
   const found=[];
-  const expected=await page.evaluate(()=>{const all=[...document.querySelectorAll('a[href],button:enabled,textarea:enabled')];all.forEach((n,i)=>n.dataset.checkFocus=i);document.activeElement?.blur();return all.length;});
+  const expected=await page.evaluate(()=>{const all=[...document.querySelectorAll('a[href],button:enabled,summary,textarea:enabled:not(details:not([open]) textarea)')];all.forEach((n,i)=>n.dataset.checkFocus=i);document.activeElement?.blur();return all.length;});
   for(let i=0;i<expected;i++){
     await page.keyboard.press('Tab');
     const stop=await page.evaluate(()=>{
@@ -130,7 +128,7 @@ async function inspect(page,size,state,failures){
       const r=n.getBoundingClientRect(),css=getComputedStyle(n);if(!r.width||!r.height||wide.some(child=>n.contains(child)))continue;
       if(r.left<-0.5||r.right>width+0.5||(css.display!=='inline'&&n.scrollWidth>n.clientWidth+1)){wide.push(n);out.push(`clipping: ${label(n)} is wider than its space`);}
     }
-    for(const n of document.querySelectorAll('a[href],button:enabled,textarea:enabled')){
+    for(const n of document.querySelectorAll('a[href],button:enabled,summary,textarea:enabled:not(details:not([open]) textarea)')){
       n.scrollIntoView({block:'center',behavior:'instant'});
       const r=n.getClientRects()[0];
       if(!r||!r.width||!r.height){out.push(`control: ${label(n)} is not visible`);continue;}
@@ -143,7 +141,7 @@ async function inspect(page,size,state,failures){
     const on=document.querySelector('button:enabled');
     if(on)for(const off of document.querySelectorAll('button:disabled'))if(look(on)===look(off))out.push(`state: ${label(off)} is disabled but looks enabled`);
     if(font!=='100%'){
-      const text=[...document.querySelectorAll('h1,h2,h3,h4,p,a,label,button,textarea,pre')],px=()=>text.map(n=>parseFloat(getComputedStyle(n).fontSize));
+      const text=[...document.querySelectorAll('h1,h2,h3,h4,p,a,label,button,textarea,pre,summary')],px=()=>text.map(n=>parseFloat(getComputedStyle(n).fontSize));
       const large=px();document.documentElement.style.fontSize='100%';const normal=px();document.documentElement.style.fontSize=font;
       text.forEach((n,i)=>{if(large[i]<=normal[i])out.push(`text size: ${label(n)} does not grow with the page text`);});
     }
@@ -154,7 +152,7 @@ async function inspect(page,size,state,failures){
   const said=await page.evaluate(()=>({status:document.querySelector('#offline-status').textContent,content:document.querySelector('#offline-content').textContent,
     enabled:[...document.querySelectorAll('button:enabled')].map(n=>n.textContent),disabled:[...document.querySelectorAll('button:disabled')].map(n=>n.textContent),forbidden:window.__forbidden}));
   if(said.status!==state.status)found.push('state: status reads '+said.status);
-  if(!said.content.includes(state.content))found.push('state: the page does not say: '+state.content);
+  if(state.content?!said.content.includes(state.content):said.content!=='')found.push('state: the page does not say: '+state.content);
   if(said.enabled.join('|')!==state.enabled.join('|'))found.push('state: enabled buttons are '+JSON.stringify(said.enabled));
   if(said.disabled.join('|')!==state.disabled.join('|'))found.push('state: disabled buttons are '+JSON.stringify(said.disabled));
   for(const call of said.forbidden)found.push('forbidden: '+call);
@@ -167,11 +165,28 @@ try{
   for(const [name,state] of Object.entries(STATES))for(const size of SIZES){
     const key=`${name}, ${size.name}`,{context,page,failures}=await open(size,state);
     const found=await inspect(page,size,state,failures);
+    assert.equal(await page.locator('#install-cache').isVisible(),false);
+    if(name!=='synthetic session'){
+      assert.equal(await page.getByRole('link',{name:'Back to Today'}).isVisible(),true);
+      assert.doesNotMatch(await page.locator('body').innerText(),/register this device|adapter|Set up offline access/);
+    }
     if(shots){await page.evaluate(()=>{document.activeElement?.blur();scrollTo(0,0);});await page.screenshot({path:resolve(shots,key.replace(/[^a-z0-9.]+/gi,'-')+'.png'),fullPage:true});}
     for(const item of found)wrong.push(`${key}: ${item}`);
     await context.close();
   }
   assert.deepEqual(wrong,[]);
+
+  // The setup action is visible only when the site allows installation.
+  {
+    const {context,page,failures}=await open(SIZES[0],STATES['synthetic session'],{
+      routes:{'/offline/config.mjs':enabledConfig.replace('installCache:false','installCache:true')}
+    });
+    const setup=page.getByRole('button',{name:INSTALL});
+    assert.equal(await setup.isVisible(),true);
+    assert.equal(await setup.isEnabled(),true);
+    assert.deepEqual([failures,await page.evaluate(()=>window.__forbidden)],[[],[]]);
+    await context.close();
+  }
 
   // The controls answer: refresh runs once, going offline turns off what needs a
   // connection, and a missing graph snapshot is reported, not shown as loaded.
@@ -179,6 +194,22 @@ try{
     const {context,page,failures}=await open(SIZES[0],STATES['synthetic session']);
     const button=name=>page.getByRole('button',{name,exact:true}),status=page.locator('#offline-status');
     const answers=page.locator('#offline-content article[data-state]');
+    assert.equal(await page.locator('[data-choice]').count(),2);
+    for(const choice of await page.locator('[data-choice]').all()){
+      const box=await choice.boundingBox();
+      assert.ok(box.y+box.height<=844,'choice below fold at '+(box.y+box.height));
+    }
+    const editor=page.locator('article[data-ask] details'),note=editor.locator('textarea');
+    assert.equal(await note.isVisible(),false);
+    await editor.locator('summary').press('Enter');
+    await page.keyboard.press('Tab');
+    assert.ok(await note.evaluate(n=>document.activeElement===n));
+    await note.fill('Keep <b>this</b> note');
+    await editor.locator('summary').tap();
+    assert.equal(await page.locator('.note-preview').innerText(),'Note to send with your answer: Keep <b>this</b> note');
+    assert.equal(await page.locator('.note-preview b').count(),0);
+    await page.getByRole('link',{name:'7 saved answers'}).press('Enter');
+    assert.ok(await page.locator('#answers').evaluate(n=>n===document.activeElement));
     const labels=await answers.locator('h3').allTextContents();
     assert.deepEqual(labels.map(text=>text.split(' · ')[0]),
       ['Saved on this device','Needs review','Recorded','Status unknown','Sending','Rejected','Status unknown']);
