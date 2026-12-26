@@ -89,10 +89,18 @@ another query does not matter.
   `web/knowledge/query-definitions.json`. This script does not list those queries,
   so no packet it prints can turn that page on yet.
 
-Without a passing row, Watches sends no request and says so. A FAIL row in a
-`measured` packet reads as switched off because it was too slow and being made
-faster. Anything else, such as a text receipt or no row, reads as off because its
-speed has not been proven. Both show when the check was last right on that device.
+Without a passing row, Watches sends no request and says why in plain words:
+
+- A FAIL row in a `measured` packet reads as too slow and being made faster only
+  when all ten runs are valid, p50 or max is 1 second or more, and the row gives no
+  other cause.
+- Any other FAIL row gives its own cause, such as a run that got no proper answer or
+  a different query text. If the cause is not known, it reads as "its last check
+  failed". The packet's own `reasons` text is never shown.
+- Anything else, such as a text receipt or no row, reads as off because its speed has
+  not been proven.
+
+Each one shows when the check was last right on that device.
 
 ## Limits
 

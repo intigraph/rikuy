@@ -1,11 +1,18 @@
 import {WATCHES,watchDefinition,watchParams} from '../knowledge/watches.mjs';
-import {readCostFailed,readCostPasses} from '../read-cost.mjs';
+import {readCostFailure,readCostPasses} from '../read-cost.mjs';
 // The admitted deadline is the read's own: it runs from when the read is sent,
 // so queueing behind sibling reads or a refresh never cancels it.
 const canonical=watchDefinition(WATCHES[0]);
-// Shown to the reader as they are. Trying again cannot help with either.
+// Shown to the reader as they are. Trying again cannot help with any of them.
+const off='This check is switched off for now because ';
 export const SPEED_OFF=Object.freeze({
-  slow:'This check is switched off for now because it was too slow, and it is being made faster',
+  slow:off+'it was too slow, and it is being made faster',
+  answer:off+'its last test did not get a proper answer',
+  incomplete:off+'its last test got an incomplete answer',
+  duration:off+'its last test did not record the time properly',
+  runs:off+'its last test had too many runs',
+  changed:off+'its last test was for a different version of it',
+  unknown:off+'its last check failed',
   unproven:'This check is off because its speed has not been proven'
 });
 // SHA-256 of the registry load request that registered this query, byte for byte.
@@ -24,7 +31,7 @@ export function semwebReader({request,endpoint,definition,admission,now=()=>Date
   const registered=matchesRegistration(definition);
   return async(body,signal)=>{
     const receipt=admission?.readCostReceipt;
-    if(!readCostPasses(receipt,canonical.name))throw Error(readCostFailed(receipt,canonical.name)?SPEED_OFF.slow:SPEED_OFF.unproven);
+    if(!readCostPasses(receipt,canonical.name))throw Error(SPEED_OFF[readCostFailure(receipt,canonical.name)??'unproven']);
     if(admission?.enabled!==true||admission.scope!=='default ROOT'||admission.windowDays!==30||admission.capBytes!==262144||admission.deadlineMs!==6000||admission.registrationSHA!==REGISTRATION_SHA)throw Error('Semweb registration / read-cost admission pending');
     if(!await registered)throw Error('Watch query does not match its registration');
     if(JSON.stringify(definition)!==JSON.stringify(canonical)||body.name!==canonical.name||Object.keys(body).sort().join(',')!=='name,params')throw Error('Unadmitted watch query');

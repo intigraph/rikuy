@@ -1,6 +1,8 @@
 // Watches on a phone when its speed check failed, was never proven, or its read broke.
 // Every receipt and answer is synthetic; the packets measure nothing.
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {buildPacket} from './admission/reader-packet.mjs';
 import {readCostPacket} from '../tests/read-cost-fixture.mjs';
 import {answer} from '../tests/today-startup-fixture.mjs';
 import {REGISTRATION_SHA} from '../web/today/watches/model.mjs';
@@ -10,7 +12,19 @@ const NONE='No earlier successful check on this device.',RETRY='Check Semweb aga
 const SLOW=/switched off for now because it was too slow, and it is being made faster\./;
 const UNPROVEN=/off because its speed has not been proven\./;
 const edited=change=>{const packet=readCostPacket(QUERY);change(packet,packet.readers[0]);return packet;};
-const failed=edited((packet,row)=>{Object.assign(row,{state:'FAIL',p50Seconds:1.4,maxSeconds:1.4});packet.state='FAIL';});
+// What the packet script prints for invented timings, all far below the limit until changed.
+const measured=change=>{
+  const input={...JSON.parse(readFileSync(new URL('../tests/fixtures/reader-samples-synthetic.json',import.meta.url),'utf8')),kind:'measured'};
+  change(input.readers.find(row=>row.name===QUERY));
+  return buildPacket(input);
+};
+const failed=measured(entry=>{entry.samples[0].seconds=1.6;});
+const RAW='raw reason text';
+const off={
+  'a slow measurement':[failed,SLOW],
+  'an HTTP error with fast timings':[measured(entry=>{entry.samples[0].status=500;}),/switched off for now because its last test did not get a proper answer\./],
+  'a failure with no known reason':[edited((packet,row)=>{Object.assign(row,{state:'FAIL',reasons:[RAW]});packet.state='FAIL';}),/switched off for now because its last check failed\./]
+};
 const unproven={
   'no packet':null,'a text':'FAIL','a malformed packet':{...failed,schema:'other/v1'},'a synthetic packet':{...failed,kind:'synthetic'},
   'no row':edited(packet=>{packet.readers=[];}),'two rows':{...failed,readers:[failed.readers[0],failed.readers[0]]}
@@ -45,22 +59,24 @@ async function open(browser,origin,{receipt,stored,status=()=>200},use){
 }
 
 export async function checkWatches(browser,origin){
-  for(const [what,receipt] of Object.entries({'a failed measurement':failed,...unproven}))for(const stored of [STORED,0]){
+  const cases={...off,...Object.fromEntries(Object.entries(unproven).map(([what,receipt])=>[what,[receipt,UNPROVEN]]))};
+  for(const [what,[receipt,words]] of Object.entries(cases))for(const stored of [STORED,0]){
     await open(browser,origin,{receipt,stored},async view=>{
       await view.settled(stored?'Last right on this device':NONE);
       const right=stored?'Last right on this device: '+await view.at(stored):NONE;
       for(const place of [view.status,view.panel]){
         const text=await place.innerText();
-        assert.match(text,receipt===failed?SLOW:UNPROVEN,what);
+        assert.match(text,words,what);
         assert.ok(text.endsWith(right),`${what}: ${text}`);
-        if(receipt!==failed)assert.doesNotMatch(text,/faster|slow/,what);
+        if(receipt!==failed)assert.doesNotMatch(text,/faster|slow/i,what);
+        assert.doesNotMatch(text,/HTTP|sample|raw reason/,what+' shows no raw reason');
       }
       assert.equal(await view.retry.count(),0,what+' offers no useless retry');
       assert.equal(view.sent(),0,what+' sends nothing');
       assert.equal(await view.seen(),stored?String(stored):null,what+' leaves the stored time alone');
-      if(process.env.RIKUY_WATCHES_SHOTS&&receipt===failed){
+      if(process.env.RIKUY_WATCHES_SHOTS&&off[what]){
         await view.status.scrollIntoViewIfNeeded();
-        await view.page.screenshot({path:`${process.env.RIKUY_WATCHES_SHOTS}/${stored?'stored':'none'}.png`});
+        await view.page.screenshot({path:`${process.env.RIKUY_WATCHES_SHOTS}/${what.replaceAll(' ','-')}-${stored?'stored':'none'}.png`});
       }
     });
   }
@@ -86,5 +102,5 @@ export async function checkWatches(browser,origin){
     assert.match(await view.panel.innerText(),/Run \d{4}-/);
     assert.equal(await view.seen(),seen,'a failed check never overwrites the stored time');
   });
-  console.log('PASS Watches at 390x844: slow, unproven and broken checks say why and when last right; 0 requests while switched off');
+  console.log('PASS Watches at 390x844: slow, failed, unproven and broken checks say why and when last right; 0 requests while switched off');
 }
