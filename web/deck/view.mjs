@@ -21,6 +21,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   const b = scope(boundary), operator = identity(who);
   if (typeof read !== 'function' || !writer || JSON.stringify(identity(writer.identity)) !== JSON.stringify(operator)) throw new Unknown('Admitted reader and matching durable writer required');
   let bundle, r, terms, admitted = [], busy = false;
+  const baseWriter = writer;
   const pending = () => writer.store.get();
   const disable = () => body.querySelectorAll('button').forEach(button => button.disabled = true);
   const storageError = () => {
@@ -31,12 +32,22 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   // The verified read-back of the signed answer ends custody of the intent.
   // Nothing here waits for, sends or infers a change to the Ask itself.
   const confirm = async result => {
+    if (result?.state === 'LIMITED') {
+      status.setAttribute('data-reason', 'limited');
+      status.textContent = 'Too many attempts just now, try again ' + (result.seconds ? 'in ' + result.seconds + ' seconds' : 'later');
+      return;
+    }
+    if (result?.state === 'REFUSED') {
+      status.setAttribute('data-reason', 'refused');
+      status.textContent = 'Signing time ran out. Nothing was saved. Choose again to start a new request.';
+      return;
+    }
     if (result?.state !== 'ACCEPTED') {status.setAttribute('data-reason', 'pending'); status.textContent = 'Delivery is unknown — do not sign again.'; return;}
     await refresh();
     const op = result.proposal.datums.find(d => d.p === NS + 'operationId')?.o.value;
     const answer = admitted.find(a => a.operationId === op && a.receiptIri === result.proof.receiptIri);
     if (!answer) throw new Unknown('Accepted intent is not in the current reader view');
-    await writer.acknowledge(); await refresh();
+    await writer.acknowledge(result.nonce); await refresh();
   };
   const run = async operation => {
     if (busy) return;
@@ -78,6 +89,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     const waiting = view.state === 'WAITING';
     const nextTerms = waiting ? await readTerms(readGrant, nextRequest, b, operator, now) : null;
     if (view.state !== 'HISTORY') onAnswers?.(answers, nextRequest, b);
+    writer = baseWriter.forRequest?.(nextRequest) ?? baseWriter;
     bundle = next; r = nextRequest; terms = nextTerms; admitted = answers;
     body.replaceChildren(); body.dataset.state = view.state;
     body.append(node('h1', r.title), node('p', `Request version ${r.revision}`));

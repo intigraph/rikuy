@@ -1,11 +1,18 @@
-import {Unknown, exact, integer, hexId, sha256, utf8} from './value.mjs';
-import {proposal, scope} from './model.mjs';
+import {Unknown, NS, exact, integer, hexId, sha256, utf8} from './value.mjs';
+import {proposal, scope, revisionIri} from './model.mjs';
 import {identity} from './evidence.mjs';
 
+function intentKey(value) {
+  const slots = proposal(value).expect.filter(e => e.p === NS + 'currentRevision');
+  if (slots.length !== 1 || slots[0].o?.kind !== 'int') throw new Unknown('Missing retained request');
+  return revisionIri({id: slots[0].s, revision: integer(slots[0].o.value)});
+}
+
 // Separate database/domain from the offline outbox. One retained online
-// intent per operator/store/graph scope; never fall back to memory storage.
+// intent per request revision within the operator/store/graph scope; never fall back to memory storage.
 export class PendingStore {
-  constructor(db) { this.db = db; }
+  constructor(db, key = 'intent') { this.db = db; this.key = key; }
+  forRequest(request) {return new PendingStore(this.db, revisionIri(request));}
   static async open(who, boundary, indexedDB = globalThis.indexedDB) {
     if (!indexedDB) throw new Unknown('Durable online intent storage unavailable');
     const name = 'rikuy-online-intent-v1-' + await sha256(utf8(JSON.stringify([identity(who), scope(boundary)])));
@@ -24,9 +31,16 @@ export class PendingStore {
       tx.oncomplete = () => resolve(structuredClone(result));
       tx.onabort = () => reject(tx.error || new Unknown('Concurrent online intent change'));
       tx.onerror = () => {};
-      const get = store.get('intent');
+      // Older pages used one slot. Keep its custody and CAS in place, but
+      // consult it only for the exact request revision named by the proposal.
+      const legacy = store.get('intent');
+      const get = this.key === 'intent' ? legacy : store.get(this.key);
       get.onsuccess = () => {
-        try {result = fn(get.result ?? null, store, tx);}
+        try {
+          const matches = legacy.result && this.key !== 'intent' && intentKey(legacy.result.proposal) === this.key;
+          if (matches && get.result) throw new Unknown('Conflicting retained intents');
+          result = fn(matches ? legacy.result : get.result ?? null, store, matches ? 'intent' : this.key);
+        }
         catch (error) {tx.abort(); reject(error);}
       };
     });
@@ -35,25 +49,32 @@ export class PendingStore {
   insert(record) {
     exact(record, ['proposal', 'nonce', 'contentHash', 'notAfter', 'state']);
     const p = proposal(record.proposal); hexId(record.nonce); integer(record.notAfter);
+    if (this.key !== 'intent' && intentKey(p) !== this.key) throw new Unknown('Foreign retained request');
     if (record.state !== 'PENDING' || !/^sha256:[0-9a-f]{64}$/.test(record.contentHash)) throw new Unknown('Invalid initial intent');
-    return this.operation('readwrite', (old, store) => {
+    return this.operation('readwrite', (old, store, key) => {
       if (old) throw new Unknown('An intent already has durable custody');
-      const value = {...record, proposal: p}; store.add(structuredClone(value), 'intent'); return value;
+      const value = {...record, proposal: p}; store.add(structuredClone(value), key); return value;
     });
   }
   change(nonce, patch) {
     if (!patch || Object.keys(patch).some(k => !['state', 'proof'].includes(k)) || !['UNKNOWN', 'ACCEPTED'].includes(patch.state)) throw new Unknown('Immutable online intent');
-    return this.operation('readwrite', (old, store) => {
+    return this.operation('readwrite', (old, store, key) => {
       if (!old || old.nonce !== nonce || old.state === 'ACCEPTED' && patch.state !== 'ACCEPTED') throw new Unknown('Concurrent online intent change');
       const value = {...old, ...structuredClone(patch)};
       if (utf8(JSON.stringify(value)).length > 131072) throw new Unknown('Online intent storage bound exceeded');
-      store.put(value, 'intent'); return value;
+      store.put(value, key); return value;
+    });
+  }
+  refused(nonce) {
+    return this.operation('readwrite', (old, store, key) => {
+      if (old?.nonce !== nonce || old.state !== 'UNKNOWN') throw new Unknown('Concurrent online intent change');
+      store.delete(key);
     });
   }
   remove(nonce, state) {
-    return this.operation('readwrite', (old, store) => {
+    return this.operation('readwrite', (old, store, key) => {
       if (!old || old.nonce !== nonce || old.state !== state || !['PENDING', 'ACCEPTED'].includes(state)) throw new Unknown('A possibly submitted intent cannot be discarded');
-      store.delete('intent'); return null;
+      store.delete(key); return null;
     });
   }
   close() {this.db.close();}

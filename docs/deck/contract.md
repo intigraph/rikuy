@@ -185,7 +185,9 @@ caller that passes its own `verified: true` gains no authority.
 
 - It uses IndexedDB transactions, scoped to the exact operator, store lineage
   and graph configuration.
-- Across tabs, one insertion wins.
+- Across tabs, one insertion wins per request ID and revision. Older single-slot
+  records still apply to the revision in their signed conditions. A retained
+  comment on an expired revision cannot block its replacement.
 - It stores the proposal, nonce, content hash and request deadline *before*
   signing.
 - If durable storage fails, it does not fall back to memory.
@@ -197,8 +199,13 @@ There is no software-key fallback.
 ### One commit, never two
 
 1. Before the single commit call, the stored state changes to UNKNOWN.
-2. A timeout, a refusal or a missing receipt never allows a second commit or a
-   second signature.
+2. A timeout or a missing receipt retains the attempt. A definitive refusal
+   of the commit (expired challenge, ended grant or HTTP 429) releases only
+   its matching UNKNOWN nonce. A new tap starts a fresh challenge.
+   The transport must preserve the HTTP status and expiry reason in
+   `code`, `error` or `message` (for example `challenge_expired` or
+   `grant expired`). For rate limits it can supply `Retry-After` in seconds,
+   `retryAfter`, or the service's “try again in N seconds” challenge error.
 3. Recovery only reads, using the same nonce.
 4. ACCEPTED requires both a verified receipt and a complete matching read-back
    of the facts and their provenance.

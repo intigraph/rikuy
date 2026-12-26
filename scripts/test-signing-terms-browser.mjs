@@ -166,6 +166,57 @@ deckCase('time passes while open', {grant}, async ({page, say, enabled}) => {
   assert.match(await say('sign-by'), /^Signing closed Dec 28/); assert.equal(await enabled.count(), 0);
 });
 
+deckCase('retry delay from service and proxy', {}, async ({page, enabled}) => {
+  await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {mount} = await import('/deck/view.mjs');
+    const failures = [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '24'}})];
+    config.writer = new PendingWrite({identity: config.identity, store: {get: async () => null},
+      transport: {challenge: async () => {throw failures.shift();}}, sign: () => window.signed.push('unexpected')});
+    await mount(document.querySelector('main'), config);
+  });
+  for (const seconds of [17, 24]) {
+    await enabled.first().tap();
+    await page.locator('main[aria-busy=false]').waitFor();
+    assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now, try again in ' + seconds + ' seconds');
+    await open6(enabled);
+  }
+});
+
+deckCase('retained intents stay with their request across reload', {}, async ({page, enabled}) => {
+  // Start in the original single-slot database, before the request expires.
+  await page.evaluate(async ({lamp, now}) => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {buildProposal} = await import('/deck/model.mjs');
+    const store = await PendingStore.open(config.identity, config.boundary);
+    const proposal = buildProposal({boundary: config.boundary, ask: lamp, freshItem: window.deck.bundle.freshItem, signer: config.identity.signer, now,
+      action: {operationId: 'a'.repeat(64), action: 'comment', optionLabel: null, comment: 'A note'}});
+    const nonce = 'b'.repeat(64);
+    await store.insert({proposal, nonce, contentHash: 'sha256:' + 'c'.repeat(64), notAfter: lamp.expiresAt, state: 'PENDING'});
+    await store.change(nonce, {state: 'ACCEPTED'});
+    store.close();
+  }, {lamp, now: at(NOW)});
+  await page.reload();
+  const draw = async current => page.evaluate(async current => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {mount} = await import('/deck/view.mjs');
+    const store = await PendingStore.open(config.identity, config.boundary);
+    const writer = new PendingWrite({identity: config.identity, store});
+    await mount(document.querySelector('main'), {...config, writer, read: async () => current});
+  }, current);
+  await draw(bundle());
+  assert.equal(await enabled.count(), 0);
+  await draw(bundle(ask('other')));
+  await open6(enabled);
+  await page.clock.setFixedTime(new Date(REQUEST_END * 1000));
+  await draw(bundle({...lamp, revision: 2, expiresAt: REQUEST_END + 86400}));
+  await open6(enabled);
+});
+
 try {
   const [first, ...rest] = Object.entries(cases);
   const run = async ([name, check]) => {try {await check();} catch (error) {error.message = name + ': ' + error.message; throw error;} console.log('PASS ' + name);};

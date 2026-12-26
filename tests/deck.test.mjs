@@ -143,3 +143,41 @@ test('a server deadline beyond the request refuses before signing or retaining a
  assert.equal(signs, 0); assert.equal(await store.get(), null);
  const e = await evidence(); await assert.rejects(readAnswer(e.row, e.response, {...ask, expiresAt: 1900000100}, boundary, who));
 });
+
+const assertion = async () => ({client_data_json: 'a', authenticator_data: 'b', signature: 'c'});
+for (const [status, error] of [[410, 'challenge expired'], [403, 'grant expired']]) test(error + ' ends only the refused attempt', async () => {
+  const store = memory(), p = make(), attempts = [];
+  const transport = {
+    challenge: () => issued(p, {nonce: (attempts.length ? 'c' : 'b').repeat(64)}),
+    commit: async ({nonce}) => {attempts.push(nonce); throw Object.assign(Error(error), {status});}
+  };
+  const writer = new PendingWrite({identity: who, store, transport, sign: assertion, now: () => 1900000000});
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await writer.submit(p, ask.expiresAt)).state, 'REFUSED');
+    assert.equal(await store.get(), null);
+  }
+  assert.deepEqual(attempts, ['b'.repeat(64), 'c'.repeat(64)]);
+});
+
+test('challenge limits return only the bounded delay without signing', async () => {
+  for (const failure of [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '17'}})]) {
+    const store = memory(), transport = {challenge: async () => {throw failure;}};
+    const writer = new PendingWrite({identity: who, store, transport, sign: assert.fail});
+    assert.deepEqual(await writer.submit(make(), ask.expiresAt), {state: 'LIMITED', seconds: 17});
+    assert.equal(await store.get(), null);
+  }
+});
+
+test('ambiguous or foreign refusals retain the original nonce through recovery', async () => {
+  for (const reply of [{status: 504}, {status: 408}, {status: 403, error: 'grant expired', nonce: 'e'.repeat(64)}, Error('challenge expired')]) {
+    const store = memory(), reads = [], p = make();
+    const transport = {challenge: () => issued(p), commit: async () => {throw reply;},
+      receipt: async ({nonce}) => {reads.push(nonce); return {found: false};}};
+    const writer = new PendingWrite({identity: who, store, transport, sign: assertion, now: () => 1900000000});
+    assert.equal((await writer.submit(p, ask.expiresAt)).state, 'UNKNOWN');
+    writer.now = () => 1900000601;
+    assert.equal((await writer.reconcile()).state, 'UNKNOWN');
+    await assert.rejects(writer.submit(p, ask.expiresAt));
+    assert.deepEqual(reads, ['b'.repeat(64), 'b'.repeat(64)]);
+  }
+});

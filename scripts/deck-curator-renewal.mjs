@@ -149,10 +149,13 @@ export class CuratorRenewal {
     if (ask.target && (this.settlement || head?.settlement)) settlement = {target: ask.target, targetRevision: (await this.read(() => this.item(ask.target))).revision};
     const due = dueRequest(ask, {now: this.now(), margin: this.margin, lifetime: this.lifetime, settlement});
     if (!due) return {state: 'UNCHANGED', revision: head.revision};
+    let priorDecision;
     if (head) {
       const rows = await this.read(() => this.answers(head.id, head.revision));
-      const answer = attempt('UNREADABLE_ANSWER', () => decided(rows, head, b), 'UNKNOWN');
-      if (answer) throw new Stop('SKIPPED', answer);
+      priorDecision = attempt('UNREADABLE_ANSWER', () => decided(rows, head, b), 'UNKNOWN');
+      // A comment can advance the item revision without changing the question.
+      const edited = ask.revision > head.itemRevision && (ask.title !== head.title || !same(ask.options, head.options));
+      if (priorDecision && !edited) throw new Stop('SKIPPED', priorDecision);
     }
     // Read the Ask again just before the send: a write that its own conditions
     // would refuse uses up a revision.
@@ -160,7 +163,9 @@ export class CuratorRenewal {
     if (fresh.revision !== ask.revision) throw new Stop('DEFERRED', 'CHANGED_DURING_READ');
     if (fresh.status !== b.openStatus) throw new Stop('REFUSED', 'NOT_OPEN');
 
-    const input = {boundary: b, next: due, previous: head, ...(head && {unanswered: true})};
+    // Keep the atomic no-decision guard whenever the read saw no decision.
+    // An observed decision on an edited question stays on the old manifest.
+    const input = {boundary: b, next: due, previous: head, ...(head && !priorDecision && {unanswered: true})};
     for (let step = 0; ; step++) {
       let kept; try {kept = await this.job.retained(due.id, input.next.revision);} catch {throw new Stop('UNKNOWN', 'CUSTODY_UNREADABLE');}
       if (!kept) break;

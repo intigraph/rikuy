@@ -300,3 +300,21 @@ test('settlement binds the unblocked work, follows its revision and is never dro
   Object.assign(store.items.get('one'), {unblocks: undefined, revision: 6});
   assert.deepEqual(states(await run()), {one: 'REFUSED:SETTLEMENT_LINK_MISSING', two: 'UNCHANGED'}); assert.equal(store.updates(), 3);
 });
+
+for (const action of ['choose', 'later']) test(action + ' only retires the same question', async t => {
+  const {store, run} = await setup(t, ['title', 'options', 'comment'].map(id => askItem(id)));
+  await run();
+  for (const [id, item] of store.items) {
+    store.answer(id, action, action === 'choose' ? 'Blue' : null);
+    item.revision++;
+  }
+  store.items.get('title').title = 'Which color for the door?';
+  store.items.get('options').options = ' A. Red\nB. Green';
+  assert.deepEqual(states(await run()), {title: 'PUBLISHED', options: 'PUBLISHED', comment: action === 'choose' ? 'SKIPPED:ANSWERED' : 'SKIPPED:LATER'});
+  for (const id of ['title', 'options']) {
+    assert.equal(store.head(id).itemRevision, 6);
+    assert.equal(store.head(id).revision, 2);
+    assert.equal(store.rows(defs.answers.name, {requestId: REQ(id), revision: 2}).length, 0);
+  }
+  assert.equal(store.head('comment').revision, 1);
+});
