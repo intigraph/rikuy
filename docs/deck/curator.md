@@ -193,7 +193,9 @@ same as above. It selects no server, credential or schedule.
 | The Ask, its options or its settlement target changed | The next revision is published |
 | The request ends within `margin` seconds (900 by default, 300 at least) | The next revision is published |
 | Nothing changed | Nothing is sent |
-| The current request holds a Choose or a Later, or the Ask records a decision | Skipped. A comment alone does not stop renewal. |
+| A newer Ask revision changes the title or ordered options after Choose or Later | Publish a fresh request. The old signature stays with the original revision. |
+| Choose or Later still describes the same question, even after a comment | Skipped |
+| The Ask records a decision | Skipped |
 | The Ask is closed or listed in `held` | Skipped |
 
 ### What stops it

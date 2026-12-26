@@ -6,6 +6,7 @@ import {readFile, mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {answer, projection} from '../tests/today-startup-fixture.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
+import {issued} from '../tests/deck-fixture.mjs';
 import {grantQuery} from '../web/deck/signing-terms.mjs';
 
 const load = async path => JSON.parse(await readFile('web/today/' + path + '.json', 'utf8'));
@@ -199,13 +200,29 @@ deckCase('retained intents stay with their request across reload', {}, async ({p
     store.close();
   }, {lamp, now: at(NOW)});
   await page.reload();
+  let challenges = 0;
+  await page.exposeFunction('issueFixture', p => issued(p, {
+    nonce: (++challenges).toString(16).padStart(64, '0'), audience: identity.audience,
+    actor: identity.actor, expires_at: REQUEST_END + 300
+  }));
   const draw = async current => page.evaluate(async current => {
     const {config} = await import('/deck/config.mjs');
     const {PendingStore} = await import('/deck/storage.mjs');
     const {PendingWrite} = await import('/deck/pending.mjs');
     const {mount} = await import('/deck/view.mjs');
     const store = await PendingStore.open(config.identity, config.boundary);
-    const writer = new PendingWrite({identity: config.identity, store});
+    let commits = 0;
+    const writer = new PendingWrite({identity: config.identity, store,
+      sign: async () => ({client_data_json: 'a', authenticator_data: 'b', signature: 'c'}),
+      transport: {
+        challenge: window.issueFixture,
+        commit: async ({nonce}) => {
+          if (++commits === 1) return {nonce, status: 410, code: 'challenge_expired'};
+          throw Error('lost reply');
+        },
+        receipt: async () => ({found: false})
+      }});
+    window.intentStore = store;
     await mount(document.querySelector('main'), {...config, writer, read: async () => current});
   }, current);
   await draw(bundle());
@@ -213,7 +230,29 @@ deckCase('retained intents stay with their request across reload', {}, async ({p
   await draw(bundle(ask('other')));
   await open6(enabled);
   await page.clock.setFixedTime(new Date(REQUEST_END * 1000));
-  await draw(bundle({...lamp, revision: 2, expiresAt: REQUEST_END + 86400}));
+  const renewed = {...lamp, revision: 2, expiresAt: REQUEST_END + 86400};
+  await draw(bundle(renewed));
+  await open6(enabled);
+  await enabled.first().tap();
+  await page.locator('[data-reason=refused]').waitFor();
+  await open6(enabled);
+  await enabled.first().tap();
+  await page.locator('[data-recover]:enabled').waitFor();
+  assert.equal(challenges, 2);
+  assert.equal(await enabled.count(), 0);
+  // A delayed refusal from the previous attempt cannot discard the new one.
+  assert.deepEqual(await page.evaluate(async ({lamp, renewed}) => {
+    const slot = window.intentStore.forRequest(renewed);
+    const refused = await slot.refused('1'.padStart(64, '0')).then(() => true, () => false);
+    return [refused, (await slot.get()).state, (await window.intentStore.forRequest(lamp).get()).state];
+  }, {lamp, renewed}), [false, 'UNKNOWN', 'ACCEPTED']);
+  await page.clock.setFixedTime(new Date((REQUEST_END + 601) * 1000));
+  await draw(bundle(renewed));
+  await page.locator('[data-recover]:enabled').tap();
+  await page.locator('main[aria-busy=false]').waitFor();
+  assert.equal(await enabled.count(), 0);
+  assert.equal(challenges, 2);
+  await draw(bundle(ask('other', {expiresAt: REQUEST_END + 86400})));
   await open6(enabled);
 });
 
