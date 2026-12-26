@@ -12,7 +12,7 @@ import * as readerConfig from './reader-config.mjs';
 import {FeedSocket} from './feed-socket.mjs';
 import {GRAPH} from './knowledge/model.mjs';
 import {makeRecordReader} from './record-reader.mjs';
-import {semwebReader} from './watches/model.mjs';
+import {semwebReader,SPEED_OFF} from './watches/model.mjs';
 import {WATCHES,watchDefinition,watchParams,validateWatch,renderWatches,watchSeen,rememberWatches} from './knowledge/watches.mjs';
 import {PriorityClient} from './priorities/model.mjs';
 import {asks as decodeAsks,asksReader,batchChoicesReader,batchRequestReader,later as decodeLater} from './asks/model.mjs';
@@ -148,11 +148,17 @@ function renderDeferred(){
   if(view.hasMore)root.append(el('p','Showing the latest 20; more recorded deferrals exist.','note'));
   root.append(el('p','Only the latest postponement for each item is shown. Older entries may be missing.','note'));
 }
+function watchReason(){
+  if(!reasons.watches)return reason('watches');
+  // checked.watches is also set by a first failed check, so it counts only beside an answer.
+  const right=state.watches?checked.watches:watchSeen(watchStorage,now()).semweb;
+  return reasons.watches+'. '+(right?'Last right on this device: '+stamp(right):'No earlier successful check on this device.');
+}
 function renderWatchPanel(){
-  const view={watches:{semweb:state.watches?{state:'observed',rows:state.watches,query:'daily_brief_watch_semweb_v1'}:{state:'UNKNOWN',reason:reason('watches')}} ,watchSeen:previousWatchSeen};
+  const view={watches:{semweb:state.watches?{state:'observed',rows:state.watches,query:'daily_brief_watch_semweb_v1'}:{state:'UNKNOWN',reason:watchReason()}} ,watchSeen:previousWatchSeen};
   mark($('watches')).replaceChildren(renderWatches(document,view));
-  mark($('watches-status')).textContent=state.watches?'Last successful semweb check '+stamp(checked.watches):'Semantic web · '+reason('watches');
-  if(watchClient&&reasons.watches){
+  mark($('watches-status')).textContent=state.watches&&!reasons.watches?'Last successful semweb check '+stamp(checked.watches):'Semantic web · '+watchReason();
+  if(watchClient&&reasons.watches&&!Object.values(SPEED_OFF).includes(reasons.watches)){
     const retry=el('button','Check Semweb again','record-link');
     retry.type='button';
     retry.onclick=()=>{

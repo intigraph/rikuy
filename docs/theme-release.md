@@ -59,6 +59,38 @@ The build refuses:
 The script cannot judge whether a licence permits copying, or whether a file has
 private text in it. A person checks both before the release is approved.
 
+## Start a new page
+
+For a quick preview, open [the starter](../web/starter.html) or the
+[component gallery](../web/theme/gallery/index.html) directly in your browser.
+For a new page in another project, use a reviewed theme archive or folder.
+Run this from the Rikuy checkout with Node 22 or newer. Set `RELEASE` to the
+archive or folder path. Get the other four values from the release review.
+
+```sh
+node scripts/package-theme.mjs starter --release "$RELEASE" \
+  --version "$THEME_VERSION" --bundle "$THEME_BUNDLE" \
+  --tag "$RIKUY_TAG" --commit "$RIKUY_COMMIT" --out ../my-page
+node scripts/package-theme.mjs verify-lock \
+  --lock ../my-page/theme.lock.json --theme ../my-page/theme
+```
+
+Use the full 64-character bundle digest and 40-character commit. The command
+checks the files against the version and digest. It checks the format of the
+tag and commit, so confirm their relationship in the reviewed source first.
+The theme version can differ from the Rikuy tag.
+
+The parent directory must exist and `my-page` must be new. Open
+`../my-page/index.html` offline. The page links local styles in manifest order,
+including fonts when present. Move the whole directory into your project.
+It contains the page, a versioned `theme/` folder and `theme.lock.json` with
+`previous` set to `null`. Keep the lock in source control.
+
+Replace the sample data and remove or connect the example buttons. They send
+nothing. For daylight, uncomment the last stylesheet in the generated head.
+Check your final page at phone and desktop widths with the network off.
+For existing pages, follow the manual steps below.
+
 ## Copy a release into a page
 
 1. Get the release at a reviewed commit, with its `version` and full 64-character

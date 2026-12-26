@@ -19,6 +19,13 @@ no build step and no network request beyond the files in this folder.
 Every selector starts at an `rk-` class. There is no reset: an element without a
 part around it keeps the browser's own style.
 
+## Try it on another page
+
+Open [starter.html](../starter.html) to see the smallest example or inspect
+the [gallery](gallery/index.html) for each state. For another project,
+[generate a pinned starter](../../docs/theme-release.md#start-a-new-page)
+from a reviewed release. It includes local files, ordered links and a lock.
+
 ## States
 
 Set `data-state` on a panel, metric, status, ask, choice, rail, sheet, table row,

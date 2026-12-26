@@ -33,9 +33,11 @@ it writes anything.
    If any check fails, it writes no answer and records the refusal for audit.
 7. **The page confirms.** It reads the receipt and the written facts back
    before it says the answer was accepted.
-8. **Seeds settles.** If the person chose an option, the Ask closes and the
-   ruling is written onto the work item it unblocks. *Later* and comments do
-   not close an Ask.
+
+The answer counts from step 6. It is a fact in Quipu that names the Ask and its
+revision, so nothing has to write it back. If the question changes later, the
+answer stays readable as history and does not count for the new version.
+Whether the Ask is closed, or the work is done, are separate facts.
 
 ## What makes it safe
 
@@ -81,6 +83,6 @@ tracks the remaining steps.
 | [Request and answer contract](https://github.com/intigraph/rikuy/blob/main/docs/deck/contract.md) | Exactly what is signed and checked |
 | [Curator](https://github.com/intigraph/rikuy/blob/main/docs/deck/curator.md) | How requests are published |
 | [Reader](https://github.com/intigraph/rikuy/blob/main/docs/deck/reader.md) | How the page reads within fixed limits |
-| [Settlement](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md) | How a choice closes the Ask in Seeds |
+| [Settlement](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md) | When an Ask counts as answered, and what an answer does not prove |
 | [Enrollment ceremony](https://github.com/intigraph/rikuy/blob/main/docs/enrollment/ceremony.md) | Creating and registering a passkey |
 | [Admission](https://github.com/intigraph/rikuy/blob/main/docs/deck/admission/README.md) | The checklist before signing is turned on |

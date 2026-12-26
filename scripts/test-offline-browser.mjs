@@ -1,6 +1,6 @@
 // Browser baseline for the offline page. Build first, then run it on its own:
 //   npm run build && node scripts/test-offline-browser.mjs
-// It loads the built page at three sizes in three states: the public default,
+// It loads the built page at four sizes in three states: the public default,
 // enabled with no adapter, and a synthetic in-page session. It checks layout,
 // controls, keyboard focus, stylesheets and what the page says is unavailable.
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ const SIZES=[
   {name:'1280x850',width:1280,height:850,font:'100%',phone:false}
 ];
 const TAP=44,RING_CONTRAST=3;
-const BUTTONS=['Refresh asks','Merge pending decisions','Use the first sample colour','Use the second sample colour','Open retained graph snapshot'];
+const BUTTONS=['Refresh questions','Sync saved answers','Use the first sample colour','Use the second sample colour','Open retained graph snapshot'];
 const INSTALL='Set up offline access',QUERY='Query cached graph';
 const enabledConfig='export const config=Object.freeze({enabled:true,installCache:false,sourceVersion:null});';
 // Stands in for the undelivered adapter. Every call that would sign or send throws.
@@ -45,7 +45,9 @@ const syntheticAdapter=`
     identity:{deviceId:'synthetic-device'},
     store:{getSnapshot:async()=>({tx:7,asks:[ask]}),list:async()=>[record(1,'PENDING'),
       record(2,'CONFLICT',{reason:'Synthetic revision changed',current:{...ask,revision:4}}),
-      record(3,'MERGED',{receipt:{transactionTx:8,mergedAt:'2026-01-01T00:01:00Z',validTime:'2026-01-01T00:00:00Z'}})]},
+      record(3,'MERGED',{receipt:{transactionTx:8,mergedAt:'2026-01-01T00:01:00Z',validTime:'2026-01-01T00:00:00Z'}}),
+      record(4,'UNCERTAIN'),record(5,'SUBMITTING'),record(6,'REFUSED',{reason:'Verification refused'}),
+      record(7,'MERGED')]},
     outbox:{transport:{protocol:'quipu-brief-offline-v1',snapshot:never,submit:never,receipt:never},refresh:async()=>{window.__refreshed=(window.__refreshed||0)+1;},flush:async()=>{},decide:never}
   });`;
 const NO_ADAPTER='Unavailable · Quipu offline snapshot/enrollment/settlement adapter is not delivered. No online-challenge or unsigned graph-write fallback is permitted.';
@@ -54,7 +56,7 @@ const STATES={
   default:{routes:{},status:'Preview · Offline decisions are off on this site.',content:PREVIEW,enabled:[],disabled:[INSTALL]},
   'no adapter':{routes:{'/offline/config.mjs':enabledConfig},status:NO_ADAPTER,content:PREVIEW,enabled:[],disabled:[INSTALL]},
   'synthetic session':{routes:{'/offline/config.mjs':enabledConfig,'/offline/adapters.mjs':syntheticAdapter},
-    status:'Ready · This device can save decisions offline.',content:'Connected · enrolled device synthetic-device · source snapshot 7',
+    status:'Ready · This device can save decisions offline.',content:'Connected · device synthetic-device · saved copy 7',
     enabled:BUTTONS,disabled:[INSTALL,QUERY]}
 };
 
@@ -176,8 +178,16 @@ try{
   {
     const {context,page,failures}=await open(SIZES[0],STATES['synthetic session']);
     const button=name=>page.getByRole('button',{name,exact:true}),status=page.locator('#offline-status');
-    await button('Refresh asks').tap();
-    await status.filter({hasText:'Admitted ask snapshot refreshed'}).waitFor();
+    const answers=page.locator('#offline-content article[data-state]');
+    const labels=await answers.locator('h3').allTextContents();
+    assert.deepEqual(labels.map(text=>text.split(' · ')[0]),
+      ['Saved on this device','Needs review','Recorded','Status unknown','Sending','Rejected','Status unknown']);
+    assert.equal(await answers.filter({hasText:'transaction 8'}).count(),1);
+    assert.equal(await answers.nth(6).getAttribute('data-state'),'UNKNOWN');
+    assert.match(await answers.nth(2).innerText(),/does not confirm that anyone acted/);
+    assert.match(await answers.nth(3).innerText(),/without signing again/);
+    await button('Refresh questions').tap();
+    await status.filter({hasText:'Saved questions are up to date.'}).waitFor();
     assert.equal(await page.evaluate(()=>window.__refreshed),1);
     await button('Open retained graph snapshot').tap();
     await page.locator('#cached-graph p').filter({hasText:'Offline transport response unavailable'}).waitFor();
@@ -186,9 +196,9 @@ try{
     // The snapshot belongs to the deployment and is never in the build.
     assert.deepEqual(failures.splice(0),['network: HTTP 404 /pendant.json']);
     await context.setOffline(true);
-    await status.filter({hasText:'Offline · cached asks and pending decisions remain available'}).waitFor();
-    await page.locator('#offline-content').filter({hasText:'Offline · enrolled device synthetic-device'}).waitFor();
-    for(const name of ['Refresh asks','Merge pending decisions'])assert.equal(await button(name).isDisabled(),true,name+' needs a connection');
+    await status.filter({hasText:'You’re offline — you can still read saved questions and check your answers.'}).waitFor();
+    await page.locator('#offline-content').filter({hasText:'Offline · device synthetic-device'}).waitFor();
+    for(const name of ['Refresh questions','Sync saved answers'])assert.equal(await button(name).isDisabled(),true,name+' needs a connection');
     assert.deepEqual([failures,await page.evaluate(()=>window.__forbidden)],[[],[]]);
     await context.close();
   }
