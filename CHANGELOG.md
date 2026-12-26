@@ -1,5 +1,32 @@
 # Changelog
 
+## [0.18.0](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.3...rikuy-v0.18.0) (2026-12-26)
+
+
+### Features
+
+* **brief:** count a verified signed answer without a second transition ([#204](https://github.com/intigraph/rikuy/issues/204)) ([dd647ea](https://github.com/intigraph/rikuy/commit/dd647ea29d6dc9bd8db2d85e392529f85d13f30e))
+* **curator:** renew signable requests for every open Ask ([#203](https://github.com/intigraph/rikuy/issues/203)) ([957220e](https://github.com/intigraph/rikuy/commit/957220eb15ca30b6d4930f4ec75b0463bb949214))
+* **theme:** create a standalone starter from a pinned theme release ([#194](https://github.com/intigraph/rikuy/issues/194)) ([5f6d127](https://github.com/intigraph/rikuy/commit/5f6d1273adb4f13686399bebc8dd4e264af04d67))
+* **today:** recognise plain job names ([#200](https://github.com/intigraph/rikuy/issues/200)) ([b67b5b1](https://github.com/intigraph/rikuy/commit/b67b5b15559bd2b75b3b90fe69be57b99169799d))
+* **today:** show the full reply consequence and one featured question above trends ([#196](https://github.com/intigraph/rikuy/issues/196)) ([bba8333](https://github.com/intigraph/rikuy/commit/bba8333fbadf4490d266b762f93f0a7a6563b4b7))
+
+
+### Bug Fixes
+
+* **admission:** refuse drifted queries, failed cost evidence and placeholder rollback ([#202](https://github.com/intigraph/rikuy/issues/202)) ([b814ddc](https://github.com/intigraph/rikuy/commit/b814ddc65df6359b706956f75c713a1cf43a47a0))
+* **deck:** label comments and explain the next step for each decision state ([#190](https://github.com/intigraph/rikuy/issues/190)) ([34c85c1](https://github.com/intigraph/rikuy/commit/34c85c19b6e7f4f9a211c332f454bdd0b385baff))
+* **deck:** link published requests of any type and show signing terms ([#205](https://github.com/intigraph/rikuy/issues/205)) ([60013cd](https://github.com/intigraph/rikuy/commit/60013cd8a5b7a2354434c5e53fb5e57e01073b49))
+* **deck:** read the recommendation after the decision and refuse an empty grant reply ([#206](https://github.com/intigraph/rikuy/issues/206)) ([f6b1897](https://github.com/intigraph/rikuy/commit/f6b18970a43cf7f415e3a5542a066c46f2bda372))
+* **deck:** renew edited questions and isolate pending signatures ([#209](https://github.com/intigraph/rikuy/issues/209)) ([a22b68a](https://github.com/intigraph/rikuy/commit/a22b68a16361525a288c1a40449029537fe55e31))
+* **enroll:** explain signing key setup and registration ([#192](https://github.com/intigraph/rikuy/issues/192)) ([4c44bfa](https://github.com/intigraph/rikuy/commit/4c44bfafe1a39f12569d37aa6ab122fa3fc4a25b))
+* **enroll:** reveal registration details and fingerprint only after key creation ([#198](https://github.com/intigraph/rikuy/issues/198)) ([914ae5d](https://github.com/intigraph/rikuy/commit/914ae5dc94e03020ea7d1aabb54b4b22fa0a5f11))
+* **offline:** distinguish device saves from confirmed answers ([#193](https://github.com/intigraph/rikuy/issues/193)) ([91ac812](https://github.com/intigraph/rikuy/commit/91ac812cc90e116ec474e4417be3346feac4ec22))
+* **offline:** keep a draft note through connection changes and failed saves ([#201](https://github.com/intigraph/rikuy/issues/201)) ([661e32b](https://github.com/intigraph/rikuy/commit/661e32bd61355082054875b975bd8a45fabeb9b5))
+* **offline:** put saved questions and available actions first ([#197](https://github.com/intigraph/rikuy/issues/197)) ([86ff071](https://github.com/intigraph/rikuy/commit/86ff071abdffa073a5d3334e2e826ada61d46592))
+* **today:** say why the Watches check is off and when it was last right ([#207](https://github.com/intigraph/rikuy/issues/207)) ([d46722d](https://github.com/intigraph/rikuy/commit/d46722dba7b45bd17acafb776638cd6f429f399c))
+* **today:** show linked work on the decision card before expanding details ([#195](https://github.com/intigraph/rikuy/issues/195)) ([1abaebb](https://github.com/intigraph/rikuy/commit/1abaebb0a51ea79b2791fdd54d7dd5f5c6eb6cd2))
+
 ## [0.17.3](https://github.com/intigraph/rikuy/compare/rikuy-v0.17.2...rikuy-v0.17.3) (2026-12-24)
 
 
