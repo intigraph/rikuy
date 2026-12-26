@@ -13,7 +13,7 @@ function format(key,value){
   return (value!==0&&Math.abs(value)<0.1?(value<0?'−':'')+'<0.1':Number(value.toFixed(1)))+' h';
 }
 
-function inspect(trigger,point,key,label,read,current){
+function inspect(trigger,point,key,label,read,current,context=[]){
   const dialog=detailsDialog(trigger,label+' · '+point.day+' UTC');
   const metric=point[key];
   const status=el('p',point.stale?'STALE · last successful read':point.daily?'Daily snapshot':'Selected day','note');
@@ -22,7 +22,7 @@ function inspect(trigger,point,key,label,read,current){
     dialog.dataset.source='asks';
     dialog.dataset.checked=String(point.at);
   }
-  dialog.append(status,el('p',definitions[key][1]));
+  dialog.append(status,el('p',definitions[key][1]),...context);
   if(!metric){dialog.append(el('p','UNKNOWN · No verified sample for this day.'));return;}
   dialog.append(el('p',(metric.partial?'Partial · ':'')+format(key,metric.value)),
     el('p','Needs you · '+sources+' · checked '+localTime(point.at),'note'));
@@ -59,10 +59,18 @@ function movement(key,{delta,gap},visitAt){
 function chart(days,key,read,visitAt){
   const title=definitions[key][0],root=el('section');
   const peak=Math.max(...days.map(p=>p[key]?.value??0));
-  const heading=el('h4',title+' '),plot=el('div',undefined,'trend-days');
-  heading.append(...headline(days.at(-1),key));
+  const heading=el('h4'),plot=el('div',undefined,'trend-days'),today=days.at(-1);
   const known=days.filter(p=>['complete','zero'].includes(dayState(p,key))).length;
-  root.append(heading,el('p',movement(key,comparison(days,key,visitAt),visitAt)+' · '+known+'/7 complete','note'),plot);
+  const summary=movement(key,comparison(days,key,visitAt),visitAt)+' · '+known+'/7 complete';
+  // Keep the comparison and its contributing day on the same snapshot.
+  const current=inspectButton('trend-current-'+key,'',title,
+    trigger=>inspect(trigger,today,key,title,read,true,comparisonNotes(days,key,visitAt)));
+  const label=el('span',title+' ','trend-label');
+  label.append(...headline(today,key));
+  current.setAttribute('aria-label',label.textContent+' · '+summary+' · Inspect '+today.day+' UTC');
+  current.append(label,el('span',summary,'note'));
+  heading.append(current);
+  root.append(heading,plot);
   for(const point of days){
     const metric=point[key],value=metric?.value;
     const words=[...(point.stale?['stale']:[]),...(metric?.partial?['partial']:[])];
@@ -81,14 +89,19 @@ function chart(days,key,read,visitAt){
 
 // The full evidence line for each chart, kept behind the disclosure.
 function evidence(days,key,visitAt){
-  const [title,definition]=definitions[key],{delta,gap,from,to}=comparison(days,key,visitAt);
+  const [title,definition]=definitions[key];
+  return [el('h5',title),el('p',definition,'note'),...comparisonNotes(days,key,visitAt)];
+}
+
+function comparisonNotes(days,key,visitAt){
+  const {delta,gap,from,to}=comparison(days,key,visitAt);
   const baseline=visitAt==null?'Last visit UNKNOWN · Last 24 hours':
     'Since last visit '+(Number.isSafeInteger(visitAt)&&days.some(p=>p.at===visitAt)?localTime(visitAt):'');
   const count=state=>days.filter(p=>dayState(p,key)===state).length;
   const coverage=[(count('complete')+count('zero'))+'/7 complete',
     ...states.filter(([s])=>count(s)).map(([s,name])=>count(s)+' '+name)].join(' · ');
   const result=delta==null?'UNKNOWN ('+gap+')':(delta>0?'+':'')+format(key,delta);
-  const nodes=[el('h5',title),el('p',definition,'note'),el('p',coverage+' · '+baseline+' '+result,'note')];
+  const nodes=[el('p',coverage+' · '+baseline+' '+result,'note')];
   if(from!=null)nodes.push(el('p','Checks '+localTime(from)+' and '+localTime(to)+' · '+duration(to-from)+' apart','note'));
   return nodes;
 }
