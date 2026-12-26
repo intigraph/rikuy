@@ -415,6 +415,8 @@ async function signedAnswerCards(){
       await page.locator(`.ask[data-item="${name}"][data-signed-answer="${state}"]`).waitFor();
       const area=card(name).locator('.ask-signing'),box=await area.boundingBox();
       assert.match(await area.innerText(),text);
+      assert.match(await card(name).locator('.ask-details').textContent(),/No linked work\. The question is the task\./);
+      assert.equal(await card(name).locator('.waiting-work').count(),0);
       assert.equal(await area.locator('a,button').count(),0,name+' offers no second signature');
       assert.ok(box.x>=0&&box.x+box.width<=390,name+' fits the phone screen');
       assert.equal(await card(name).getAttribute('data-decided'),state==='ANSWERED'?'true':null);
@@ -613,6 +615,11 @@ async function explicitAskRecord(){
     assert.equal(await page.locator('#ask-top .ask').count(),1,'explicit Ask is featured without a legacy title');
     assert.match(await page.locator('#ask-top .ask-metadata').textContent(),/Keep <script>current<\/script>/);
     assert.equal(await page.locator('#ask-top script').count(),0);
+    assert.equal(await page.locator('#ask-top .ask-details .record-link').count(),0);
+    await page.getByRole('button',{name:/^Linked work: aegis-linked$/}).press('Enter');
+    await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Work awaiting the decision');
+    assert.equal(await page.locator('.record-description').textContent(),'Prepare the palette.');
+    await page.evaluate(async()=>{(await import('./home-view.mjs')).show('today');});
     await page.getByRole('button',{name:'Open record: Choose a color',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#readable-record h2')?.textContent==='Color decision');
     assert.match(await page.locator('.record-description').textContent(),/readable synthetic/);

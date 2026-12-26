@@ -101,6 +101,14 @@ describe('Needs you card metadata',{skip},()=>{
     test('a full board cuts no field and shows each deadline at '+at,async()=>{
       const {page,shot,done}=await open(size,board);
       await shot('board');
+      const first=page.locator('#ask-top .ask').first();
+      const work=first.getByRole('button',{name:/^Linked work: sample-work-1$/});
+      assert.equal(await work.isVisible(),true);
+      assert.equal(await first.locator('.ask-details').getAttribute('open'),null);
+      const box=await work.boundingBox(),summary=await first.locator('summary').boundingBox();
+      assert.ok(box.height>=24&&box.y+box.height<=size[1]);
+      assert.ok(box.x+box.width<=summary.x||box.y+box.height<=summary.y);
+      assert.equal(await page.locator('.waiting-work').count(),board.filter(row=>row.kind==='ask').length);
       const seen=await look(page);
       assert.equal(seen.cards.length,85);
       assert.deepEqual(cutFields(seen),[]);
