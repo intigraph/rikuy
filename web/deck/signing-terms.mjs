@@ -63,6 +63,8 @@ export async function readTerms(readGrant, ask, boundary, operator, now) {
     try {
       grant = await Promise.race([Promise.resolve().then(() => readGrant(query)),
         new Promise((_, reject) => {timer = setTimeout(() => reject(new Unknown('Grant read timed out', 'transport')), GRANT_MS);})]);
+      // Only null says that there is no grant. Nothing at all is a malformed reply.
+      if (grant === undefined) throw new Unknown('Grant reply is missing');
     } catch (error) {
       // An unverified reply is not the same as no reply.
       if (error instanceof Unknown && error.kind !== 'transport') return Object.freeze({state: 'mismatch', blocked: true});

@@ -134,7 +134,7 @@ holds the first seven fields below. The function returns all ten and no others, 
 | All fields match and the grant is open | The sign-by time shows and the choices are on |
 | No `readGrant`, no reply in two seconds, or a transport failure | The time is unavailable. The page says that it cannot confirm that signing is open. The choices stay on, because the gateway still refuses an answer without a grant. |
 | `null`, revoked, ended or not yet open | The choices are off, with the reason |
-| Another request, signer or store, or a malformed reply | UNKNOWN. The choices are off. |
+| Another request, signer or store, or a malformed reply, which includes `undefined` | UNKNOWN. The choices are off. |
 
 If the sign-by time passes while the page is open, the next tap reads again and
 signs nothing. This display is not authority: the gateway checks its own grant.

@@ -152,6 +152,7 @@ export class DeckReader {
       return {graph: this.boundary.itemGraph, seed: askValue.seed, ...items[0]};
     };
     // Never fails the cycle: without it the page says that it has no recommendation.
+    // Stops at its own limit or at the cycle's deadline, whichever comes first.
     const readText = async askValue => {
       const def = this.itemText, params = {seed: askValue.seed}, own = new AbortController(), stop = () => own.abort();
       ctl.signal.addEventListener('abort', stop, {once: true});
@@ -209,11 +210,13 @@ export class DeckReader {
       const targetRequest = waiting && askValue.settlement ? {seed: askValue.settlement.target} : null;
       const targetItem = targetRequest ? await itemRow(targetRequest) : null;
       if (targetItem && targetItem.revision !== askValue.settlement.targetRevision) throw new Unknown('Changed linked item');
-      const itemText = waiting && this.itemText ? await readText(askValue) : null;
       const last = await requestRow();
       if (JSON.stringify(first) !== JSON.stringify(last)) throw new Unknown('Request changed during read');
       if (JSON.stringify(freshItem) !== JSON.stringify(await itemRow(askValue))) throw new Unknown('Item changed during read');
       if (targetItem && JSON.stringify(targetItem) !== JSON.stringify(await itemRow(targetRequest))) throw new Unknown('Linked item changed during read');
+      // Last, when the decision is already complete. The text can only use time
+      // that no decision read needs, and the reply must name the revision itself.
+      const itemText = waiting && this.itemText ? await readText(askValue) : null;
       return {complete: true, requestRow: last, freshItem, rows, ...(itemText && {itemText}),
         ...(targetItem ? {freshTarget: {graph: targetItem.graph, seed: targetItem.seed, revision: targetItem.revision}} : {})};
     } finally {

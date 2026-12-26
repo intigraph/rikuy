@@ -56,10 +56,14 @@ This source registers no queries and grants no permission to run them.
 The Brief already uses that point read, so this adds no query to register. Admit
 its cost for the Deck before you set it. It is off by default.
 
-It is read only while the question waits for an answer, between the two item reads
-that prove the revision. It has 1.5 seconds and 16 KB. A failed, changed or
-ambiguous reply leaves out `itemText` and never fails the decision read. The page
-then says that the recommendation is unavailable.
+It is read only while the question waits for an answer, and only after every
+decision read has succeeded. It can use up to 1.5 seconds of the time that is left
+in the cycle, and 16 KB. The cycle's own limit does not change. The reply must name
+the item and the exact revision in the request.
+
+A late, failed, changed or ambiguous reply leaves out `itemText` and never fails
+the decision read. The page then says that the recommendation is unavailable. So a
+decision read that needs almost the whole cycle shows no recommendation.
 
 ## Checking the graphs
 

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {recommendation, grantQuery, signingTerms, readTerms, termsWords, passkeyWords, zonedTime} from '../web/deck/signing-terms.mjs';
+import {recommendation, grantQuery, signingTerms, readTerms, termsWords, recommendationWords, passkeyWords, zonedTime} from '../web/deck/signing-terms.mjs';
 import {DeckReader, readerDefinitions, renderReaderQuery, NATIVE_PROVENANCE_NS, ITEM_TEXT} from '../web/deck/reader.mjs';
 import {Unknown, sha256, utf8} from '../web/deck/value.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
@@ -56,6 +56,11 @@ test('the grant query binds the exact manifest, and a failed read is never a gra
   assert.equal((await terms(async q => {asked = q; return grant();})).signBy, GRANT_END);
   assert.deepEqual(asked, query);
   assert.equal((await terms(undefined)).state, 'unavailable');
+  for (const run of [async () => undefined, () => {}]) {
+    const empty = await terms(run);
+    assert.deepEqual(empty, {state: 'mismatch', blocked: true}, 'a reader that returns nothing is malformed, not absent');
+    assert.match(termsWords(empty, task).join(''), /^UNKNOWN — do not sign/);
+  }
   assert.equal((await terms(async () => {throw new TypeError('offline');})).state, 'unavailable');
   assert.equal((await terms(async () => {throw new Unknown('slow', 'transport');})).state, 'unavailable');
   assert.equal((await terms(async () => {throw new Unknown('changed query');})).state, 'mismatch');
@@ -68,12 +73,13 @@ test('the time names its zone and the passkey line names only real actions', () 
   assert.match(passkeyWords(['choose']), /^Tapping a choice starts signing/);
 });
 
-async function reader({rows, itemText = item, reply = value => value, itemReads} = {}) {
+async function reader({rows, itemText = item, reply = value => value, change = value => value, callMs = 0} = {}) {
   const definitions = readerDefinitions(boundary, NATIVE_PROVENANCE_NS), calls = [];
   const queryHashes = Object.fromEntries(await Promise.all(Object.entries(definitions).map(async ([k, v]) => [k, await sha256(utf8(JSON.stringify(v)))])));
   const registrations = [boundary.requestGraph, boundary.answerGraph, boundary.itemGraph].map((iri, i) => ({iri, creation: {actor: 'fixture'}, g: i + 1}));
   const request = async (address, {body}) => {
     const url = new URL(address);
+    if (callMs && body?.name !== ITEM_TEXT) await new Promise(resolve => setTimeout(resolve, callMs));
     if (url.pathname === '/graphs') return {count: 1, graphs: [{...registrations.find(r => r.iri === url.searchParams.get('graph')), class: 'committed'}]};
     calls.push(body.name);
     if (body.name === ITEM_TEXT) {
@@ -82,7 +88,7 @@ async function reader({rows, itemText = item, reply = value => value, itemReads}
     }
     const [role, def] = Object.entries(definitions).find(([, d]) => d.name === body.name);
     const found = {request: [{revision: 1, revisionIri: revisionIri(task), manifest: requestPublication(task, boundary).datums[1].o.value}], item: [{revision: 7, status: boundary.openStatus}], answers: []}[role];
-    return {query: def.name, sparql: renderReaderQuery(def, body.params), rows: found, count: found.length, truncated: false};
+    return change({query: def.name, sparql: renderReaderQuery(def, body.params), rows: found, count: found.length, truncated: false}, role, calls);
   };
   return {calls, reader: new DeckReader({endpoint: 'https://reader.example.test/', boundary, operator: who, provenanceNamespace: NATIVE_PROVENANCE_NS, queryHashes, registrations, request, itemText})};
 }
@@ -110,4 +116,23 @@ test('unusable item text never fails the decision read', async () => {
   // No options recorded is a real reading: rec may be empty.
   const bundle = await (await reader({rows: [{...good, rec: ''}]})).reader.read(task.id);
   assert.equal(bundle.itemText?.rec, '');
+});
+test('a slow decision read keeps its whole deadline when the item text hangs', async () => {
+  // Eight decision reads of 650 ms take 5.2 of the 6 seconds.
+  const slow = await reader({callMs: 650, reply: () => new Promise(() => {})}), started = performance.now();
+  const bundle = await slow.reader.read(task.id);
+  assert.equal(bundle.complete, true); assert.equal('itemText' in bundle, false);
+  assert.match(recommendationWords(recommendation(bundle.itemText, task, boundary)), /^Recommendation unavailable/);
+  assert.ok(performance.now() - started < 6500, 'the text read does not extend the cycle');
+  assert.equal(slow.reader.busy, false);
+});
+test('item text is requested only after every decision read has succeeded', async () => {
+  const on = await reader(), off = await reader();
+  off.reader.itemText = null;
+  await on.reader.read(task.id); await off.reader.read(task.id);
+  assert.deepEqual(on.calls, [...off.calls, ITEM_TEXT]);
+  // The closing item read finds a change: the read is refused and no text is asked for.
+  const changed = await reader({change: (value, role, calls) => role === 'item' && calls.filter(name => name === value.query).length === 2 ? {...value, rows: [{...value.rows[0], revision: 8}]} : value});
+  await assert.rejects(changed.reader.read(task.id), /Item changed during read/);
+  assert.equal(changed.calls.includes(ITEM_TEXT), false);
 });
