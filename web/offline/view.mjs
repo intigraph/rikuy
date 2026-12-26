@@ -17,6 +17,8 @@ function answerStatus(state){
 
 export async function mount({root,status,outbox,store,identity,online=()=>navigator.onLine,events=window}){
   const doc=root.ownerDocument;let busy=false;
+  // Drafts live only in this view and only while the same revision is present.
+  let drafts=new Map();
   const message=s=>{status.textContent=s;};
   const act=fn=>async()=>{if(busy)return;busy=true;try{await fn();}catch(error){message(error.message);}finally{busy=false;await render();}};
   async function render(){
@@ -32,18 +34,34 @@ export async function mount({root,status,outbox,store,identity,online=()=>naviga
     const asks=node(doc,'section');asks.append(node(doc,'h2','Saved questions'),
       node(doc,'p','Answers stay on this device until they sync. Saving alone does not authorize action.'));
     if(!cached)asks.append(node(doc,'p','No saved questions yet — connect and choose “Refresh questions”.'));
+    const current=new Map();
     for(const ask of cached?.asks??[]){
       const article=node(doc,'article');article.dataset.ask=ask.id;article.append(node(doc,'h3',ask.summary),node(doc,'p',`${ask.id} · version ${ask.revision} · saved copy ${cached.tx} · expires ${localTime(ask.expiresAt)}`));
       const label=node(doc,'label','Note (sent with your signed answer)'),note=node(doc,'textarea');note.maxLength=8192;label.append(note);
       const editor=node(doc,'details'),summary=node(doc,'summary','Add a note (optional)');
       const preview=node(doc,'p');preview.className='note-preview';
+      const key=JSON.stringify([ask.id,ask.revision]);
+      const previous=drafts.get(key);
+      note.value=previous?.note.value??'';
+      editor.open=previous?.editor.open??false;
+      current.set(key,{note,editor});
       const showNote=()=>{
         summary.textContent=note.value?'Edit note':'Add a note (optional)';
         preview.textContent=note.value?'Note to send with your answer: '+note.value:'';
       };
+      showNote();
       note.addEventListener('input',showNote);
       editor.append(summary,label);article.append(editor,preview);
-      for(const choice of ask.choices){const button=node(doc,'button',choice);button.dataset.choice=choice;button.disabled=busy;button.onclick=act(async()=>{await outbox.decide(ask.id,choice,note.value);message('Saved on this device — reconnect or choose “Sync saved answers” to send it.');});article.append(button);}
+      for(const choice of ask.choices){
+        const button=node(doc,'button',choice);button.dataset.choice=choice;button.disabled=busy;
+        button.onclick=act(async()=>{
+          const submitted=note.value;
+          await outbox.decide(ask.id,choice,submitted);
+          if(drafts.get(key)?.note.value===submitted)drafts.delete(key);
+          message('Saved on this device — reconnect or choose “Sync saved answers” to send it.');
+        });
+        article.append(button);
+      }
       asks.append(article);
     }fragment.append(asks);
     const queue=node(doc,'section');queue.id='answers';queue.tabIndex=-1;queue.append(node(doc,'h2','Your answers'));
@@ -58,7 +76,7 @@ export async function mount({root,status,outbox,store,identity,online=()=>naviga
       }
       if(state==='MERGED')article.append(node(doc,'p',`Confirmed ${localTime(record.receipt.mergedAt)} · transaction ${record.receipt.transactionTx} · reported time ${localTime(record.receipt.validTime)} (unverified)`));
       queue.append(article);
-    }fragment.append(queue);root.replaceChildren(fragment);
+    }fragment.append(queue);root.replaceChildren(fragment);drafts=current;
   }
   const reconnect=act(async()=>{if(online()){await outbox.flush();message('Back online — check each answer below to see what was recorded.');}}),offline=()=>{message('You’re offline — you can still read saved questions and check your answers.');render();};
   events.addEventListener('online',reconnect);events.addEventListener('offline',offline);await render();

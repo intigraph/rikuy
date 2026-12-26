@@ -182,6 +182,7 @@ try{
       routes:{'/offline/config.mjs':enabledConfig.replace('installCache:false','installCache:true')}
     });
     const setup=page.getByRole('button',{name:INSTALL});
+    assert.equal(await page.locator('#offline-check').isVisible(),true);
     assert.equal(await setup.isVisible(),true);
     assert.equal(await setup.isEnabled(),true);
     assert.deepEqual([failures,await page.evaluate(()=>window.__forbidden)],[[],[]]);
@@ -230,6 +231,45 @@ try{
     await status.filter({hasText:'You’re offline — you can still read saved questions and check your answers.'}).waitFor();
     await page.locator('#offline-content').filter({hasText:'Offline · device synthetic-device'}).waitFor();
     for(const name of ['Refresh questions','Sync saved answers'])assert.equal(await button(name).isDisabled(),true,name+' needs a connection');
+    assert.deepEqual([failures,await page.evaluate(()=>window.__forbidden)],[[],[]]);
+    await context.close();
+  }
+
+  // Synthetic saves only. No signing, persistence or transport.
+  {
+    const adapter=syntheticAdapter.replace('decide:never',`decide:async(id,choice,note)=>{
+      if(!window.__attempt){window.__attempt=true;throw Error('Synthetic save failed');}
+      window.__savedNote=note;
+    }`).replace('asks:[ask]', 'asks:[{...ask,revision:window.__revision??3}]');
+    const {context,page,failures}=await open(SIZES[0],STATES['synthetic session'],{
+      routes:{'/offline/adapters.mjs':adapter}
+    });
+    const note=page.locator('[data-ask] textarea'),choice=page.locator('[data-choice]').first();
+    const draft='Check <b>this</b> first';
+    await page.locator('[data-ask] summary').tap();
+    await note.fill(draft);
+    await context.setOffline(true);
+    await page.locator('.device').filter({hasText:'Offline'}).waitFor();
+    assert.equal(await note.inputValue(),draft);
+    assert.equal(await note.isVisible(),true);
+    await page.locator('[data-ask] summary').tap();
+    await context.setOffline(false);
+    await page.locator('.device').filter({hasText:'Connected'}).waitFor();
+    await choice.tap();
+    await page.getByText('Synthetic save failed').waitFor();
+    assert.equal(await page.locator('.note-preview').innerText(),'Note to send with your answer: '+draft);
+    assert.equal(await page.locator('.note-preview b').count(),0);
+    await choice.tap();
+    await page.locator('#offline-status').filter({hasText:'Saved on this device'}).waitFor();
+    assert.equal(await page.evaluate(()=>window.__savedNote),draft);
+    assert.equal(await note.inputValue(),'');
+    await page.locator('[data-ask] summary').tap();
+    await note.fill('Only for the old version');
+    await page.evaluate(()=>{window.__revision=4;});
+    await page.getByRole('button',{name:'Refresh questions'}).tap();
+    await page.locator('[data-ask]').filter({hasText:'version 4'}).waitFor();
+    assert.equal(await note.inputValue(),'');
+    assert.equal(await page.locator('#offline-check').isVisible(),true);
     assert.deepEqual([failures,await page.evaluate(()=>window.__forbidden)],[[],[]]);
     await context.close();
   }
