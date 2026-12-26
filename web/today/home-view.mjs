@@ -174,7 +174,7 @@ function decisionCard(card,row){
   };
   async function admit(){
     const current=++attempt;
-    admissionFailed=false;draw(startReason());
+    admissionFailed=false;delete card.dataset.signing;draw(startReason());
     let actions,timer,waitingForOptions=false,checkingPlain=false;
     // Coverage, options and signing race the same deadline, even when a reader ignores abort.
     const timeout=Error('Signing admission timed out');
@@ -209,20 +209,29 @@ function decisionCard(card,row){
         }
       }
       if(!askDecisionAdapter){fail(NOT_ADMITTED.signer);return;}
-      if(row.kind!=='ask'){draw(NOT_ADMITTED.ask);return;}
       actions=el('section',undefined,'ask-signing');actions.hidden=true;card.append(actions);
-      await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter,(answers,request,boundary)=>{
+      const signed=await bounded(()=>mountAskDecision(actions,row,askDecisionAdapter,(answers,request,boundary)=>{
         if(current===attempt&&actions.isConnected&&!choices.decision)outcome?.signed(row,answers,request,boundary);
       }));
       if(current!==attempt||!section.isConnected||choices.decision){actions.remove();return;}
       disposePlain?.();section.dataset.mounted='true';section.hidden=true;actions.hidden=false;
+      if(signed){
+        card.dataset.signedAnswer=signed.state;
+        if(signed.state==='ANSWERED')card.dataset.decided='true';
+        outcome?.status(row,signed.status);
+        if(signed.preparing)card.dataset.signing='preparing';
+      }
     }catch(error){
       actions?.remove();
       if(current!==attempt||!section.isConnected||choices.decision)return;
       if(waitingForOptions)fail('Could not check whether this is already decided. The read took too long.');
       else if(checkingPlain)fail('Could not check this question, so choosing is off. The check '+(error===timeout?'took too long.':'failed.'));
       else if(error===timeout)fail('We couldn’t check signing in time');
-      else if(typeof error?.reason==='string')fail(error.reason);
+      else if(error?.reason===NOT_ADMITTED.ask)draw(error.reason);
+      else if(typeof error?.reason==='string'){
+        fail(error.reason);
+        if(error.code==='preparing')card.dataset.signing='preparing';
+      }
       else if(error instanceof DeckRefusal){const status=el('p');showReason(status,error.code,error);fail(status.textContent||error.message);}
       else fail('We couldn’t verify this decision ('+(error?.constructor?.name||typeof error)+')');
     }finally{clearTimeout(timer);}
@@ -318,7 +327,10 @@ export function renderAsks(view,reason,at,stale){
   const cardFor=(row,index)=>{
     // A controlled card is checked again on every source read, never kept.
     const key=JSON.stringify(row.controlled?[row,at,!!stale]:row),cached=decisionCards.get(row.item||row.id);
-    if(cached?.key===key){
+    // A card that waits for its request is drawn again after each new source read,
+    // so the link appears by itself. It is left alone while it holds the focus.
+    const waiting=cached?.card.dataset.signing==='preparing'&&cached.at!==at&&!cached.card.contains(document.activeElement);
+    if(cached?.key===key&&!waiting){
       cached.card.querySelector('.q').textContent=(index===undefined?'':(index+1)+'. ')+questionLabel(row.title);
       const deadline=cached.card.querySelector('.ask-meta [data-field=expires]');if(deadline)setDeadline(deadline,row.expires);
       return cached.card;
@@ -364,25 +376,27 @@ export function renderAsks(view,reason,at,stale){
     let work;
     if(row.kind==='ask'){
       const metadata=el('dl',undefined,'ask-metadata');
-      const reply=el('time',stamp(row.expires));
+      const reply=el('time',row.expires?stamp(row.expires):'No date recorded');
       if(Number.isFinite(Date.parse(row.expires)))reply.dateTime=row.expires;
       const deadline=el('dd');deadline.append(reply);
-      metadata.append(el('dt','If unanswered'),el('dd',row.default),el('dt','Reply by'),deadline);
+      metadata.append(el('dt','If unanswered'),el('dd',row.default??'Nothing recorded'),el('dt','Reply by'),deadline);
       details.append(metadata);
-      const linked=row.unblocks.split('/').at(-1);
-      work=recordButton(linked,'Work awaiting this decision');
-      work.classList.add('waiting-work');
-      if(!work.disabled){
-        work.textContent='Linked work: '+linked;
-        work.setAttribute('aria-label',work.textContent);
-      }
+      if(row.unblocks){
+        const linked=row.unblocks.split('/').at(-1);
+        work=recordButton(linked,'Work awaiting this decision');
+        work.classList.add('waiting-work');
+        if(!work.disabled){
+          work.textContent='Linked work: '+linked;
+          work.setAttribute('aria-label',work.textContent);
+        }
+      }else details.append(el('p','No linked work. The question is the task.'));
     }
     details.addEventListener('toggle',()=>{details.open?opened.add(row.id):opened.delete(row.id);root.dataset.openIds=JSON.stringify([...opened]);if(details.open)loadChoices();});
     if(details.open)loadChoices();
     decisionCard(card,row);
     if(work)card.append(work);
     card.append(details);
-    decisionCards.set(row.item||row.id,{key,card});
+    decisionCards.set(row.item||row.id,{key,card,at});
     return card;
   };
   // The featured question can belong to a group continued in the list.

@@ -25,8 +25,10 @@ export function decodeHead(body,definition,now=Date.now(),watermark={}){
   Object.assign(watermark,{revision:head.revision,raw,versions:new Map([...(watermark.versions||[]),...versions])});
   return {headRevision:head.revision,states,complete:head.complete&&states.every(s=>!s.expired),pending:head.source_agents-head.agents.length,unknown:states.filter(s=>s.expired).length};
 }
-// One-shot job identities (eph-merge-*, eph-review-*, ...) finish and stop by design.
-export const ephemeralAgent=agent=>/^eph-/.test(agent);
+// One-shot job identities (raptor-3f9a1c, and the older eph-merge-*, eph-review-*, ...) finish and stop
+// by design. The words are fixed; tests/economics.test.mjs keeps this list and JOB_NAME equal.
+export const PLAIN_JOB=/^(?:rex|raptor|trike|brachio|dilo|galli|compy|para|stego|ptera|spino|pachy|ankylo|cory|cerato|mamen|edmo|apato)-[0-9a-f]{6}$/;
+export const ephemeralAgent=agent=>/^eph-/.test(agent)||PLAIN_JOB.test(agent);
 export const HELD_COLLAPSE_OWNERS=5;
 // Owners with stopped, ceiling or expired evidence, split into those holding
 // board work (rendered) and the rest (one count line). Expired stays UNKNOWN.

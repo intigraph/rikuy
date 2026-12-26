@@ -29,7 +29,7 @@ These live in `docs/` outside the book. Each opens with a short summary.
 | [Request and answer contract](https://github.com/intigraph/rikuy/blob/main/docs/deck/contract.md) | What is signed, what is checked, how a lost reply is recovered |
 | [Curator](https://github.com/intigraph/rikuy/blob/main/docs/deck/curator.md) | The job that publishes requests |
 | [Reader](https://github.com/intigraph/rikuy/blob/main/docs/deck/reader.md) | How the page reads requests and answers within fixed limits |
-| [Settlement](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md) | How a choice closes the Ask in Seeds |
+| [Settlement](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md) | When an Ask counts as answered, and what an answer does not prove |
 | [Admission](https://github.com/intigraph/rikuy/blob/main/docs/deck/admission/README.md) | The checklist a deployment completes before turning signing on |
 | [Enrollment ceremony](https://github.com/intigraph/rikuy/blob/main/docs/enrollment/ceremony.md) | Creating and registering a passkey |
 

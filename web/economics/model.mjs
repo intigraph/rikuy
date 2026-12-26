@@ -1,6 +1,8 @@
 // Versioned, read-only accounting over a finite ledger snapshot.
 export const VERSION='ephemeral-economics/v1';
 const jobs=new Set(['review','merge','triage','task']);
+// A job name: `raptor-3f9a1c` (one of Shantytown's fixed words, any kind) or an older `eph-<kind>-...`.
+export const JOB_NAME=/^(?:(?:rex|raptor|trike|brachio|dilo|galli|compy|para|stego|ptera|spino|pachy|ankylo|cory|cerato|mamen|edmo|apato)-[0-9a-f]{6}|eph-(?:review|merge|triage|task)-[a-zA-Z0-9]+(?:-[0-9]+)?)$/;
 const exhausted=new Set(['timeout','turn budget','context budget']);
 const known=new Set([...exhausted,'report','launch failed','stopped','dead pane','approval prompt unanswered']);
 const finite=x=>typeof x==='number'&&Number.isFinite(x)&&x>=0;
@@ -21,7 +23,7 @@ export function summarize(snapshot){
   const ids=new Set(),daily=new Map(),groups=new Map(),attempts=[];
   let invalid=0;
   for(const r of snapshot.attempts){
-    if(typeof r?.name!=='string'||!/^eph-(review|merge|triage|task)-[a-zA-Z0-9]+$/.test(r.name)||ids.has(r.name))throw Error('Missing or duplicate attempt identity.');
+    if(typeof r?.name!=='string'||!JOB_NAME.test(r.name)||ids.has(r.name))throw Error('Missing or duplicate attempt identity.');
     ids.add(r.name);
     if(!finite(r.spawned_at)||!jobs.has(r.job)||!['done','live','launching'].includes(r.state)){invalid++;continue;}
     if(r.spawned_at<start||r.spawned_at>=end)continue;

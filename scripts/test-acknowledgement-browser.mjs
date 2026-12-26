@@ -36,7 +36,7 @@ try {
       }});
     await mount(document.querySelector('main'), {enabled: true, boundary: f.boundary, identity: f.who, acknowledgementReader, now: () => 1900000060,
       writer: {identity: f.who, store: {get: async () => null}},
-      read: async () => ({complete: true, requestRow: {graph: f.boundary.requestGraph, requestId: f.ask.id, currentRevision: f.ask.revision, revisionIri: m.revisionIri(f.ask), manifest: m.requestPublication(f.ask, f.boundary).datums[1].o.value, complete: true}, rows: [{row: evidence.row, receipt: evidence.response}]})});
+      read: async () => ({complete: true, freshItem: f.freshItem, requestRow: {graph: f.boundary.requestGraph, requestId: f.ask.id, currentRevision: f.ask.revision, revisionIri: m.revisionIri(f.ask), manifest: m.requestPublication(f.ask, f.boundary).datums[1].o.value, complete: true}, rows: [{row: evidence.row, receipt: evidence.response}]})});
   });
   for (const state of ['Sent', 'Heard', 'Unknown']) {
     if (state !== 'Sent') {await page.evaluate(state => {window.demoMode = state;}, state); await page.getByRole('button', {name: 'Refresh delivery'}).click();}

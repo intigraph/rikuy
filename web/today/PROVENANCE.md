@@ -12,7 +12,7 @@ keep the card's choices off; unavailable registration never starts point reads.
 `OPTIONS:` and a line holding only `OPTIONS` both start the list. Any other line
 opening with "options", or both forms together, returns a blank excerpt so the
 card says that the options could not be read, with Refresh, instead of a guessed Yes / No.
-`ask-choices.mjs` is the only parser of those excerpts. A clipped, incomplete or
+`../deck/ask-choices.mjs` is the only parser of those excerpts. A clipped, incomplete or
 ambiguous list offers no choices, and REC marks a choice only by its explicit key
 or label. A choice writer must use the same parser bytes and excerpt expressions
 and pass `tests/fixtures/ask-choice-cases.json` before this version is activated.
