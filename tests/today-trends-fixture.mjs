@@ -29,6 +29,7 @@ const history=(skip=[],partial=[])=>dailySeries(week.flatMap(([asked,risk],i)=>{
 const mixed=[question(1),blocked('gate1','demo-owner'),blocked('gate2','demo-owner'),overdue('gate3')];
 export const states={
   complete:{series:history(),rows:mixed},
+  several:{series:history(),rows:[...mixed,question(2),question(3)]},
   partial:{series:history([],[3]),rows:mixed.slice(0,3),incomplete:true},
   stale:{series:history(),rows:mixed,stale:'live read failed'},
   zero:{series:history(),rows:[]},

@@ -166,7 +166,7 @@ export async function checkEvidence(browser,origin){
     await more.evaluate(n=>n.scrollIntoView({block:'center'}));
     const top=await page.evaluate(()=>scrollY);
     await more.tap();
-    assert.deepEqual(await proof.locator('article h3').allTextContents(),['Synthetic question 3','Synthetic question 4']);
+    assert.deepEqual(await proof.locator('article h3').allTextContents(),['Synthetic question 1','Synthetic question 2','Synthetic question 3','Synthetic question 4']);
     assert.match(await proof.textContent(),/revision 5/);
     const open=proof.locator('article button').last();
     await open.tap();

@@ -156,6 +156,20 @@ describe('Needs you card metadata',{skip},()=>{
     await done();
   });
 
+  test('the full consequence precedes choices without expanding the card',async()=>{
+    const value=LONG+' '+LONG+' <strong>Last line</strong>';
+    const {page,done}=await open([390,844],[linked(1,{default:value})]);
+    const card=page.locator('#ask-top .ask');
+    assert.equal(await card.locator('.clamp-more').getAttribute('aria-expanded'),'false');
+    assert.equal(await card.locator('.reply-default').innerText(),'If unanswered: '+value);
+    assert.equal(await card.locator('.reply-default strong').count(),0);
+    assert.ok(await card.evaluate(n=>{
+      const why=n.querySelector('.decision-why'),buttons=n.querySelector('.decision-actions');
+      return why.scrollHeight<=why.clientHeight+1&&why.getBoundingClientRect().bottom<=buttons.getBoundingClientRect().top;
+    }));
+    await done();
+  });
+
   test('larger text wraps and stays on the page',async()=>{
     // Long values without a break, and glyphs wider than the installed fonts.
     const solid=linked(3,{owner:'https://example.test/agent/'+'o'.repeat(80),id:'sample-'+'9'.repeat(60),title:'ASK Stiwi: '+'q'.repeat(90)});

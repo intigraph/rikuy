@@ -247,14 +247,14 @@ async function reopen(page, sources, elapsed) {
 import {localTime as stamp} from '../web/today/local-time.mjs';
 const pick = (page, selector) => page.document.querySelectorAll(selector);
 const texts = (page, selector) => pick(page, selector).map(node => node.textContent);
-const card = (page, id) => pick(page, '#ask-top .ask').find(node => node.dataset.item === id);
+const card = (page, id) => [...pick(page, '#ask-top .ask'), ...pick(page, '#asks .ask')].find(node => node.dataset.item === id);
 const glance = (page, label) => pick(page, '#glance .tile').find(node => node.querySelector('.k').textContent === label).querySelector('.v').textContent;
 const askLabel = 'Asks on the current page', deployLabel = 'Deploy events · last 24 hours';
 const deployPanel = page => pick(page, '#overview-panels .brief-panel')[1];
 const deployPanels = ['today-pace', 'pace-detail', 'log'], askPanels = ['ask-top', 'asks'];
 
 function assertAsksFresh(page) {
-  assert.match(page.text('asks-status'), /^2 asks · 2 featured · /);
+  assert.match(page.text('asks-status'), /^2 asks · 1 featured · /);
   assert.ok(page.text('asks-status').includes('checked ' + stamp(page.opened)), 'Asks carry their own checked time');
   for (const id of ['asks-status', ...askPanels]) assert.equal(page.$(id).dataset.stale, 'false', id);
   assert.equal(page.$('ask-count').hidden, false);

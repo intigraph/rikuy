@@ -85,10 +85,12 @@ function decisionCard(card,row){
   const draw=reason=>{
     disposePlain?.();
     if(checkPlain)card.dataset.choiceState=admissionFailed?'unchecked':'checking';
-    const parsed=askChoices({title:row.title,default:row.default,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
+    const parsed=askChoices({title:row.title,...(choices.state==='read'?{options:choices.options,rec:choices.rec}:{})});
     // Only a plain card groups its buttons; a card for signing keeps its layout.
     const plainCard=checkPlain&&card.dataset.plainChoice==='true';
     const why=el('div',undefined,'decision-why');for(const line of plainCard?plainReasons(parsed):parsed.why)why.append(el('p',line,'decision-context'));
+    // A reply default is a consequence, not a recommendation excerpt.
+    if(row.default)why.append(el('p','If unanswered: '+row.default,'decision-context reply-default'));
     const group=el('div',undefined,'decision-actions');group.setAttribute('role','group');group.setAttribute('aria-label','Choices: '+questionLabel(row.title));
     const note=el('p',reason,'decision-status');note.title=reason;note.id='decision-reason-'+row.id;note.setAttribute('role','status');
     let secondary,commentNote;
@@ -103,7 +105,12 @@ function decisionCard(card,row){
       (choice.action==='choose'?group:secondary??group).append(button);
     }
     if(secondary){secondary.append(commentNote);group.append(secondary);}
-    section.replaceChildren(why,group,note);
+    // Only the static signing notice can share the final action row.
+    if(row.kind==='ask'&&!checkPlain&&!choices.decision&&parsed.choices.length&&reason===NOT_ADMITTED.signer){
+      note.textContent=note.title='Signing is off here · no key registered';
+      group.append(note);
+      section.replaceChildren(why,group);
+    }else section.replaceChildren(why,group,note);
     if(section.isConnected)requestAnimationFrame(()=>checkClamp(card));
     if(choices.state==='loading'&&!admissionFailed)section.append(el('p','Reading recorded options…','note'));
     if(choices.state==='failed'&&!checkPlain){
@@ -300,14 +307,23 @@ export function renderAsks(view,reason,at,stale){
   const decisions=decisionView(view);
   const inspect=controls('asks',view,at,stale);
   mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+(decisions.total===1?' ask':' asks'),'All asks',view.rows,$('ask-count')),` · questions and work waiting for you${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
-  if(decisions.featured.length)$('asks-status').firstChild.after(' · ',inspect('featured',decisions.featured.length+' featured','Featured asks',decisions.featured));
+  const left=decisions.remaining.length;
+  if(decisions.featured.length){
+    const featured=inspect('featured','1 featured','Featured asks',decisions.featured);
+    $('asks-status').firstChild.after(' · ',featured);
+    if(left){
+      const jump=el('a',left+' more ↓');jump.href='#remaining-decisions';
+      jump.setAttribute('aria-label',left+' more '+(left===1?'decision':'decisions'));
+      featured.after(' · ',jump);
+    }
+  }
   cite($('asks-status'),'./asks/query.json');
   cite($('asks-status'),'./asks/titles.json','Where titles come from');
   // The ordering rule is stated where the order is shown (decisionView).
   let order=$('ask-order');
   if(!order){order=el('p',undefined,'ask-order');order.id='ask-order';order.tabIndex=0;top.before(order);}
-  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. Direct questions come first. Other items follow in the same order.`+
-    (view.rows.some(row=>row.controlled?.group)?' Related private decisions stay together at the place of the first one.':'');
+  order.textContent=`Order: priority first (P0 highest), then oldest first. Ties use rank (lowest first, unknown last), then item ID. We feature the highest-ranked direct question first. All other questions and work follow in priority order.`+
+    (view.rows.some(row=>row.controlled?.group)?' In the remaining list, related private decisions stay together at the position of the first group member.':'');
   const cardFor=(row,index)=>{
     // A controlled card is checked again on every source read, never kept.
     const key=JSON.stringify(row.controlled?[row,at,!!stale]:row),cached=decisionCards.get(row.item||row.id);
@@ -383,30 +399,30 @@ export function renderAsks(view,reason,at,stale){
     decisionCards.set(row.item||row.id,{key,card,at});
     return card;
   };
+  // The featured question can belong to a group continued in the list.
+  const groups=new Map(groupAsks(view.rows).filter(g=>g.key).map(g=>[g.key,g]));
   let position=0;
   const place=(parent,rows,numbered)=>{
     for(const group of groupAsks(rows)){
       const cards=group.rows.map(row=>cardFor(row,numbered?position++:undefined));
       if(!group.key){parent.append(...cards);continue;}
-      const box=el('section',undefined,'ask-group'),label=group.label||'Related private decisions';
+      const whole=groups.get(group.key),box=el('section',undefined,'ask-group'),label=whole.label||'Related private decisions';
       box.setAttribute('role','group');box.setAttribute('aria-label',label);
-      box.append(el('h3',label),el('p',cards.length+(cards.length===1?' decision':' separate decisions')+' here · an answer to one never answers another','note'),...cards);
+      box.append(el('h3',label),el('p',whole.rows.length+(whole.rows.length===1?' decision':' separate decisions')+' in this group · an answer to one never answers another','note'),...cards);
       parent.append(box);
     }
   };
   place(top,decisions.featured,true);place(root,decisions.remaining,false);
   watchClamps();
-  // The section heading holds the only remaining count, and it opens the evidence.
-  // The panel holds one link to that section, beside the text that needs it.
-  const left=decisions.remaining.length,partial=!!view.incomplete;
+  // The heading opens the evidence for the same rows as the jump link.
+  const partial=!!view.incomplete;
   const leftText=left?left+(left===1?' other decision':' other decisions'):'No other decisions'+(partial?' in this partial read':'');
   $('h-remaining').replaceChildren(inspect('remaining',leftText,'Other decisions',decisions.remaining));
   const rest=$('ask-rest-count');rest.replaceChildren();
   if(!decisions.total)top.append(el('p',partial?'No asks in this partial read. More may be waiting on you.':
     stale?'Nothing was waiting on you at the last successful read.':'Nothing is waiting on you in the verified board.','empty'));
-  if(!left)return;
-  const link=el('a',`Go to the ${decisions.featured.length?'other ':''}${left===1?'decision':'decisions'} ↓`);link.href='#remaining-decisions';
-  if(decisions.featured.length){rest.append(link);return;}
+  if(!left||decisions.featured.length)return;
+  const link=el('a',`Go to the ${left===1?'decision':'decisions'} ↓`);link.href='#remaining-decisions';
   const note=el('p','No featured questions. ','note');note.append(link);top.append(note);
 }
 

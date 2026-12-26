@@ -198,9 +198,11 @@ owner, priority, status and age stay visible.
   visible and says why it is held or expired.
 - **Freshness.** Each source read checks the card again. A failed read withdraws
   the link, and a tap checks the expiry once more.
-- **Groups.** Related cards sit together at the place of the first one. Each keeps
-  its own source, request and link. The most urgent three cards are still featured
-  separately, so a group can appear in both lists.
+- **Groups.** Today features the most urgent question. The count beside it
+  takes you to the remaining decisions. Related cards share a group label and
+  total across both lists. In the remaining list, related cards stay together
+  at the position of the first group member. Each has its own source, request
+  and signing link.
 - **Mistakes.** An entry with a bad field, or a source listed twice, stays private
   and held. An entry with no usable item IRI stops Today from starting any reader.
 

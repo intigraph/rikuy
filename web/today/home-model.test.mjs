@@ -67,8 +67,8 @@ test('decision lead ranks explicit questions by priority then oldest; preserves 
     ask('high',{title:'ASK Stiwi: High question?',priority:1,created:'2026-10-01T00:00:00Z'}),
     ask('unknown',{title:'ASK Stiwi: Date unknown?',priority:1,created:undefined})];
   const before=JSON.stringify(rows),d=decisionView({rows});
-  assert.deepEqual(d.featured.map(r=>r.id),['old','new','high']);
-  assert.deepEqual(d.remaining.map(r=>r.id),['policy','unknown','normal']);
+  assert.deepEqual(d.featured.map(r=>r.id),['old']);
+  assert.deepEqual(d.remaining.map(r=>r.id),['policy','new','high','unknown','normal']);
   assert.equal(new Set([...d.featured,...d.remaining].map(r=>r.id)).size,rows.length);
   assert.equal(JSON.stringify(rows),before,'ranking mutated the validated source');
   assert.deepEqual(decisionView(null),{featured:[],remaining:[],total:0});
