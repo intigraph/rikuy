@@ -8,7 +8,7 @@ import {join} from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 import {buildPacket} from '../scripts/admission/reader-packet.mjs';
 import {WATCHES, WATCH_GRAPH, watchDefinition, watchParams, expandedWatch} from '../web/today/knowledge/watches.mjs';
-import {semwebReader, REGISTRATION_SHA} from '../web/today/watches/model.mjs';
+import {semwebReader, REGISTRATION_SHA, SPEED_OFF} from '../web/today/watches/model.mjs';
 import {KnowledgeClient} from '../web/knowledge/client.mjs';
 import {GRAPH} from '../web/knowledge/model.mjs';
 import {readCostPacket} from './read-cost-fixture.mjs';
@@ -96,9 +96,38 @@ test('an edited query under the old registration SHA sends nothing', async () =>
 test('invalid read-cost evidence sends nothing from the Today watch', async () => {
   for (const [what, receipt] of Object.entries(badReceipts())) {
     const h = watch({receipt});
-    await assert.rejects(h.read(), /read-cost/i, what);
+    const message = what === 'a failed measurement' ? SPEED_OFF.slow : SPEED_OFF.unproven;
+    await assert.rejects(h.read(), {message}, what);
     assert.equal(h.calls.length, 0, what);
   }
+});
+
+test('only a proven speed failure reads as too slow; other failures give their own cause', async () => {
+  const first = change => packet(entry => Object.assign(entry.samples[0], change));
+  const everySecond = entry => entry.samples.forEach(s => {s.seconds = 1.4;});
+  const cases = {
+    slow: [slow, first({seconds: 1}), packet(entry => {everySecond(entry); entry.measuredAt = entry.rollback = null;}),
+      edited(slow, {reasons: undefined})],
+    answer: [first({status: 500}), first({status: 408}), first({status: null}),
+      packet(entry => {everySecond(entry); entry.samples[0].status = 500;})],
+    incomplete: [first({truncated: true})],
+    duration: [first({seconds: 0})],
+    runs: [packet(entry => entry.samples.push({...entry.samples[0]}))],
+    changed: [packet(entry => {entry.templateSha256 = 'f'.repeat(64);}),
+      packet(entry => {everySecond(entry); entry.templateSha256 = 'f'.repeat(64);})],
+    unknown: [edited(packet(), {state: 'FAIL'}), edited(packet(), {state: 'FAIL', reasons: ['raw <b>error</b>']}),
+      edited(slow, {reasons: ['raw <b>error</b>']}), edited(slow, {reasons: 'raw'}), edited(slow, {reasons: [null]}),
+      edited(slow, {runs: 9}), edited(slow, {maxSeconds: null}), edited(slow, {p50Seconds: 1.5})],
+  };
+  assert.deepEqual(Object.keys(cases).concat('unproven').sort(), Object.keys(SPEED_OFF).sort());
+  for (const [cause, receipts] of Object.entries(cases)) for (const [i, receipt] of receipts.entries()) {
+    assert.equal(row(receipt).state, 'FAIL', `${cause} ${i}`);
+    const h = watch({receipt});
+    await assert.rejects(h.read(), {message: SPEED_OFF[cause]}, `${cause} ${i}`);
+    assert.equal(h.calls.length, 0, `${cause} ${i}`);
+    if (cause !== 'slow') assert.doesNotMatch(SPEED_OFF[cause], /slow|faster/);
+  }
+  assert.match(SPEED_OFF.unknown, /its last check failed$/);
 });
 
 test('a failing sibling does not cancel the evidence for a passing query', async () => {

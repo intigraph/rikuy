@@ -1,4 +1,5 @@
 import {checkRecords} from './check-records.mjs';
+import {checkWatches} from './check-watches.mjs';
 import {checkEvidence} from './check-evidence.mjs';
 // Exercise the published module graph: HTML/watchdog success alone is insufficient.
 import assert from 'node:assert/strict';
@@ -724,12 +725,15 @@ try {
   }else if(process.argv.includes('--handoff')){
     await signingHandoff();
     await signedAnswerCards();
+  }else if(process.argv.includes('--watches')){
+    await checkWatches(browser,origin);
   }else if(process.argv.includes('--evidence')){
     await checkEvidence(browser,origin);
     await checkRecords(browser,origin);
   }else{
     await checkEvidence(browser,origin);
     await checkRecords(browser,origin);
+    await checkWatches(browser,origin);
     await slowDeploys(false);
     await slowDeploys(true);
     await concurrentStartup({feed:false,recovery:true});
