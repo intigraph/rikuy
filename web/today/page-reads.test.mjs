@@ -7,6 +7,7 @@ import {readMetrics} from './metrics/reader.mjs';
 import {readLayout} from './layout/reader.mjs';
 import {StatsClient} from './projection-metrics.mjs';
 import {PriorityClient} from './priorities/model.mjs';
+import {readCostPacket} from '../../tests/read-cost-fixture.mjs';
 import {semwebReader,REGISTRATION_SHA} from './watches/model.mjs';
 import {WATCHES,watchDefinition,watchParams} from '../knowledge/watches.mjs';
 import {sources} from '../../tests/metrics-fixture.mjs';
@@ -125,8 +126,10 @@ test('semweb is aborted only by its own deadline, measured from when it is sent'
   t.mock.timers.enable({apis:['setTimeout']});
   const quipu=heldQuipu(),page=createPageReads({read:(url,options)=>readJSON(url,{...options,fetcher:quipu.fetcher})});
   const now=Date.parse('2026-10-25T03:00:00Z'),definition=watchDefinition(WATCHES[0]);
-  const admission={enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:'FIXTURE'};
+  const admission={enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:readCostPacket(definition.name)};
   const read=semwebReader({request:page.request,endpoint:origin,definition,admission,now:()=>now});
+  // The reader hashes its definition once. A refused call waits for that and sends nothing.
+  await assert.rejects(read({name:'other'}),/Unadmitted watch query/);
   // Four sibling reads occupy every slot; one of them is later superseded.
   const sibling=new AbortController();
   const siblings=Array.from({length:4},(_,i)=>page.request(origin+'/ask',{body:{name:'sibling_'+i,params:{}},cap:1024,...(i===0?{signal:sibling.signal}:{})}).catch(()=>null));

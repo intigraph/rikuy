@@ -49,6 +49,22 @@ read-cost receipt.
 
 This source registers no queries and grants no permission to run them.
 
+## Optional item text for the recommendation
+
+`DeckReader` accepts one more setting, `itemText`: the definition of
+`daily_brief_ask_item_v5` in `web/today/asks/item.json`, for the same item graph.
+The Brief already uses that point read, so this adds no query to register. Admit
+its cost for the Deck before you set it. It is off by default.
+
+It is read only while the question waits for an answer, and only after every
+decision read has succeeded. It can use up to 1.5 seconds of the time that is left
+in the cycle, and 16 KB. The cycle's own limit does not change. The reply must name
+the item and the exact revision in the request.
+
+A late, failed, changed or ambiguous reply leaves out `itemText` and never fails
+the decision read. The page then says that the recommendation is unavailable. So a
+decision read that needs almost the whole cycle shows no recommendation.
+
 ## Checking the graphs
 
 The reader requires retained creation provenance for all three committed
@@ -103,8 +119,16 @@ It has no commit or registration method. It neither signs nor retries a write.
 
 ## Reading before and after
 
-The request and the item are read before and after the answers. A changed
-revision or a closed item refuses the result.
+The request and the item are read before and after the answers. Any change
+between the two reads refuses the result.
+
+- **With a verified decision,** a closed item or a newer item revision does not
+  hide the answer. The bundle returns the item as it is now, and
+  [the page decides](settlement.md) whether the answer is current or history.
+- **Without one,** a changed or closed item refuses the result.
+- An item read that is older than the request always refuses.
+- Linked work is read only while there is no decision, because only a new
+  signature depends on it.
 
 These are separate reads. They do not make an atomic snapshot, and they cannot
 rule out every change in between. The signed proposal's conditions, checked by

@@ -2,6 +2,7 @@ import {config} from './config.mjs';
 import {admitted, createPublicCredential} from './model.mjs';
 const button = document.querySelector('button');
 const status = document.querySelector('[role="status"]');
+const registration = document.querySelector('#registration');
 const output = document.querySelector('textarea');
 const fingerprint = document.querySelector('#fingerprint');
 const environment = {origin: location.origin, secure: isSecureContext, credentials: navigator.credentials, crypto};
@@ -16,12 +17,14 @@ if (enabled) status.textContent = 'Choose “Create signing key” and follow th
 button.disabled = !enabled;
 button.addEventListener('click', async () => {
   if (!enabled) return;
+  registration.hidden = true;
   button.disabled = true; output.value = ''; fingerprint.textContent = '';
   status.textContent = 'Follow the prompt on your device to finish creating the key.';
   try {
     const packet = await createPublicCredential(config, environment);
     output.value = JSON.stringify(packet, null, 2);
     fingerprint.textContent = packet.fingerprint;
+    registration.hidden = false;
     status.textContent = 'Your key is not registered yet — share the public details below with the person setting up your account.';
   } catch {
     status.textContent = 'Your key was not registered — check your device for a saved key before trying again.';

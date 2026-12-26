@@ -5,10 +5,12 @@ export class DeckRefusal extends Error {
   }
 }
 export function reasonCode(error) {
+  if (error?.kind === 'storage-blocked') return 'storage-blocked';
   return error instanceof DeckRefusal ? error.code : error?.kind === 'transport' ? 'unreachable' : 'unverified';
 }
 export function showReason(status, code, details = {}) {
   const messages = {
+    'storage-blocked': 'Close other tabs with this page, then reload',
     none: 'No decision selected — open a decision from the brief.',
     malformed: 'This link is incomplete or damaged — open the decision again from the brief.',
     foreign: "This link isn't for a decision on this Deck — open today's decision from the brief.",

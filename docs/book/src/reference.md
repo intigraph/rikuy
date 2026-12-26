@@ -17,7 +17,8 @@ values.
 
 Three Today panels have a further gate beside their code:
 `web/today/changes/admission.json` and `web/today/watches/admission.json`
-(`enabled`, plus registration and read-cost receipts), and
+(`enabled`, plus registration and read-cost receipts; for watches the read-cost
+receipt is a passing [reader packet](https://github.com/intigraph/rikuy/blob/main/docs/metrics/reader-admission.md)), and
 `web/today/recently-deferred/coverage.json` (`since` and
 `installationReceipt`). Each ships off or empty.
 
@@ -105,7 +106,9 @@ A deployment may supply `askDecisionAdapter` together with
 HTTPS origin as the signing destination. On another secure origin it requires an
 admitted curator read and boundary, validates the displayed card against that
 request, then returns `{handoff: {url}}`. Today renders **Sign on the Deck** as a
-link; evaluating or rendering the adapter never navigates or signs.
+link; evaluating or rendering the adapter never navigates or signs. The published
+request decides this, not the item type: a task with a current request gets the
+link, and an item without one keeps its ordinary card.
 The factory's deployment config accepts an optional `availabilityNote` string,
 returned as `handoff.availabilityNote` and displayed as plain text beside the
 handoff link (for example, "Signing opens when a window is announced"). Omit it
@@ -122,9 +125,10 @@ Each status exposes `data-reason` for probes. Selection refusals state an action
 | `foreign` | The configured request space rejects the request IRI before any read. Open today's decision from the brief. |
 | `missing` | An admitted, complete request read returns zero rows. The decision was withdrawn or is not published; open today's decision. |
 | `superseded` | The same admitted request has a newer revision. Shows both revision numbers and a link to the admitted current revision. |
-| `expired` | The admitted expiry has passed. Shows local expiry time; open today's decision. |
+| `expired` | The admitted expiry has passed and no verified answer exists. Shows local expiry time; open today's decision. |
 | `changed` | Selected seed, item revision, target, target revision or other selection fields differ. Open the decision again from the brief. |
 | `unreachable` | Fetch, HTTP or timeout failure. Nothing was signed; try again. |
+| `signing-closed` | The signing grant is missing, revoked, ended or not open yet. The choices are off and the card says which. |
 | `unverified` | Query identity, bounds or receipt verification fails. UNKNOWN; do not sign. |
 
 `config.requestSpace(iri)` is an optional deployment-owned predicate. If omitted,
@@ -145,7 +149,12 @@ The `/deck/` URL contains `request`, `revision`, `seed`, `itemRevision`, `target
 The destination's admitted `config.read(selection)` must return one bounded
 request/answer bundle. Deck validates every field against the curated request,
 including expiry, before displaying controls and on every subsequent read.
-It retains its own signer, transport, storage and native settlement admission.
+The bundle includes the Ask's current revision and status as `freshItem`.
+It can include `itemText`, and the configuration can include `readGrant`, for the
+[recommendation and the sign-by time](https://github.com/intigraph/rikuy/blob/main/docs/deck/contract.md#what-the-page-says-before-a-tap).
+It retains its own signer, transport and storage admission. A verified answer needs
+no settlement; [When an Ask counts as answered](https://github.com/intigraph/rikuy/blob/main/docs/deck/settlement.md)
+gives the rule and the optional `readAnswers` reader for cards.
 A malformed, mismatched or expired selection is refused with a reason.
 
 Both public configs remain disabled. Deploy the destination support and its

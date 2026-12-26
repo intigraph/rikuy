@@ -82,13 +82,13 @@ Value rules:
 | Later | Yes | Records that the person deferred |
 | Comment | No | Needs non-blank text. The text is kept exactly, newlines included. |
 
-These answer facts do not close or revise the underlying work item. Closing
-it is the job of the optional [Seeds settlement](settlement.md), which adds
-the linked item's revision to the signed intent and calls a separately
-admitted Seeds transition.
+These answer facts do not close or revise the underlying work item, and they
+do not need to. A verified Choose counts as the answer as soon as it is signed.
+[When an Ask counts as answered](settlement.md) gives the rule.
 
-The reader shows the answer and any visible comment from the answer graph.
-Wiring this into the existing Brief and Seeds consumers is still owed.
+The reader shows the answer and any visible comment from the answer graph. The
+Brief card can show it too when a deployment supplies the read. A shared query
+for the Brief, Seeds and other consumers is still owed.
 
 ## Deadlines
 
@@ -99,6 +99,50 @@ silently extended.
 
 The reader checks the retained deadline and the server's recording time as
 well. A browser timestamp is never used as evidence.
+
+## What the page says before a tap
+
+While a question waits for an answer, the card shows three lines above its
+choices. A tap on any action starts signing, so the lines come first. Opening the
+page asks for no challenge and calls no authenticator.
+
+| Line | Where it comes from | Without that evidence |
+|---|---|---|
+| Recommended option | The item's own text, read at the item revision in the request. It counts only when that text gives exactly the request's options, in the same order. | "Recommendation unavailable" |
+| Sign-by time, with its time zone | The earlier of the request's end and the end of the matching signing grant | "Sign-by time unavailable", with the request's end and a warning that signing can close sooner |
+| What a tap does | The actions in the request | |
+
+The URL supplies none of this. The page never assumes how long a grant lasts.
+
+### The signing grant
+
+The signing gateway takes an answer only while it holds a grant for that request.
+A deployment can pass `readGrant(query)` in the Deck configuration. The `query`
+holds the first seven fields below. The function returns all ten and no others, or
+`null` when a complete read found no grant.
+
+| Field | Meaning |
+|---|---|
+| `requestGraph`, `requestId`, `requestRevision` | The exact request |
+| `manifestSha256` | SHA-256 of the request's canonical manifest, in hex |
+| `answerGraph`, `audience`, `signer` | Where the answer goes, the store, and the enrolled key |
+| `validFrom`, `validUntil` | Unix seconds, copied from the stored grant |
+| `revoked` | `true` or `false` |
+
+| Reply | What happens |
+|---|---|
+| All fields match and the grant is open | The sign-by time shows and the choices are on |
+| No `readGrant`, no reply in two seconds, or a transport failure | The time is unavailable. The page says that it cannot confirm that signing is open. The choices stay on, because the gateway still refuses an answer without a grant. |
+| `null`, revoked, ended or not yet open | The choices are off, with the reason |
+| Another request, signer or store, or a malformed reply, which includes `undefined` | UNKNOWN. The choices are off. |
+
+If the sign-by time passes while the page is open, the next tap reads again and
+signs nothing. This display is not authority: the gateway checks its own grant.
+
+**Still owed:** no server route returns a grant. Quipu keeps it as owner-local
+policy and exports it neither as facts nor over HTTP. Until Quipu or the deployment
+provides an admitted, bounded read with these fields, `readGrant` stays unset and
+the page cannot show a sign-by time.
 
 ## Verifying an answer
 
@@ -121,7 +165,9 @@ None of the following ever counts as answered:
   origin or intent.
 
 `readAnswer` admits one immutable answer object. `disposition` folds the
-admitted answers for one exact request into a state:
+admitted answers for one exact request into a state. `readStatus` then compares
+the Ask's current revision, so that a decision for an earlier revision is shown
+as history. The states of one request are:
 
 | State | When |
 |---|---|
@@ -139,7 +185,11 @@ caller that passes its own `verified: true` gains no authority.
 
 - It uses IndexedDB transactions, scoped to the exact operator, store lineage
   and graph configuration.
-- Across tabs, one insertion wins.
+- Across tabs, one insertion wins per request ID and revision. Older single-slot
+  records still apply to the revision in their signed conditions. A retained
+  comment on an expired revision cannot block its replacement. Database version
+  2 preserves the old slot and fences version 1 writers. If another tab blocks
+  the upgrade, close other tabs with this page and reload before signing.
 - It stores the proposal, nonce, content hash and request deadline *before*
   signing.
 - If durable storage fails, it does not fall back to memory.
@@ -150,10 +200,26 @@ There is no software-key fallback.
 
 ### One commit, never two
 
-1. Before the single commit call, the stored state changes to UNKNOWN.
-2. A timeout, a refusal or a missing receipt never allows a second commit or a
-   second signature.
-3. Recovery only reads, using the same nonce.
+1. Before the single commit call, store the challenge expiry and change the
+   state to UNKNOWN. Recovery only reads. A timeout, HTTP 429 or an expiry
+   error can follow a successful commit.
+2. Release a matching UNKNOWN nonce only after **both** checks succeed in order.
+   First the service must report challenge expiry for that exact nonce, or
+   its HTTP Date must be at least six seconds past the challenge expiry.
+   The device clock and an ended grant cannot establish this. Then the pinned
+   receipt lookup must report the nonce absent and the admitted reader must
+   return a complete empty answer set for that exact request and revision,
+   including its usual graph registration and current request checks.
+   Missing graphs, partial reads and conflicting evidence keep custody.
+   A verified answer follows the usual acceptance path.
+3. At challenge time a rate limit permits another choice. After a commit
+   429 the page checks delivery automatically up to five times, including a
+   check at the estimated expiry boundary, then offers “Check again”.
+   Only a delay of 1 to 999999 seconds from Retry-After, retryAfter or the
+   service retry message is displayed. The default check interval is five
+   seconds. The transport preserves Date, status, nonce and the expiry reason
+   in code, error or message. An ended grant disables signing even after
+   confirmed absence. Challenge expiry with confirmed absence allows a new tap.
 4. ACCEPTED requires both a verified receipt and a complete matching read-back
    of the facts and their provenance.
 5. The page re-reads its current view before it acknowledges and clears the

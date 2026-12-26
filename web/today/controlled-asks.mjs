@@ -1,5 +1,6 @@
 import {snapshotPrivacy} from './snapshot-privacy.mjs';
 import {readSelection} from '../deck/handoff.mjs';
+import {ANSWER_LIMIT,signedWords} from './signed-answers.mjs';
 
 // Opt-in projection for sources a deployment designates as controlled. It
 // redacts them before any panel holds the row and says whether one exact
@@ -108,7 +109,7 @@ export function heldReason(row,stale,now=Date.now()){
   if(rule.held)return 'Held · this decision is not open for signing';
   if(stale)return 'Held · the latest source read is STALE';
   if(row.revision!==rule.revision)return 'Held · the source changed after this card was approved for display';
-  if(row.kind!=='ask'||row.askMetadata||!row.unblocks)return 'Held · Ask metadata is missing or incomplete';
+  if(row.kind!=='ask'||row.askMetadata)return 'Held · Ask metadata is missing or incomplete';
   if(!['open','in_progress'].includes(row.status))return 'Held · the source is not open for a decision';
   if(!Number.isFinite(expires))return 'Held · the reply-by time is UNKNOWN';
   if(expires<=now)return 'Expired · the reply-by time has passed';
@@ -120,6 +121,8 @@ export function heldReason(row,stale,now=Date.now()){
 // Signing inside the card would print the private question on Today.
 export const handoffOnly=adapter=>async row=>{
   const deps=await adapter(row);
+  if(deps?.signed&&!deps.handoff)throw Object.assign(Error('Already signed'),{controlledReason:signedWords(deps.signed)?.state==='HISTORY'?
+    'Held · a signed answer exists for an earlier version of this question'+(deps.preparing?' · the new request is being prepared':''):'Decision recorded · open the Deck for its receipt'});
   if(!deps?.handoff)throw Object.assign(Error('Signed handoff required'),{controlledReason:'Held · signing is off on this site'});
   return {handoff:deps.handoff};
 };
@@ -134,6 +137,9 @@ export function linkExpiry(href,row){
 // Codes only. A refusal's own text can quote the request.
 export function refusalText(error){
   if(typeof error?.controlledReason==='string')return error.controlledReason;
+  if(error?.code==='answer-unknown')return 'Held · an earlier answer could not be ruled out';
+  if(error?.code==='answer-limit')return `Held · answer UNKNOWN: the answers read together are over the limit of ${ANSWER_LIMIT.rows} rows or ${ANSWER_LIMIT.bytes/1024} KB`;
+  if(error?.code==='preparing')return 'Being prepared · this version has no signing request yet';
   if(error?.code==='expired')return 'Expired · the signing request has ended';
   if(['changed','superseded'].includes(error?.code))return 'Held · the signing request does not match this source revision';
   return 'Held · no verified signing request for this source revision';

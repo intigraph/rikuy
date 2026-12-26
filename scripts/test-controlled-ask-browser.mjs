@@ -169,11 +169,11 @@ try{
   // Each refusal keeps the card visible and private, with nothing to tap.
   const rules=[rule('one')],good=[manifest('one')];
   const cases=[
-    ['missing grant',{rows:[row('one')],requests:[],rules},/no verified signing request/],
-    ['expired grant',{rows:[row('one')],requests:[manifest('one',{expiresAt:1000000000})],rules},/^Expired · the signing request/],
+    ['missing grant',{rows:[row('one')],requests:[],rules},/^Being prepared · this version has no signing request yet/],
+    ['expired grant',{rows:[row('one')],requests:[manifest('one',{expiresAt:1000000000})],rules},/^Being prepared · this version has no signing request yet/],
     ['grant outlives Ask',{rows:[row('one',{expires:'2098-01-01T00:00:00Z'})],requests:good,rules},/does not match/],
     ['duplicate grant',{rows:[row('one')],requests:[manifest('one'),manifest('one')],rules},/no verified signing request/],
-    ['grant for old revision',{rows:[row('one')],requests:[manifest('one',{itemRevision:2})],rules},/does not match/],
+    ['grant for old revision',{rows:[row('one')],requests:[manifest('one',{itemRevision:2})],rules},/^Being prepared · this version has no signing request yet/],
     ['source revision changed',{rows:[row('one',{revision:4})],requests:[manifest('one',{itemRevision:4})],rules},/source changed/],
     ['expired Ask',{rows:[row('one',{expires:'2020-01-01T00:00:00Z'})],requests:good,rules},/^Expired · the reply-by/],
     ['conditional source',{rows:[row('one',{status:'blocked'})],requests:good,rules},/not open for a decision/],

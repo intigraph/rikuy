@@ -4,8 +4,9 @@ import fs from 'node:fs';
 import {semwebReader,REGISTRATION_SHA} from './model.mjs';
 import {WATCHES,watchDefinition,watchParams,expandedWatch,validateWatch} from '../knowledge/watches.mjs';
 import {PriorityClient} from '../priorities/model.mjs';
+import {readCostPacket} from '../../../tests/read-cost-fixture.mjs';
 const now=Date.parse('2026-10-25T03:00:00Z'),definition=watchDefinition(WATCHES[0]),params=watchParams(now);
-const admission={enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:'FIXTURE read-cost receipt'};
+const admission={enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:readCostPacket(definition.name)};
 const requestBody={name:definition.name,params};
 function harness(overrides={}){const calls=[];const read=semwebReader({request:async(...args)=>{calls.push(args);return 'fixture response';},endpoint:'https://brief.example',definition,admission,now:()=>now,...overrides});return {calls,read};}
 test('shipped default OFF and all incomplete admissions make zero source requests',async()=>{

@@ -36,7 +36,7 @@ test('ten complete runs give p50, max, registration and rollback for each reader
   const [reader] = packet.readers;
   assert.deepEqual([reader.runs, reader.p50Seconds, reader.maxSeconds], [10, 0.0155, 0.02]);
   assert.deepEqual(reader.registration, {tag: 'synthetic-registry', sha: '0'.repeat(40)});
-  assert.equal(reader.rollback, 'synthetic rollback');
+  assert.equal(reader.rollback, 'synthetic-registry-rollback');
 });
 
 test('synthetic input never passes, and still reports a failure', () => {
@@ -77,6 +77,17 @@ test('missing identity, registration or rollback evidence is UNKNOWN', () => {
   for (const change of [{servedRevision: null}, {servedRevision: '8cf2bb5'}, {measuredAt: null}, {measuredAt: 'yesterday'},
     {registration: null}, {registration: {tag: 'x', sha: 'abc'}}, {registration: {tag: ' ', sha: '0'.repeat(40)}}, {rollback: null}, {rollback: ' '}])
     assert.equal(first(r => Object.assign(r, change)).state, 'UNKNOWN', JSON.stringify(change));
+});
+
+test('a placeholder rollback is UNKNOWN; a named undo control passes', () => {
+  for (const rollback of ['x', 'yes', 'n/a', 'TBD', 'none', 'rollback', 'synthetic rollback', 'see the runbook for details', 'TODO: remove this entry and reapply later'])
+    assert.deepEqual([first(r => {r.rollback = rollback;})].map(p => [p.state, p.readers[0].state, p.readers[0].reasons]),
+      [['UNKNOWN', 'UNKNOWN', ['rollback names no way to undo the registration']]], rollback);
+  for (const rollback of ['example-query-registry-rollback',
+    'Use example-query-registry-rollback after consumer rollback. Removes the entire set.',
+    'Remove this entry only and reapply example-query-registry. Retain prior query: item_v3 stays',
+    'Revert source entries only. Leave stored queries registered. No dedicated rollback tag.'])
+    assert.equal(first(r => {r.rollback = rollback;}).state, 'PASS', rollback);
 });
 
 test('timings for a retired name, changed template or duplicate are refused', () => {

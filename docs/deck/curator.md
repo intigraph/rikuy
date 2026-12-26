@@ -9,6 +9,9 @@ into the request graph so the page can show it as a card. It writes with one
 conditional update, records its intent on disk before sending, sends at most
 once, and never resends. If a reply is lost, it recovers by reading.
 
+To keep every open Ask signable without anyone preparing requests by hand, see
+[Automatic renewal](#automatic-renewal).
+
 Background: [Signed decisions](../book/src/signed-decisions.md) and the
 [request and answer contract](contract.md).
 
@@ -32,6 +35,13 @@ and revision 6 manifest. The plan retains the refusal for custody.
 The caller must establish the refusal. The planner cannot authenticate it.
 An UNKNOWN custody record, timeout or missing manifest alone cannot establish
 a refusal.
+
+The same rule covers a refused *first* publication: `previous` is `null` in both
+places, the refused request is revision 1 and the next one is revision 2.
+
+With `unanswered: true`, a later publication also requires that the revision it
+replaces holds no decision. The condition is part of the same update, so an
+answer signed a moment earlier is never superseded.
 
 All forms also require:
 
@@ -78,6 +88,13 @@ corrupt, foreign-owned or symlinked records are refused.
 - `reconcile` can read the retained intent of a request that has expired.
   `publish` refuses to start a publication for an expired request.
 - There is no automatic cleanup and no automatic retry.
+- One reply does settle a send: an explicit report of zero changes. The update
+  ran and its conditions did not hold, so it can never commit later. The job
+  then writes a second file, `<slot>.refused.json`, bound to the intent's
+  digest. The intent itself stays UNKNOWN and is still never sent again.
+- `retained(requestId, revision)` reads one slot. It returns nothing, UNKNOWN,
+  or REFUSED when that second file exists. A timeout, a lost reply or a missing
+  manifest never becomes REFUSED.
 
 This is custody local to one job. It is not an exactly-once protocol across
 hosts. Two different publications racing each other are also controlled by
@@ -145,6 +162,93 @@ These separate checks are not an atomic fence against graph replacement. The
 server's binding of the writer to a graph generation is still required when
 the write happens.
 
+## Automatic renewal
+
+`scripts/deck-curator-renewal.mjs` provides `CuratorRenewal`. One run reads the
+open Asks, works out the request each should have now, and publishes only the
+ones that are missing, changed or about to expire. It publishes through
+`CuratorJob`, so custody, the single send and the conditional update are the
+same as above. It selects no server, credential or schedule.
+
+### What each request contains
+
+- **Which Asks:** every active item of type `ask` in the population that the
+  Today page reads.
+- **Options:** the exact labels the card shows, from the same parser over the
+  same excerpts. The Yes / No that a card falls back to when an Ask records no
+  options is refused here, because nobody wrote those options.
+- **Revision:** the Ask's current revision, read again just before the send.
+- **Expiry:** the Ask's reply-by time. Without one, or once it has passed, the
+  request gets the configured `lifetime`. An Ask past its reply-by time is still
+  open, so it stays signable until it is answered or closed.
+- **Settlement:** with `settlement: true`, each linked Ask is bound to the work
+  it unblocks at that item's current revision. A binding that already exists is
+  kept with either setting, and is never silently dropped.
+
+### When it publishes
+
+| Situation | What happens |
+|---|---|
+| No request yet | Revision 1 is published |
+| The Ask, its options or its settlement target changed | The next revision is published |
+| The request ends within `margin` seconds (900 by default, 300 at least) | The next revision is published |
+| Nothing changed | Nothing is sent |
+| A newer Ask revision changes the title or ordered options after Choose or Later | Publish a fresh request. The old signature stays with the original revision. |
+| Choose or Later still describes the same question, even after a comment | Skipped |
+| The Ask records a decision | Skipped |
+| The Ask is closed or listed in `held` | Skipped |
+
+### What stops it
+
+- **Authority.** `authorize` must return the caller's own verified evidence:
+  `{requestGraph, operation: 'update', validUntil}`. It is checked before the
+  first read and again before each send. Missing, foreign or lapsed evidence
+  publishes nothing and uses up no revision.
+- **The population.** A changed query, a truncated reply or one that fills its
+  limit stops the whole run, because "every open Ask" cannot be shown.
+- **One bad row.** A malformed Ask, option list, request or answer costs only
+  its own Ask. The others continue.
+- **An uncertain send.** The run stops publishing after the first one, so an
+  outage cannot use up a revision of every Ask. Later runs only read it back.
+- **A race.** If an edit lands between the read and the write, the store refuses
+  the write and the next run steps over that revision. Two refused revisions in
+  a row are not a race: the Ask is BLOCKED until someone looks.
+
+### The report
+
+`run()` returns `{complete, results}`, with one `{item, request, state, reason}`
+for each Ask. `complete` is false while any open Ask lacks a usable request.
+The report contains no title, option or credential.
+
+| State | Meaning |
+|---|---|
+| UNCHANGED, PUBLISHED, SKIPPED | Nothing more to do |
+| DEFERRED | The next run tries again |
+| REFUSED | The Ask must be corrected. `reason` says what: for example NO_OPTIONS, INVALID_OPTIONS, MALFORMED_ASK or NOT_OPEN. |
+| UNKNOWN, BLOCKED | Evidence is missing or uncertain. An intent already sent needs a person if later runs cannot read it back. |
+
+`plan()` makes the same reads and returns `{previous, next}` for each due Ask
+without authority or a send. Use it for a dry run, or to feed a publisher that
+already exists.
+
+### Setting it up
+
+`curatorAdapters` supplies the three extra readers when it is also given
+`renewalHashes`: the SHA-256 of each definition from `renewalDefinitions`. They
+are the three queries behind the Today Asks panel, and the Deck item and answers
+queries. None of these reads carries the bearer.
+
+A deployment still supplies the schedule, the single-publisher fence, `held` for
+any Ask that its `controlledAsks` setting holds, and `authorize`. Three limits to
+know first:
+
+- The update for a later revision names the answer graph in a read-only
+  condition. Confirm that the served writer policy and graph routing admit it.
+- Publishing a request grants nobody the right to sign it. If the signing
+  gateway needs a grant for each request revision, renewal must be matched there.
+- Options are read from a 280-character excerpt. A longer list that is cut off
+  is refused, as on the card.
+
 ## Still owed for production
 
 - The real server, store and graph pins.
@@ -174,7 +278,9 @@ Three cautions:
 - refusal of a changed payload;
 - reconciliation after a restart or a lost response;
 - concurrent job instances;
-- unsafe custody.
+- unsafe custody;
+- renewal on a first run, an edit and an expiry, and no send when unchanged;
+- skipped answers, refused options, isolated bad rows and lapsed authority.
 
 Negative controls reject missing, replaced and overlay graphs, and a wrong
 store lineage. The HTTP adapter controls also cover credential confinement, a
@@ -194,7 +300,10 @@ It then:
 2. checks the native reports and retained manifests;
 3. races two distinct publications;
 4. loses a reply after a real native commit, then recovers read-only with a
-   new job instance.
+   new job instance;
+5. renews synthetic Asks through the shipped population queries: first run,
+   unchanged, edit, expiry, a raced edit and a decision that lands before the
+   write.
 
 Its positive item facts control the graph-mutation checks. It reaps its child
 process and removes the fixture in `finally`, with a 90-second bound on the
@@ -209,5 +318,6 @@ QUIPU_SERVER_SHA256=<exact-sha256> node scripts/qualify-deck-curator.mjs
 release/full candidate (a release build with the `full` feature) and the
 synthetic controls. That candidate is a source
 qualification artifact. It is not a claim about an installed or officially
-released server. The fixture's broad synthetic bearer does not demonstrate
+released server. [renewal-native-results.json](renewal-native-results.json)
+records a later candidate and the renewal cases. The fixture's broad synthetic bearer does not demonstrate
 least-privilege credential enforcement, real enrollment or production cost.

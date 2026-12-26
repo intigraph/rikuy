@@ -10,7 +10,7 @@ import {answer,projection} from './today-startup-fixture.mjs';
 import {requestPublication,revisionIri} from '../web/deck/model.mjs';
 
 const WIDTHS=[320,390],END='2099-01-01T00:00:00Z',LABEL='Synthetic approval';
-const REFUSED='Held · no verified signing request for this source revision';
+const REFUSED='Being prepared · this version has no signing request yet';
 const web=resolve(import.meta.dirname,'../web');
 const load=async path=>JSON.parse(await readFile(resolve(web,'today',path+'.json'),'utf8'));
 const graph=(await load('asks/query')).graph,prefix=new URL('/item/',graph).href,board=graph.split('/').at(-1),id=board+'-one';
@@ -90,11 +90,11 @@ describe('controlled Ask refused on a narrow phone',{skip,concurrency:2},()=>{
     await page.goto(origin+'/today/');
     const card=page.locator(`.ask[data-controlled][data-item="${id}"]`);
     const status=card.locator('.controlled-status'),retry=card.getByRole('button',{name:`Check again: ${LABEL} ${id}`});
-    await status.filter({hasText:/^(Held|Ready)/}).waitFor();
+    await status.filter({hasText:/^(Held|Ready|Being prepared)/}).waitFor();
     await page.getByRole('button',{name:'Inspect 4/4 live sources available'}).waitFor();
     // Pass the startup deadline, which redraws every panel once.
     await page.clock.runFor(4500);
-    await status.filter({hasText:/^(Held|Ready)/}).waitFor();
+    await status.filter({hasText:/^(Held|Ready|Being prepared)/}).waitFor();
     const finish=()=>assert.deepEqual({remote,errors,other},{remote:[],errors:[],other:[]},'local reads only: no choice, signing or nonlocal request');
     return {page,card,status,retry,submissions,finish};
   }
@@ -145,7 +145,7 @@ describe('controlled Ask refused on a narrow phone',{skip,concurrency:2},()=>{
     const before=submissions.length;
     await status.evaluate(node=>{
       window.rechecked=new Promise(done=>new MutationObserver((_,watch)=>{
-        if(/^(Held|Ready)/.test(node.textContent)){watch.disconnect();done();}
+        if(/^(Held|Ready|Being prepared)/.test(node.textContent)){watch.disconnect();done();}
       }).observe(node,{childList:true,characterData:true,subtree:true}));
     });
     await page.keyboard.press('Enter');
