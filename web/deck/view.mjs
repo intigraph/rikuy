@@ -21,7 +21,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   const b = scope(boundary), operator = identity(who);
   if (typeof read !== 'function' || !writer || JSON.stringify(identity(writer.identity)) !== JSON.stringify(operator)) throw new Unknown('Admitted reader and matching durable writer required');
   let bundle, r, terms, admitted = [], busy = false;
-  let timer, checking, looks = 0, deadline;
+  let observedNonce, lostAttempt = false, timer, checking, looks = 0, deadline;
   const baseWriter = writer;
   const pending = () => writer.store.get();
   const disable = () => body.querySelectorAll('button').forEach(button => button.disabled = true);
@@ -35,6 +35,9 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   // Nothing here waits for, sends or infers a change to the Ask itself.
   const confirm = async result => {
     clearTimeout(timer);
+    if (result === null) lostAttempt = true;
+    if (result?.state === 'REFUSED' || result?.state === 'GRANT_ENDED') observedNonce = undefined;
+    if (result?.nonce) observedNonce = result.nonce;
     if (result?.state === 'GRANT_ENDED') {
       terms = {...terms, blocked: true};
       status.setAttribute('data-reason', 'grant-ended');
@@ -60,7 +63,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     const op = result.proposal.datums.find(d => d.p === NS + 'operationId')?.o.value;
     const answer = admitted.find(a => a.operationId === op && a.receiptIri === result.proof.receiptIri);
     if (!answer) throw new Unknown('Accepted intent is not in the current reader view');
-    await writer.acknowledge(result.nonce); await refresh();
+    await writer.acknowledge(result.nonce); observedNonce = undefined; await refresh();
   };
   const run = async operation => {
     if (busy) return;
@@ -98,7 +101,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     recover.disabled = true;
     clearTimeout(timer);
     timer = setTimeout(() => {
-      if (!root.contains(recover)) return;
+      if (!recover.isConnected || !root.contains(recover)) return;
       looks++;
       run(async () => confirm(await writer.reconcile(record.nonce)));
     }, seconds * 1000);
@@ -107,6 +110,22 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     let record;
     try {record = await pending();}
     catch (error) {storageError(error); return;}
+    // Another tab may have finished or replaced the attempt, even while
+    // reconciliation was reading its receipt. Never reuse the old WAITING view.
+    if (lostAttempt || (observedNonce && observedNonce !== record?.nonce)) {
+      disable();
+      lostAttempt = true;
+      checking = deadline = undefined;
+      try {await refresh();}
+      catch {
+        status.setAttribute('data-reason', 'unverified');
+        status.textContent = 'UNKNOWN — reopen this decision from the brief to check what was saved.';
+        return;
+      }
+      lostAttempt = false;
+      record = await pending();
+    }
+    observedNonce = record?.nonce;
     if (record && !busy && body.querySelector('[data-recover]')) {
       status.setAttribute('data-reason', 'pending');
       status.textContent = record.state === 'PENDING'
@@ -126,7 +145,8 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     // An expired request takes no new answer. A verified answer outlives it.
     if (view.state === 'WAITING' && now() >= nextRequest.expiresAt) throw new DeckRefusal('expired', {request: nextRequest});
     const waiting = view.state === 'WAITING';
-    const nextTerms = waiting ? await readTerms(readGrant, nextRequest, b, operator, now) : null;
+    let nextTerms = waiting ? await readTerms(readGrant, nextRequest, b, operator, now) : null;
+    if ((lostAttempt || terms?.blocked) && nextTerms?.state === 'unavailable') nextTerms = {...nextTerms, blocked: true};
     if (view.state !== 'HISTORY') onAnswers?.(answers, nextRequest, b);
     writer = baseWriter.forRequest?.(nextRequest, {read, boundary: b}) ?? baseWriter;
     bundle = next; r = nextRequest; terms = nextTerms; admitted = answers;
@@ -182,14 +202,14 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     if (r.actions.includes('later')) addAction('Later', 'later');
     if (r.actions.includes('comment')) addAction('Add comment', 'comment');
     const recover = node('button', 'Check status'); recover.dataset.recover = ''; recover.disabled = true;
-    recover.addEventListener('click', () => run(async () => confirm(await writer.reconcile())));
+    recover.addEventListener('click', () => run(async () => confirm(await writer.reconcile(observedNonce))));
     const cancel = node('button', 'Discard draft'); cancel.dataset.cancel = ''; cancel.disabled = true;
-    cancel.addEventListener('click', () => run(async () => {await writer.cancelUnsigned(); await refresh();}));
+    cancel.addEventListener('click', () => run(async () => {await writer.cancelUnsigned(); observedNonce = undefined; await refresh();}));
     body.append(recover, cancel);
     for (const comment of view.comments) body.append(node('p', `${comment.actor} · ${localTime(comment.recordedAt * 1000)}: ${comment.text}`));
     status.setAttribute('data-reason', view.state.toLowerCase());
     if (waiting && terms.blocked) {
-      status.setAttribute('data-reason', terms.state === 'mismatch' ? 'unverified' : 'signing-closed');
+      status.setAttribute('data-reason', ['mismatch', 'unavailable'].includes(terms.state) ? 'unverified' : 'signing-closed');
       status.textContent = 'You can’t sign this decision now.';
     } else if (waiting && terms.state === 'unavailable') {
       status.textContent = 'Not answered yet. This page can’t confirm that signing is open.';
@@ -202,8 +222,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
       const words = answerWords(view);
       status.textContent = [words.headline + '.', words.detail, words.limit].filter(Boolean).join(' ');
     }
-    await controls();
   }
-  try {await refresh();}
+  try {await refresh(); await controls();}
   catch (error) {body.replaceChildren(); if (onReadRefusal) onReadRefusal(error); else showReason(status, reasonCode(error), error);}
 }

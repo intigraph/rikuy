@@ -6,6 +6,8 @@ import {readFile, mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
 import {answer, projection} from '../tests/today-startup-fixture.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
+import {requestRow} from '../tests/signed-answers-fixture.mjs';
+import * as fixture from '../tests/deck-fixture.mjs';
 import {issued} from '../tests/deck-fixture.mjs';
 import {grantQuery} from '../web/deck/signing-terms.mjs';
 
@@ -257,6 +259,75 @@ deckCase('database upgrade fences both opening orders', {}, async ({page}) => {
     return [blocked, fenced];
   });
   assert.deepEqual(results, ['Close other tabs with this page, then reload', 'VersionError']);
+});
+
+deckCase('waiting views lose their shared attempt or leave the page', {}, async ({page}) => {
+  const {ask, boundary, who, freshItem} = fixture;
+  const results = await page.evaluate(async ({boundary, who, bundle, proof, grant}) => {
+    const {mount} = await import('/deck/view.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {row, response, readback} = proof, {challenge, content_hash} = response.receipt;
+    const timers = [], schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => ms === 17000 ? timers.push(fn) : schedule(fn, ms, ...args);
+    const results = [];
+    for (const scenario of ['accepted', 'ended', 'replaced', 'detached']) {
+      const roots = [document.createElement('div'), document.createElement('div')];
+      document.querySelector('main').replaceChildren(...roots);
+      const stores = await Promise.all(roots.map(() => PendingStore.open(who, boundary)));
+      const slot = stores[0].forRequest({id: bundle.requestRow.requestId, revision: bundle.requestRow.currentRevision});
+      const record = {nonce: challenge.nonce, proposal: challenge.proposal, contentHash: content_hash,
+        notAfter: 2000000000, state: 'PENDING'};
+      await slot.insert(record);
+      await slot.change(record.nonce, {state: 'UNKNOWN', expired: true, delay: 17, grantEnded: scenario !== 'accepted'});
+      let reads = 0, grants = 0, receipts = 0, resolved = false;
+      for (const [i, root] of roots.entries()) {
+        const writer = new PendingWrite({identity: who, store: stores[i], sign: () => window.signed.push('unexpected'),
+          transport: {receipt: async () => {receipts++; return scenario === 'accepted' ? response : {found: false};},
+            readback: async () => readback}});
+        await mount(root, {enabled: true, boundary, identity: who, writer, now: () => 1900000000,
+          read: async () => {
+            if (i) reads++;
+            return resolved && scenario === 'accepted' ? {...bundle, rows: [{row, receipt: response}]} : bundle;
+          },
+          readGrant: async () => {
+            if (i) grants++;
+            if (resolved) throw Error('permission unavailable');
+            return grant;
+          }});
+      }
+      const fire = async root => {
+        timers.shift()();
+        while (root.getAttribute('aria-busy') === 'true') await new Promise(resolve => schedule(resolve, 0));
+      };
+      resolved = true;
+      if (scenario === 'detached') {
+        roots[1].remove();
+        timers.shift();
+      } else {
+        await fire(roots[0]);
+        if (await slot.get()) throw Error('first view did not clear the attempt');
+        if (scenario === 'replaced') await slot.insert({...record, nonce: 'c'.repeat(64)});
+      }
+      const before = receipts;
+      await fire(roots[1]);
+      const enabled = roots[1].querySelectorAll('[data-action]:enabled').length;
+      roots[1].querySelector('[data-action]').click();
+      results.push([scenario, roots[1].querySelector('section').dataset.state, reads, grants, receipts - before,
+        enabled, roots[1].getAttribute('aria-busy') === 'true']);
+      const left = await slot.get();
+      if (left?.state === 'PENDING') await slot.remove(left.nonce, left.state);
+      stores.forEach(store => store.close());
+    }
+    return results;
+  }, {boundary, who, bundle: {complete: true, requestRow: requestRow(ask), rows: [], freshItem},
+    proof: await fixture.evidence(), grant: {...await grantQuery(ask, boundary, who), validFrom: 1899999999, validUntil: 1900000300, revoked: false}});
+  assert.deepEqual(results, [
+    ['accepted', 'ANSWERED', 2, 1, 0, 0, false],
+    ['ended', 'WAITING', 2, 2, 0, 0, false],
+    ['replaced', 'WAITING', 2, 2, 0, 0, false],
+    ['detached', 'WAITING', 1, 1, 0, 0, false]
+  ]);
 });
 
 deckCase('ended permission disables choices', {}, async ({page, enabled}) => {
