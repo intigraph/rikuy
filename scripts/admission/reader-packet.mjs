@@ -4,10 +4,9 @@ import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {pathToFileURL} from 'node:url';
 import {watchDefinition, WATCHES} from '../../web/today/knowledge/watches.mjs';
+import {BUDGET_SECONDS, PACKET_SCHEMA, RUNS} from '../../web/today/read-cost.mjs';
 
 export const SCHEMA = 'rikuy-reader-samples/v1';
-export const RUNS = 10;
-export const BUDGET_SECONDS = 1;
 
 // Every stored query the Today page can send. Tests compare this list with home.mjs.
 const files = ['asks/query', 'asks/titles', 'asks/item', 'asks/items', 'asks/control', 'asks/requests',
@@ -26,6 +25,12 @@ function exact(value, keys, what) {
     || Object.keys(value).sort().join('|') !== [...keys].sort().join('|')) throw Error(`${what}: expected exactly ${keys.join(', ')}`);
 }
 const text = value => typeof value === 'string' && value.trim().length > 0;
+// A rollback names its own control (a "...-rollback" tag) or says in a sentence what
+// to undo. This only catches placeholders: a reviewer still confirms that it works.
+const PLACEHOLDER = /\b(tbd|todo|fixme|placeholder)\b/i, CONTROL = /\b[a-z0-9]+(-[a-z0-9]+)+-rollback\b/i;
+const UNDO = /\b(revert|remove|restore|reapply|unregister|disable|roll back)\b/i;
+const namesRollback = value => !PLACEHOLDER.test(value)
+  && (CONTROL.test(value) || UNDO.test(value) && value.trim().split(/\s+/).length >= 4);
 const matches = (value, pattern) => typeof value === 'string' && pattern.test(value);
 const SHA = /^[0-9a-f]{40}$/, UTC = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?Z$/;
 
@@ -45,6 +50,7 @@ function assessReader({name, templateSha256}, entry) {
   if (entry.registration !== null) exact(entry.registration, ['tag', 'sha'], `${name} registration`);
   if (!text(entry.registration?.tag) || !matches(entry.registration?.sha, SHA)) gaps.push('registration tag or full SHA not recorded');
   if (!text(entry.rollback)) gaps.push('rollback not recorded');
+  else if (!namesRollback(entry.rollback)) gaps.push('rollback names no way to undo the registration');
 
   const seconds = [];
   entry.samples.forEach((sample, i) => {
@@ -82,7 +88,7 @@ export function buildPacket(input) {
   const checks = ['FAIL', 'UNKNOWN'].find(state => readers.some(r => r.state === state)) ?? 'PASS';
   // Synthetic input exercises the arithmetic. It can never be admission evidence.
   const state = input.kind === 'synthetic' && checks === 'PASS' ? 'UNKNOWN' : checks;
-  return {schema: 'rikuy-reader-packet/v1', kind: input.kind, state, checks, readers};
+  return {schema: PACKET_SCHEMA, kind: input.kind, state, checks, readers};
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {

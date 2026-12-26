@@ -1,5 +1,5 @@
 {
-  "description": "Synthetic Ask texts, the excerpts both stored reads return for them, and the choices the shared parser must offer. A choice writer that reuses web/today/ask-choices.mjs must reproduce every case.",
+  "description": "Synthetic Ask texts, the excerpts both stored reads return for them, and the choices the shared parser must offer. A choice writer that reuses web/deck/ask-choices.mjs must reproduce every case.",
   "cases": [
     {
       "name": "spaced em dash markers with a keyed REC",

@@ -52,7 +52,8 @@ test('only the exact fresh open revision may be offered',()=>{
   assert.match(reason({},true),/STALE/);
   assert.match(reason({},false,{held:true}),/not open for signing/);
   for(const revision of [2,4])assert.match(reason({revision}),/changed/);
-  for(const extra of [{kind:undefined},{askMetadata:'incomplete'},{unblocks:undefined}])assert.match(reason(extra),/metadata/);
+  for(const extra of [{kind:undefined},{askMetadata:'incomplete'}])assert.match(reason(extra),/metadata/);
+  assert.equal(reason({unblocks:undefined}),null,'linked work is optional');
   for(const status of ['blocked','deferred','hooked','closed',undefined])assert.match(reason({status}),/not open for a decision/);
   for(const expires of [undefined,'later'])assert.match(reason({expires}),/UNKNOWN/);
   assert.match(reason({expires:'2026-01-01T00:00:00Z'}),/^Expired/);

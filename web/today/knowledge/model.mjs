@@ -31,10 +31,12 @@ export function item(row,now){
   if(!Number.isSafeInteger(revision)||revision<1||Date.parse(modified)>now+1000)throw new Unknown('Unverified source revision/time');
   return {...row,revision,modified,graph:GRAPH,sourceKind:row.sourceKind||'UNKNOWN',confidence:row.confidence||'UNKNOWN (no source confidence recorded)'};
 }
-// An overseer Ask is a kind-ask row that names the work it unblocks. Its
-// metadata is checked per card: a bad row never takes the whole panel down.
-// - No linked resource: not an overseer Ask. It stays an ordinary human-gated
-//   card, with no default/expiry treatment and no decision control.
+// An overseer Ask is a kind-ask row. Its metadata is checked per card: a bad
+// row never takes the whole panel down.
+// - No linked work at all: still an Ask, because the question is the task. Its
+//   default and expiry are optional, but a malformed one is "incomplete".
+// - A link that is not a resource: an ordinary human-gated card, with no
+//   default/expiry treatment and no decision control.
 // - A linked resource with malformed metadata: that card alone reads
 //   "metadata incomplete" and gets no decision control.
 // Read-integrity refusals (count, truncation, duplicates, revisions, foreign
@@ -42,6 +44,11 @@ export function item(row,now){
 const OVERSEER_FIELDS=['kind','unblocks','default','expires'];
 function overseerAsk(r){
   const plain=reason=>{for(const key of OVERSEER_FIELDS)delete r[key];if(reason)r.askMetadata=reason;};
+  if(r.kind==='ask'&&r.unblocks===undefined&&r.linkedResource===undefined){
+    if(r.default!==undefined&&(typeof r.default!=='string'||!r.default.trim()||r.default.length>4096))return plain('incomplete');
+    if(r.expires!==undefined)try{timestamp(r.expires);}catch{return plain('incomplete');}
+    return;
+  }
   if(![true,'true'].includes(r.linkedResource))return plain();
   if(r.kind!=='ask'||typeof r.unblocks!=='string'||!/^https:\/\/seeds\.local\/item\/aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(r.unblocks)||r.unblocks===r.item||typeof r.default!=='string'||!r.default.trim()||r.default.length>4096||typeof r.expires!=='string')return plain('incomplete');
   try{timestamp(r.expires);}catch{return plain('incomplete');}

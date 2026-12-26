@@ -5,11 +5,12 @@ import {readFileSync} from 'node:fs';
 import {GRAPH,queryRows,validatePanel,registryProof,windowParams} from './model.mjs';
 import {KnowledgeClient} from './client.mjs';
 import {renderView} from './view.mjs';
+import {readCostPacket} from '../../tests/read-cost-fixture.mjs';
 const definitions=JSON.parse(readFileSync(new URL('./query-definitions.json',import.meta.url)));
 const now=Date.parse('2026-10-20T04:00:00.000Z');
 const creation={actor:'fixture',timestamp:'2026-10-19T00:00:00Z'};
 const registry={graphs:[{iri:GRAPH,g:7,class:'committed',creation}]};
-const config={enabled:true,endpoint:'https://quipu.example',sourceVersion:'fixture-source',registration:{iri:GRAPH,creation},readCostReceipt:'FIXTURE ONLY'};
+const config={enabled:true,endpoint:'https://quipu.example',sourceVersion:'fixture-source',registration:{iri:GRAPH,creation},readCostReceipt:readCostPacket(...Object.values(definitions).map(d=>d.name))};
 const row=(id='demo-one',extra={})=>({item:'https://example.test/item/'+id,id,title:'Source title',priority:1,rank:0.6,status:'open',revision:3,modified:'2026-10-19T00:00:00Z',sourceKind:'declared',...extra});
 function response(panel,rows,params={}){let sparql=definitions[panel].template;for(const [k,v]of Object.entries(params))sparql=sparql.replaceAll('{'+k+'}',v);return {query:definitions[panel].name,sparql,rows,count:rows.length,truncated:false};}
 test('registry exact named graph, generation and committed class',()=>{

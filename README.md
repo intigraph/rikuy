@@ -21,7 +21,7 @@ switched off. Each deployment turns them on after its own checks.
 | **Today brief** | Six tabs: Today, Next, Pace, Board, Log and Explore. A panel without verified data says *Unavailable*, never zero. | Runs on sample rows in the demo. Live reads are off by default. |
 | **Asks** | Each question waiting on a person is a card: the options, the recommended one, what happens if nobody answers, the deadline, and the work it unblocks. | Read-only cards are built. Answer buttons need signing turned on. |
 | **Signed decisions** | Answer a card with a passkey. Quipu checks the signature and records the answer in one step. A stale, forged or replayed answer is refused. | Built and tested against throwaway local stores. Off by default. |
-| **Settlement into Seeds** | Choosing an option closes the Ask and writes the ruling onto the work item it unblocks. | Built. Needs a separately admitted Seeds port. |
+| **Answered state** | A verified signed answer counts for the Ask's current revision at once. Closing the Ask is separate. | Built. Needs admitted readers. |
 | **Passkey enrollment** | A page that creates a passkey and shows its public key and fingerprint, for an operator to register by hand. | Built. Off by default. |
 | **Graph explorer** | Click through a dated snapshot of the graph in the page, using Quipu compiled to WebAssembly. | Built. A public build carries no snapshot; a deployment supplies one. |
 | **Pull requests and watches** | Open pull requests by state with the oldest age, and scheduled watch reports. | Built. Off by default. |
