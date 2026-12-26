@@ -17,11 +17,17 @@ export class PendingStore {
     if (!indexedDB) throw new Unknown('Durable online intent storage unavailable');
     const name = 'rikuy-online-intent-v1-' + await sha256(utf8(JSON.stringify([identity(who), scope(boundary)])));
     const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open(name, 1);
-      request.onupgradeneeded = () => request.result.createObjectStore('pending');
+      let blocked = false;
+      const request = indexedDB.open(name, 2);
+      request.onupgradeneeded = event => {
+        if (event.oldVersion === 0) request.result.createObjectStore('pending');
+      };
       request.onerror = () => reject(request.error);
-      request.onblocked = () => reject(new Unknown('Online intent storage blocked'));
-      request.onsuccess = () => resolve(request.result);
+      request.onblocked = () => {
+        blocked = true;
+        reject(new Unknown('Close other tabs with this page, then reload', 'storage-blocked'));
+      };
+      request.onsuccess = () => blocked ? request.result.close() : resolve(request.result);
     });
     return new PendingStore(db);
   }
@@ -57,7 +63,7 @@ export class PendingStore {
     });
   }
   change(nonce, patch) {
-    if (!patch || Object.keys(patch).some(k => !['state', 'proof'].includes(k)) || !['UNKNOWN', 'ACCEPTED'].includes(patch.state)) throw new Unknown('Immutable online intent');
+    if (!patch || Object.keys(patch).some(k => !['state', 'proof', 'expiresAt', 'expired', 'grantEnded', 'delay'].includes(k)) || !['UNKNOWN', 'ACCEPTED'].includes(patch.state)) throw new Unknown('Immutable online intent');
     return this.operation('readwrite', (old, store, key) => {
       if (!old || old.nonce !== nonce || old.state === 'ACCEPTED' && patch.state !== 'ACCEPTED') throw new Unknown('Concurrent online intent change');
       const value = {...old, ...structuredClone(patch)};

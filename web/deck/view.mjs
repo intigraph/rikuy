@@ -8,7 +8,7 @@ import {recommendation, recommendationWords, readTerms, termsWords, passkeyWords
 import {DeckRefusal, reasonCode, showReason} from './reason.mjs';
 
 // The deployment supplies bounded admitted readers and a durable PendingWrite.
-// No endpoint, raw query, credential, enrollment or automatic retry is here.
+// No endpoint, raw query, credential, enrollment or automatic submission is here.
 export async function mount(root, {enabled = false, boundary, identity: who, read, writer, acknowledgementReader, readGrant, onAnswers, onReadRefusal, now = () => Math.floor(Date.now() / 1000)} = {}) {
   const document = root.ownerDocument;
   const node = (tag, text) => {const n = document.createElement(tag);
@@ -21,17 +21,26 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   const b = scope(boundary), operator = identity(who);
   if (typeof read !== 'function' || !writer || JSON.stringify(identity(writer.identity)) !== JSON.stringify(operator)) throw new Unknown('Admitted reader and matching durable writer required');
   let bundle, r, terms, admitted = [], busy = false;
+  let timer, checking, looks = 0, deadline;
   const baseWriter = writer;
   const pending = () => writer.store.get();
   const disable = () => body.querySelectorAll('button').forEach(button => button.disabled = true);
-  const storageError = () => {
+  const storageError = error => {
     disable();
+    if (error?.kind === 'storage-blocked') return showReason(status, reasonCode(error));
     status.setAttribute('data-reason', 'storage');
     status.textContent = 'UNKNOWN — allow browser storage and reopen this decision before signing.';
   };
   // The verified read-back of the signed answer ends custody of the intent.
   // Nothing here waits for, sends or infers a change to the Ask itself.
   const confirm = async result => {
+    clearTimeout(timer);
+    if (result?.state === 'GRANT_ENDED') {
+      terms = {...terms, blocked: true};
+      status.setAttribute('data-reason', 'grant-ended');
+      status.textContent = 'Signing is not possible right now, the permission for it has ended. Nothing was saved.';
+      return;
+    }
     if (result?.state === 'LIMITED') {
       status.setAttribute('data-reason', 'limited');
       status.textContent = 'Too many attempts just now, try again ' + (result.seconds ? 'in ' + result.seconds + ' seconds' : 'later');
@@ -39,7 +48,11 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     }
     if (result?.state === 'REFUSED') {
       status.setAttribute('data-reason', 'refused');
-      status.textContent = 'Signing time ran out. Nothing was saved. Choose again to start a new request.';
+      status.textContent = 'Signing time ran out. Nothing was saved. Choose again.';
+      return;
+    }
+    if (result?.state === 'UNKNOWN' && (result.delay || result.grantEnded)) {
+      if (result.wait !== undefined) deadline = performance.now() + result.wait * 1000;
       return;
     }
     if (result?.state !== 'ACCEPTED') {status.setAttribute('data-reason', 'pending'); status.textContent = 'Delivery is unknown — do not sign again.'; return;}
@@ -61,14 +74,39 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     }
     finally {
       busy = false;
-      try {await controls();} catch {storageError();}
+      try {await controls();} catch (error) {storageError(error);}
       root.setAttribute('aria-busy', 'false');
     }
   };
+  function schedule(record, recover) {
+    if (checking !== record.nonce) {
+      checking = record.nonce;
+      looks = 0;
+      deadline ??= performance.now() + 306000;
+    }
+    recover.textContent = 'Check again';
+    status.setAttribute('data-reason', record.grantEnded ? 'grant-ended' : 'checking');
+    const prefix = record.grantEnded ? 'Signing permission has ended. ' : 'Too many attempts just now. ';
+    if (looks >= 5) {
+      status.textContent = prefix + 'Delivery is unknown. Check again without signing.';
+      return;
+    }
+    const remaining = Math.ceil((deadline - performance.now()) / 1000);
+    const delay = record.delay ?? 5;
+    const seconds = remaining > 0 ? Math.min(remaining, looks === 4 ? remaining : delay) : delay;
+    status.textContent = prefix + 'Checking whether your answer arrived, next look in ' + seconds + ' seconds.';
+    recover.disabled = true;
+    clearTimeout(timer);
+    timer = setTimeout(() => {
+      if (!root.contains(recover)) return;
+      looks++;
+      run(async () => confirm(await writer.reconcile(record.nonce)));
+    }, seconds * 1000);
+  }
   async function controls() {
     let record;
     try {record = await pending();}
-    catch {storageError(); return;}
+    catch (error) {storageError(error); return;}
     if (record && !busy && body.querySelector('[data-recover]')) {
       status.setAttribute('data-reason', 'pending');
       status.textContent = record.state === 'PENDING'
@@ -79,6 +117,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     }
     body.querySelectorAll('[data-action]').forEach(button => button.disabled = busy || !!record || body.dataset.state !== 'WAITING' || terms.blocked);
     const recover = body.querySelector('[data-recover]'); if (recover) recover.disabled = busy || !record;
+    if (recover && !busy && record?.state === 'UNKNOWN' && (record.delay || record.grantEnded)) schedule(record, recover);
     const cancel = body.querySelector('[data-cancel]'); if (cancel) cancel.disabled = busy || record?.state !== 'PENDING';
   }
   async function refresh() {
@@ -89,7 +128,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     const waiting = view.state === 'WAITING';
     const nextTerms = waiting ? await readTerms(readGrant, nextRequest, b, operator, now) : null;
     if (view.state !== 'HISTORY') onAnswers?.(answers, nextRequest, b);
-    writer = baseWriter.forRequest?.(nextRequest) ?? baseWriter;
+    writer = baseWriter.forRequest?.(nextRequest, {read, boundary: b}) ?? baseWriter;
     bundle = next; r = nextRequest; terms = nextTerms; admitted = answers;
     body.replaceChildren(); body.dataset.state = view.state;
     body.append(node('h1', r.title), node('p', `Request version ${r.revision}`));
@@ -134,6 +173,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
         const operationId = await sha256(bytes);
         const p = buildProposal({boundary: b, ask: r, freshItem: bundle.freshItem, ...(r.settlement ? {freshTarget: bundle.freshTarget} : {}), signer: operator.signer, action: {operationId, action, optionLabel, comment: note.value}, now: now()});
         status.textContent = 'Follow the prompt on your device to confirm your choice.';
+        checking = deadline = undefined;
         await confirm(await writer.submit(p, r.expiresAt));
       }));
       body.append(button);

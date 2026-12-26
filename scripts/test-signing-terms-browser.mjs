@@ -185,6 +185,91 @@ deckCase('retry delay from service and proxy', {}, async ({page, enabled}) => {
   }
 });
 
+deckCase('commit limit checks without another signature', {}, async ({page, enabled}) => {
+  await page.exposeFunction('issueLimited', p => issued(p, {audience: identity.audience, actor: identity.actor, expires_at: at(NOW) + 300}));
+  await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {mount} = await import('/deck/view.mjs');
+    const store = await PendingStore.open(config.identity, config.boundary);
+    window.counts = {signs: 0, commits: 0, reads: 0};
+    const writer = new PendingWrite({identity: config.identity, store,
+      sign: async () => {counts.signs++; return {client_data_json: 'a', authenticator_data: 'b', signature: 'c'};},
+      transport: {
+        challenge: window.issueLimited,
+        commit: async () => {
+          counts.commits++;
+          return new Response(null, {status: 429, headers: {'Retry-After': '17', Date: new Date().toUTCString()}});
+        },
+        receipt: async () => {counts.reads++; return {found: false};}
+      }});
+    await mount(document.querySelector('main'), {...config, writer});
+    const schedule = window.setTimeout;
+    window.setTimeout = (fn, ms, ...args) => {
+      if (ms < 10000) return schedule(fn, ms, ...args);
+      window.nextCheck = fn;
+      window.delay = ms;
+    };
+  });
+  await enabled.first().tap();
+  await page.waitForFunction(() => window.nextCheck);
+  assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now. Checking whether your answer arrived, next look in 17 seconds.');
+  for (let i = 0; i < 5; i++) {
+    assert.equal(await enabled.count(), 0);
+    const delay = await page.evaluate(() => {
+      const next = window.nextCheck;
+      window.nextCheck = null;
+      next();
+      return window.delay;
+    });
+    if (i < 4) assert.equal(delay, 17000);
+    else assert.ok(delay > 17000 && delay <= 306000);
+    await page.locator('main[aria-busy=false]').waitFor();
+  }
+  assert.equal(await page.evaluate(() => window.nextCheck), null);
+  await page.getByRole('button', {name: 'Check again'}).tap();
+  await page.locator('main[aria-busy=false]').waitFor();
+  assert.deepEqual(await page.evaluate(() => counts), {signs: 1, commits: 1, reads: 7});
+});
+
+deckCase('database upgrade fences both opening orders', {}, async ({page}) => {
+  const results = await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const {sha256, utf8} = await import('/deck/value.mjs');
+    const {identity} = await import('/deck/evidence.mjs');
+    const {scope} = await import('/deck/model.mjs');
+    const name = 'rikuy-online-intent-v1-' + await sha256(utf8(JSON.stringify([identity(config.identity), scope(config.boundary)])));
+    const legacy = () => new Promise((resolve, reject) => {
+      const request = indexedDB.open(name, 1);
+      request.onupgradeneeded = () => request.result.createObjectStore('pending');
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    const current = () => PendingStore.open(config.identity, config.boundary);
+    const old = await legacy();
+    const blocked = await current().then(store => store.close(), error => error.message);
+    old.close();
+    const modern = await current();
+    const fenced = await legacy().then(db => db.close(), error => error.name);
+    modern.close();
+    return [blocked, fenced];
+  });
+  assert.deepEqual(results, ['Close other tabs with this page, then reload', 'VersionError']);
+});
+
+deckCase('ended permission disables choices', {}, async ({page, enabled}) => {
+  await page.evaluate(async () => {
+    const {config} = await import('/deck/config.mjs');
+    config.writer.submit = async () => ({state: 'GRANT_ENDED'});
+  });
+  await enabled.first().tap();
+  await page.locator('main[aria-busy=false]').waitFor();
+  assert.equal(await enabled.count(), 0);
+  assert.equal(await page.getByRole('status').innerText(), 'Signing is not possible right now, the permission for it has ended. Nothing was saved.');
+});
+
 deckCase('retained intents stay with their request across reload', {}, async ({page, enabled}) => {
   // Start in the original single-slot database, before the request expires.
   await page.evaluate(async ({lamp, now}) => {
@@ -260,6 +345,6 @@ try {
   const [first, ...rest] = Object.entries(cases);
   const run = async ([name, check]) => {try {await check();} catch (error) {error.message = name + ': ' + error.message; throw error;} console.log('PASS ' + name);};
   await run(first); // Gives the link that every Deck case opens.
-  for (let i = 0; i < rest.length; i += 4) await Promise.all(rest.slice(i, i + 4).map(run));
+  for (let i = 0; i < rest.length; i += 2) await Promise.all(rest.slice(i, i + 2).map(run));
   console.log('PASS signing terms at 390x844: no challenge, authenticator call or nonlocal request on load');
 } finally {await browser.close();}
