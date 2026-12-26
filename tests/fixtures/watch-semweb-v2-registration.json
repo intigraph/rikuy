@@ -1,0 +1,18 @@
+{
+  "action": "load",
+  "name": "daily_brief_watch_semweb_v2",
+  "description": "Bounded typed watch runs and linked findings; missing coverage is UNKNOWN",
+  "template": "PREFIX a: <http://aegis.gastown.local/ontology/> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?run ?episode ?checked ?runDate ?archive ?finding ?title ?date ?kind ?url ?angle WHERE { { ?episode a:groupId \"semweb-watch\" ; prov:generatedAtTime ?checked . FILTER(?checked >= \"{start}\"^^<http://www.w3.org/2001/XMLSchema#dateTime> && ?checked <= \"{end}\"^^<http://www.w3.org/2001/XMLSchema#dateTime>) } ?run a a:Observation ; a:kind \"run\" ; prov:wasGeneratedBy ?episode ; a:date ?runDate . OPTIONAL { ?run a:notesFile ?archive } OPTIONAL { ?run a:hasFinding ?finding . ?finding a a:Observation ; prov:wasGeneratedBy ?episode ; a:title ?title ; a:date ?date ; a:kind ?kind . OPTIONAL { ?finding a:url ?url } OPTIONAL { ?finding a:quipuAngle ?angle } } } ORDER BY DESC(?checked) ?run ?finding LIMIT 101",
+  "params": [
+    {
+      "name": "start",
+      "type": "text",
+      "required": true
+    },
+    {
+      "name": "end",
+      "type": "text",
+      "required": true
+    }
+  ]
+}

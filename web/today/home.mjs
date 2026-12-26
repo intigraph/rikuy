@@ -50,13 +50,15 @@ const request=async(url,options={})=>{
   let status;
   try{return await reads.request(url,{priority:1,...options,fetcher:async(input,init)=>{
     const headers=new Headers(init.headers);headers.set('X-Quipu-Task',options.body?.name==='daily_brief_watch_semweb_v1'?'aegis-blh.4':'aegis-gah3');
+    // The line above knows the first Watches query only.
+    if(options.body?.name==='daily_brief_watch_semweb_v2')headers.set('X-Quipu-Task','today-watches');
     // The card names the status of the last answer. A shed read that was
     // retried and then timed out is an interruption, not a 429.
     status=undefined;
     const response=await fetch(input,{...init,headers});status=response.status;return response;
   }});}
   catch(error){
-    if(error.abortCause==='deadline'&&options.body?.name==='daily_brief_watch_semweb_v1')
+    if(error.abortCause==='deadline'&&options.body?.name==='daily_brief_watch_semweb_v2')
       throw new Error('Semweb read exceeded six seconds');
     throw new Error(status>=400?`Reader returned HTTP ${status}`:error.message);}
 };
@@ -155,7 +157,7 @@ function watchReason(){
   return reasons.watches+'. '+(right?'Last right on this device: '+stamp(right):'No earlier successful check on this device.');
 }
 function renderWatchPanel(){
-  const view={watches:{semweb:state.watches?{state:'observed',rows:state.watches,query:'daily_brief_watch_semweb_v1'}:{state:'UNKNOWN',reason:watchReason()}} ,watchSeen:previousWatchSeen};
+  const view={watches:{semweb:state.watches?{state:'observed',rows:state.watches,query:'daily_brief_watch_semweb_v2'}:{state:'UNKNOWN',reason:watchReason()}} ,watchSeen:previousWatchSeen};
   mark($('watches')).replaceChildren(renderWatches(document,view));
   mark($('watches-status')).textContent=state.watches&&!reasons.watches?'Last successful semweb check '+stamp(checked.watches):'Semantic web · '+watchReason();
   if(watchClient&&reasons.watches&&!Object.values(SPEED_OFF).includes(reasons.watches)){
