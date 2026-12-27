@@ -12,6 +12,7 @@ import {setTimeout as sleep} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
 import {isDeepStrictEqual} from 'node:util';
 import {DEFINITION as previous} from '../../tests/fixtures/watch-window.mjs';
+import {boundedJSON} from '../../web/offline/transport.mjs';
 import {WATCHES, watchDefinition, watchParams, validateWatch} from '../../web/today/knowledge/watches.mjs';
 import {RUNS} from '../../web/today/read-cost.mjs';
 import {SCHEMA, templateHash} from './reader-packet.mjs';
@@ -28,8 +29,8 @@ export async function measure({origin, task, fetcher = fetch, now = Date.now, cl
     try {
       const response = await fetcher(new URL('/ask', origin).href, {method: 'POST', redirect: 'error', headers, body: JSON.stringify({name: definition.name, params}), signal: AbortSignal.timeout(30000)});
       status = response.status;
-      const text = await response.text();
-      body = status === 200 ? JSON.parse(text) : null;
+      if (status === 200) body = await boundedJSON(response, 262144);
+      else await response.body?.cancel();
     } catch { /* recorded below as a run without a complete answer */ }
     const seconds = (clock() - started) / 1000;
     let rows = null;

@@ -76,9 +76,12 @@ serves this version:
    `web/today/watches/model.mjs`; the deployment's own Watches admission file must
    give it as `registrationSHA`. The file shipped here is off and gives none.
 2. Run `node scripts/admission/measure-watch.mjs ORIGIN NEW_OUTPUT.json`. It sends
-   ten timed v2 reads, then one v1 and one v2 read for the same window, and prints
-   whether both answers are the same.
-3. Fill in `servedRevision`, `registration` and `rollback`, then build the packet.
+   20 reads in ten sequential pairs. Each pair reads v1 then v2 for the same
+   30-day window. Save stdout for both timings and the comparison for each pair.
+   The JSON file contains only v2 samples.
+3. Use the file only if all ten pairs report `same` (exit 0). A response over
+   262144 bytes makes the pair `UNKNOWN`. Stop on `UNKNOWN` or `DIFFERENT`.
+   Fill in `servedRevision`, `registration` and `rollback`, then build the packet.
    This file holds one reader, so the packet as a whole stays UNKNOWN; Watches
    needs only its own row to be PASS.
 

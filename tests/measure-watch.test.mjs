@@ -19,8 +19,9 @@ async function run(answer = () => ({})) {
     const ask = JSON.parse(body); sent.push({url, ...ask});
     const def = ask.name === EARLIER ? DEFINITION : SHIPPED;
     time += def === DEFINITION ? 1400 : 40;
-    const {status = 200, ...change} = answer(sent.length);
-    return Response.json({query: ask.name, sparql: expandedWatch(def, ask.params), rows, count: 2, truncated: false, ...change}, {status});
+    const {status = 200, stream, ...change} = answer(sent.length);
+    const result = {query: ask.name, sparql: expandedWatch(def, ask.params), rows, count: 2, truncated: false, ...change};
+    return stream ? stream(result) : Response.json(result, {status});
   };
   return {sent, ...await measure({origin: 'https://brief.example', fetcher, now: () => NOW + time, clock: () => time, pause: async () => {}})};
 }
@@ -42,8 +43,39 @@ test('ten timed pairs each share a window and only v2 enters the admission file'
   assert.deepEqual(input.readers.map(r => r.name), [NAME]);
   assert.deepEqual(input.readers[0].samples, pairs.map(p => p.v2));
   assert.equal(readCostPasses(buildPacket(input), NAME), false);
-  Object.assign(input.readers[0], {servedRevision: '0'.repeat(40), registration: {tag: 'example-registry', sha: '0'.repeat(40)}, rollback: 'example-registry-rollback'});
+  completeMetadata(input);
   assert.equal(readCostPasses(buildPacket(input), NAME), true);
+});
+
+function completeMetadata(input) {
+  Object.assign(input.readers[0], {servedRevision: '0'.repeat(40), registration: {tag: 'example-registry', sha: '0'.repeat(40)}, rollback: 'example-registry-rollback'});
+}
+
+test('Watches accepts 262144 bytes and cancels oversized pairs before admission', async () => {
+  for (const oversized of ['neither', 'both', 'v1', 'v2']) {
+    let cancelled = 0;
+    const {comparison, pairs, input} = await run(n => ({
+      stream(result) {
+        const overflow = oversized === 'both' || oversized === (n % 2 ? 'v1' : 'v2');
+        const json = Buffer.from(JSON.stringify({...result, note: 'é'}));
+        const chunks = [json, Buffer.alloc(262144 - json.length, 32)];
+        if (overflow) chunks.push(Buffer.from(' '));
+        return new Response(new ReadableStream({
+          pull(controller) {
+            if (chunks.length) controller.enqueue(chunks.shift());
+            else controller.close();
+          },
+          cancel() { cancelled++; },
+        }, {highWaterMark: 0}));
+      },
+    }));
+    completeMetadata(input);
+    const valid = oversized === 'neither';
+    assert.equal(readCostPasses(buildPacket(input), NAME), valid, oversized);
+    assert.equal(comparison, valid ? 'same' : 'UNKNOWN');
+    assert.ok(pairs.every(pair => pair.comparison === comparison));
+    assert.equal(cancelled, valid ? 0 : oversized === 'both' ? 20 : 10);
+  }
 });
 
 test('one invalid response on either side prevents agreement and admission without retries', async () => {
