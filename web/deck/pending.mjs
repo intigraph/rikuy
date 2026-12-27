@@ -13,6 +13,10 @@ function limit(reply) {
   const seconds = /^[1-9][0-9]{0,5}$/.test(delay) ? Number(delay) : undefined;
   return {state: 'LIMITED', seconds};
 }
+function checked(reply) {
+  if (reply?.status === 429) throw reply;
+  return reply;
+}
 function expiry(reply) {
   if (![400, 401, 403, 409, 410, 422].includes(reply?.status)) return;
   const reason = reply.code ?? reply.error ?? reply.message;
@@ -37,7 +41,7 @@ function absent(response, nonce) {
 
 async function revisionReceipt(record, reader, who) {
   const {read, boundary} = reader;
-  const bundle = await read();
+  const bundle = checked(await read());
   const view = await readStatus(bundle, boundary, who);
   const slots = record.proposal.expect.filter(e => e.p === NS + 'currentRevision');
   if (record.proposal.graph !== boundary.answerGraph || slots.length !== 1 ||
@@ -84,8 +88,8 @@ export class PendingWrite {
       const record = {proposal: p, nonce: admitted.challenge.nonce, contentHash: admitted.contentHash, notAfter, state: 'PENDING'};
       await this.store.insert(record);
       let assertion;
-      try { assertion = await this.sign(admitted); }
-      catch { return record; } // No commit; explicit operator reconciliation required.
+      try { assertion = checked(await this.sign(admitted)); }
+      catch (error) { return error?.status === 429 ? {...record, limited: limit(error)} : record; } // No commit; explicit operator reconciliation required.
       exact(assertion, ['client_data_json', 'authenticator_data', 'signature']);
       const expiresAt = admitted.challenge.expires_at;
       await this.store.change(record.nonce, {state: 'UNKNOWN', expiresAt});
@@ -95,11 +99,14 @@ export class PendingWrite {
       const reason = expiry(reply);
       const expired = (reason === 'challenge' && reply.nonce === record.nonce) || remaining(reply, expiresAt) <= 0;
       const grantEnded = reason === 'grant' && (!reply.nonce || reply.nonce === record.nonce);
-      const delay = reply?.status === 429 ? limit(reply).seconds ?? 5 : undefined;
+      const throttled = reply?.status === 429 ? limit(reply) : null;
+      const delay = throttled?.seconds;
       if (expired || grantEnded || delay) {
         await this.store.change(record.nonce, {state: 'UNKNOWN', expired, grantEnded, delay});
       }
-      return await this.#recover(record.nonce, remaining(reply, expiresAt));
+      const result = await this.#recover(record.nonce, remaining(reply, expiresAt));
+      if (throttled && !delay && result?.state === 'UNKNOWN') result.limited ??= throttled;
+      return result;
     } finally { this.busy = false; }
   }
   async reconcile(nonce) {return this.#recover(nonce);}
@@ -111,7 +118,7 @@ export class PendingWrite {
     let proof;
     const unknown = () => ({...record, state: 'UNKNOWN', wait});
     try {
-      const lookup = () => this.transport.receipt({nonce: record.nonce});
+      const lookup = async () => checked(await this.transport.receipt({nonce: record.nonce}));
       let response = await lookup();
       if (record.state === 'UNKNOWN' && absent(response, record.nonce)) {
         wait = remaining(response, record.expiresAt) ?? wait;
@@ -129,8 +136,12 @@ export class PendingWrite {
       proof = await receiptProof(response, record.proposal, this.identity, record.nonce);
       if (proof.contentHash !== record.contentHash) throw new Unknown('Changed retained content hash');
       if (proof.expiresAt > integer(record.notAfter)) throw new Unknown('Receipt exceeds retained request deadline');
-      readbackProof(await this.transport.readback(proof), proof);
-    } catch { return unknown(); }
+      readbackProof(checked(await this.transport.readback(proof)), proof);
+    } catch (error) {
+      const result = unknown();
+      if (error?.status === 429) result.limited = limit(error);
+      return result;
+    }
     // The persistence adapter must compare the nonce atomically. Unknown,
     // absent, malformed and foreign receipts never clear pending custody.
     await this.store.change(record.nonce, {state: 'ACCEPTED', proof});

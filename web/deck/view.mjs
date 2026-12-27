@@ -22,6 +22,8 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   if (typeof read !== 'function' || !writer || JSON.stringify(identity(writer.identity)) !== JSON.stringify(operator)) throw new Unknown('Admitted reader and matching durable writer required');
   let bundle, r, terms, admitted = [], busy = false;
   let observedNonce, lostAttempt = false, timer, checking, looks = 0, deadline;
+  let limited;
+  const retryHint = ({seconds}) => 'Too many attempts just now, try again ' + (seconds ? 'in ' + seconds + ' seconds' : 'in a moment');
   const baseWriter = writer;
   const pending = () => writer.store.get();
   const disable = () => body.querySelectorAll('button').forEach(button => button.disabled = true);
@@ -35,6 +37,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
   // Nothing here waits for, sends or infers a change to the Ask itself.
   const confirm = async result => {
     clearTimeout(timer);
+    limited = result?.limited;
     if (result === null) lostAttempt = true;
     if (result?.state === 'REFUSED' || result?.state === 'GRANT_ENDED') observedNonce = undefined;
     if (result?.nonce) observedNonce = result.nonce;
@@ -46,7 +49,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     }
     if (result?.state === 'LIMITED') {
       status.setAttribute('data-reason', 'limited');
-      status.textContent = 'Too many attempts just now, try again ' + (result.seconds ? 'in ' + result.seconds + ' seconds' : 'later');
+      status.textContent = retryHint(result);
       return;
     }
     if (result?.state === 'REFUSED') {
@@ -122,6 +125,7 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
         status.textContent = 'UNKNOWN — reopen this decision from the brief to check what was saved.';
         return;
       }
+      limited = undefined;
       lostAttempt = false;
       record = await pending();
     }
@@ -136,7 +140,10 @@ export async function mount(root, {enabled = false, boundary, identity: who, rea
     }
     body.querySelectorAll('[data-action]').forEach(button => button.disabled = busy || !!record || body.dataset.state !== 'WAITING' || terms.blocked);
     const recover = body.querySelector('[data-recover]'); if (recover) recover.disabled = busy || !record;
-    if (recover && !busy && record?.state === 'UNKNOWN' && (record.delay || record.grantEnded)) schedule(record, recover);
+    if (recover && !busy && record && limited) {
+      recover.textContent = 'Check status';
+      status.textContent = retryHint(limited) + '. ' + status.textContent;
+    } else if (recover && !busy && record?.state === 'UNKNOWN' && (record.delay || record.grantEnded)) schedule(record, recover);
     const cancel = body.querySelector('[data-cancel]'); if (cancel) cancel.disabled = busy || record?.state !== 'PENDING';
   }
   async function refresh() {

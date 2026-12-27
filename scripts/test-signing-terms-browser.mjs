@@ -174,17 +174,57 @@ deckCase('retry delay from service and proxy', {}, async ({page, enabled}) => {
     const {config} = await import('/deck/config.mjs');
     const {PendingWrite} = await import('/deck/pending.mjs');
     const {mount} = await import('/deck/view.mjs');
-    const failures = [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '24'}})];
+    const failures = [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '24'}}), {status: 429}];
     config.writer = new PendingWrite({identity: config.identity, store: {get: async () => null},
       transport: {challenge: async () => {throw failures.shift();}}, sign: () => window.signed.push('unexpected')});
     await mount(document.querySelector('main'), config);
   });
-  for (const seconds of [17, 24]) {
+  for (const seconds of [17, 24, null]) {
     await enabled.first().tap();
     await page.locator('main[aria-busy=false]').waitFor();
-    assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now, try again in ' + seconds + ' seconds');
+    assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now, try again ' + (seconds ? 'in ' + seconds + ' seconds' : 'in a moment'));
     await open6(enabled);
   }
+});
+
+deckCase('manual status recovers a throttled receipt and fact read', {}, async ({page, enabled}) => {
+  const {ask, boundary, who, freshItem} = fixture;
+  await page.exposeFunction('issue', p => issued(p));
+  await page.exposeFunction('evidence', p => fixture.evidence(p));
+  await page.evaluate(async ({boundary, who, bundle}) => {
+    const {mount} = await import('/deck/view.mjs');
+    const {PendingWrite} = await import('/deck/pending.mjs');
+    const {PendingStore} = await import('/deck/storage.mjs');
+    const store = await PendingStore.open(who, boundary);
+    window.counts = {signs: 0, commits: 0, receipts: 0, facts: 0};
+    let proof;
+    const now = () => 1900000000;
+    const writer = new PendingWrite({identity: who, store, now,
+      sign: async () => {counts.signs++; return {client_data_json: 'a', authenticator_data: 'b', signature: 'c'};},
+      transport: {
+        challenge: async p => {proof = await window.evidence(p); return window.issue(p);},
+        commit: async () => {counts.commits++;},
+        receipt: async () => {
+          if (++counts.receipts === 1) throw new Response(null, {status: 429});
+          return proof.response;
+        },
+        readback: async () => ++counts.facts === 1 ? {status: 429, retryAfter: 17} : proof.readback
+      }});
+    await mount(document.querySelector('main'), {enabled: true, boundary, identity: who, writer, now,
+      read: async () => proof ? {...bundle, rows: [{row: proof.row, receipt: proof.response}]} : bundle});
+  }, {boundary, who, bundle: {complete: true, requestRow: requestRow(ask), rows: [], freshItem}});
+  await enabled.first().tap();
+  for (const hint of ['try again in a moment', 'try again in 17 seconds']) {
+    await page.locator('main[aria-busy=false]').waitFor();
+    const message = await page.getByRole('status').innerText();
+    assert.ok(message.includes(hint), message);
+    assert.match(message, /Delivery is unknown/);
+    assert.doesNotMatch(message, /nothing was saved|nothing was sent/i);
+    assert.equal(await enabled.count(), 0);
+    await page.getByRole('button', {name: 'Check status'}).tap();
+  }
+  await page.locator('main[aria-busy=false] section[data-state=ANSWERED]').waitFor();
+  assert.deepEqual(await page.evaluate(() => counts), {signs: 1, commits: 1, receipts: 3, facts: 2});
 });
 
 deckCase('commit limit checks without another signature', {}, async ({page, enabled}) => {
