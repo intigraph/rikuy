@@ -241,3 +241,36 @@ test('answer coverage requires a matching batch revision even when no decision i
   assert.equal(checked([{...row(),revision:2}]),false);
   assert.equal(checked([row()]),true);
 });
+
+test('list and title reads overlap only after population control', async()=>{
+  const held=Promise.withResolvers(),calls=[];
+  const read=asksReader({endpoint:'https://reader.example',control,definitions,request:async(_,options)=>{
+    const {name}=options.body;calls.push(name);
+    if(name===control.name)return positive;
+    if(name===definitions.asks.name)return held.promise;
+    return body(name===definitions.titles.name?definitions.titles:definitions.items,[]);
+  }});
+  const result=read({},new AbortController().signal);
+  await new Promise(resolve=>setImmediate(resolve));
+  held.resolve(body(definitions.asks,[]));
+  assert.deepEqual(calls,[control.name,definitions.asks.name,definitions.titles.name]);
+  await result;
+});
+
+test('40 is not a card cap; title-only and query boundaries mark partial coverage',()=>{
+  const rows=Array.from({length:401},(_,i)=>row(definitions.asks.graph.split('/').at(-1)+'-'+i));
+  for(const n of [39,40,41,399,400]){
+    const view=asks(composite(rows.slice(0,n)),definitions,now);
+    assert.equal(view.rows.length,n);
+    assert.equal(view.incomplete,n===400);
+  }
+  assert.throws(()=>asks(composite(rows),definitions,now),/overflowing/);
+  for(const n of [24,25,26]){
+    const extra=rows.slice(0,n);
+    const view=asks({...composite([],extra.map(r=>r.item)),batchBody:body(definitions.items,extra)},definitions,now);
+    assert.equal(view.rows.length,Math.min(n,25));
+    assert.equal(view.incomplete,n>25);
+  }
+  for(const titleCount of [299,300])
+    assert.equal(asks({...composite(rows.slice(0,titleCount)),titleCount},definitions,now).incomplete,titleCount===300);
+});

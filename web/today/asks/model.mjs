@@ -4,7 +4,8 @@ import {compareRank,queryRows,validatePanel,Unknown,item as sourceItem} from '..
 // Needs-you (aegis-zmk, Stiwi bsf8 rule 2): EVERY open ASK seed, query-derived.
 // An ASK is an explicit ask, a seed with a human-gate label, or an ASK title. No page cut:
 // a seed past an arbitrary twentieth was a seed Stiwi never saw.
-const TITLE='ASK Stiwi',MAX_UNLABELLED=25;
+const TITLE='ASK Stiwi';
+export const MAX_UNLABELLED=25;
 const text=v=>typeof v==='string'?v.trim():'';
 // The item query selects the newest writer comment before we parse it.
 // A bad or clipped comment must never reveal an older choice or unlock a card.
@@ -74,7 +75,11 @@ export function asks(body,definition,now=Date.now()){
     else delete row.decision;
   }
   for(const seed of body.unlabelled.slice(0,MAX_UNLABELLED))if(!have.has(seed)&&!rows.some(r=>r.item===seed))throw new Unknown('Titled ask missing from Needs-you');
-  return {rows,incomplete:body.unlabelled.length>MAX_UNLABELLED,facts:labelled.length+extra.length};
+  // The list queries stop one row short of their validation caps. At
+  // exactly LIMIT there is no evidence that the last match was returned.
+  const incomplete=body.unlabelled.length>MAX_UNLABELLED||
+    body.asks.rows.length===definition.asks.rowCap-1||body.titleCount===definition.titles.rowCap-1;
+  return {rows,incomplete,facts:labelled.length+extra.length};
 }
 // OPTIONS/REC excerpts for one Ask, read on demand when its card is opened: the
 // list query (daily_brief_asks_v6) no longer extracts them for every row.
@@ -135,14 +140,17 @@ export function asksReader({request,endpoint,control,definitions,batch=batchChoi
     };
     sourceControl(await read('/ask',{body:{name:control.name,params:{}}},16384),control);
     onCycle();
-    const asksBody=await read('/ask',{body:{name:definitions.asks.name,params:{}}},262144);
-    const titlesBody=await read('/ask',{body:{name:definitions.titles.name,params:{}}},65536);
+    // Independent after source control. Both still use the page queue.
+    const [asksBody,titlesBody]=await Promise.all([
+      read('/ask',{body:{name:definitions.asks.name,params:{}}},262144),
+      read('/ask',{body:{name:definitions.titles.name,params:{}}},65536)
+    ]);
     const labelled=new Set((asksBody.rows||[]).map(r=>r.item));
     const unlabelled=titleItems(titlesBody,definitions.titles).filter(seed=>!labelled.has(seed));
     batch.refresh();
     // A failed batch leaves labelled cards visible with UNKNOWN choices.
     let found;try{found=await batch.rows(refresh);}catch{found=null;}
-    return {asks:asksBody,items:[],unlabelled,batchBody:found?.response};
+    return {asks:asksBody,items:[],unlabelled,titleCount:titlesBody.rows.length,batchBody:found?.response};
   };
 }
 

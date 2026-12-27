@@ -54,7 +54,7 @@ test('the log is deploy events newest first with explicit UNKNOWN fields', () =>
 test('an unavailable asks source can never claim nothing needs the operator',()=>{
   for(const asks of [undefined,null]){
     const view=digest({asks,priorities:[p0('aegis-positive')],deploys,stats:null},now);
-    assert.match(view.headline,/Needs-you status is unavailable/);
+    assert.match(view.headline,asks===undefined?/Loading asks/:/Needs-you status is unavailable/);
     assert.doesNotMatch(view.headline,/Nothing is waiting/);
   }
 });

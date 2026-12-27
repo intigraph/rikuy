@@ -117,7 +117,7 @@ function connection(){
     const dialog=detailsDialog(trigger,label);
     for(const [key,status,at] of sources)dialog.append(el('p',key+' · '+status+' · checked '+(at?stamp(at):'UNKNOWN')));
   });
-  mark($('connection')).replaceChildren(button,` · checked ${stamp(now())}`+(down.length?' · '+down.map(key=>key+(state[key]!=null?': STALE · last successful read '+Math.max(0,Math.floor((now()-checked[key])/60000))+' min ago (':': unavailable (')+reason(key)+')').join(' · ')+(feed?' · '+feedText():'') :' · '+feedText()));
+  mark($('connection')).replaceChildren(button,` · checked ${stamp(now())}`+(down.length?' · '+down.map(key=>key==='asks'&&state.asks===undefined?'asks loading':key+(state[key]!=null?': STALE · last successful read '+Math.max(0,Math.floor((now()-checked[key])/60000))+' min ago (':': unavailable (')+reason(key)+')').join(' · ')+(feed?' · '+feedText():'') :' · '+feedText()));
   $('connection').dataset.stale=String(down.length>0);$('asof').textContent='Checked '+stamp(now(),{clockOnly:true});
 }
 function renderStats(){
@@ -205,7 +205,7 @@ function update(key){return (raw,{stale=false}={})=>{
 function status(key){return text=>{if(/^(UNKNOWN|STALE) · /.test(text)){reasons[key]=text.replace(/^(UNKNOWN|STALE) · /,'').replace(/ · retrying$/,'');render();}};}
 async function main(){
   render();
-  const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin),def=path=>request(new URL(path,import.meta.url),{cap:16384});
+  const endpoint=validateEndpoint(readerConfig.readerOrigin,location.origin);
   const read=controlled.reader(makeRecordReader({query:query=>request(endpoint+'/query',{body:{query},cap:262144,priority:0})}));
   setRecordReader(read);
   if(endpoint===location.origin&&$('last-decision')){
@@ -215,10 +215,14 @@ async function main(){
   reads.expectAsks();
   // Each panel boots on its own: one missing manifest never cancels its peers.
   const boot=async(key,paths,build)=>{
+    const def=path=>request(new URL(path,import.meta.url),{cap:16384,priority:key==='asks'?0:1});
     try{const definitions=await Promise.all(paths.map(def));const client=await build(definitions,endpoint);if(ended)return;clients.push(client);await client.start();if(document.hidden)client.pause();}
     catch(error){reasons[key]=error.message;update(key)(null);}
   };
-  const paint=(url,options={})=>request(url,{...options,priority:0});
+  // Give the two independent list reads the next available slots ahead
+  // of additional board pages, without reserving slots or bypassing limits.
+  const paint=(url,options={})=>request(url,{...options,priority:
+    ['daily_brief_asks_v6','daily_brief_ask_titles_v2'].includes(options.body?.name)?-1:0});
   const plain=(body,signal,refresh)=>request(endpoint+'/ask',{body,signal,refresh,cap:262144});
   const plainPaint=(body,signal,refresh)=>paint(endpoint+'/ask',{body,signal,refresh,cap:262144});
   // A stager that writes only readerOrigin leaves the feed off.
@@ -257,9 +261,8 @@ async function main(){
 tabs();
 notificationSettings(document.getElementById('notification-settings'),readerConfig);
 configureTrends(readerConfig);
-// Keep normal read budgets and late valid responses, but settle the interface
-// within four seconds. Unavailable is honest, even while a read is in flight.
-const deadline=setTimeout(()=>{for(const key of ['asks','priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);
+// Asks settle on their own reader deadline, including source verification.
+const deadline=setTimeout(()=>{for(const key of ['priorities','deploys','stats'])if(state[key]===undefined){reasons[key]='no verified response within 4 seconds; reader may still finish';state[key]=null;checked[key]=now();}render();},4000);
 document.addEventListener('visibilitychange',()=>{if(feed)document.hidden?feed.stop():feed.start();for(const client of clients)document.hidden?client.pause():client.start();});
 window.addEventListener('pagehide',()=>{ended=true;clearTimeout(deadline);feed?.stop();clients.forEach(client=>client.pause());reads.abortAll('navigation');},{once:true});
 (controlledError?Promise.reject(controlledError):readerConfig.enabled===true?main():Promise.reject(new Error('Live updates are off on this site'))).catch(error=>{for(const key of ['asks','priorities','deploys','stats']){reasons[key]=error.message;state[key]=null;checked[key]=now();}render();});
