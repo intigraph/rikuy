@@ -78,7 +78,8 @@ export function asks(body,definition,now=Date.now()){
   // The list queries stop one row short of their validation caps. At
   // exactly LIMIT there is no evidence that the last match was returned.
   const incomplete=body.unlabelled.length>MAX_UNLABELLED||
-    body.asks.rows.length===definition.asks.rowCap-1||body.titleCount===definition.titles.rowCap-1;
+    body.asks.rows.length===definition.asks.rowCap-1||
+    (body.titleCount!==undefined&&body.titleCount===definition.titles.rowCap-1);
   return {rows,incomplete,facts:labelled.length+extra.length};
 }
 // OPTIONS/REC excerpts for one Ask, read on demand when its card is opened: the
