@@ -1,6 +1,5 @@
-// Ten timed runs of the registered Watches query, then one comparison of its answer
-// with the query it replaces. This one DOES send requests: 12 stored-query reads, one
-// at a time, never retried. Run it by hand, after both queries are registered.
+// Ten timed pairs of stored-query reads, sequential and never retried.
+// Run by hand after both queries are registered. Pair timings go to stdout.
 //
 //   node scripts/admission/measure-watch.mjs ORIGIN NEW_OUTPUT.json
 //
@@ -11,39 +10,52 @@
 import {writeFileSync} from 'node:fs';
 import {setTimeout as sleep} from 'node:timers/promises';
 import {pathToFileURL} from 'node:url';
-import {WATCHES, watchDefinition, watchParams} from '../../web/today/knowledge/watches.mjs';
+import {isDeepStrictEqual} from 'node:util';
+import {DEFINITION as previous} from '../../tests/fixtures/watch-window.mjs';
+import {WATCHES, watchDefinition, watchParams, validateWatch} from '../../web/today/knowledge/watches.mjs';
 import {RUNS} from '../../web/today/read-cost.mjs';
 import {SCHEMA, templateHash} from './reader-packet.mjs';
 
-export const EARLIER = 'daily_brief_watch_semweb_v1';
-const {name, template} = watchDefinition(WATCHES[0]);
+export const EARLIER = previous.name;
+const current = watchDefinition(WATCHES[0]);
+const {name, template} = current;
 
 export async function measure({origin, task, fetcher = fetch, now = Date.now, clock = () => performance.now(), pause = () => sleep(5000)}) {
   const headers = {'Content-Type': 'application/json', 'X-Quipu-Client': 'agent-adhoc', ...(task && {'X-Quipu-Task': task})};
-  const ask = async (query, params) => {
+  const ask = async (definition, params, at) => {
     const started = clock();
     let status = null, body = null;
     try {
-      const response = await fetcher(new URL('/ask', origin).href, {method: 'POST', headers, body: JSON.stringify({name: query, params}), signal: AbortSignal.timeout(30000)});
+      const response = await fetcher(new URL('/ask', origin).href, {method: 'POST', redirect: 'error', headers, body: JSON.stringify({name: definition.name, params}), signal: AbortSignal.timeout(30000)});
       status = response.status;
       const text = await response.text();
       body = status === 200 ? JSON.parse(text) : null;
     } catch { /* recorded below as a run without a complete answer */ }
-    const complete = body?.query === query && Array.isArray(body.rows) && body.count === body.rows.length;
-    return {body: complete ? body : null, sample: {status, seconds: (clock() - started) / 1000, truncated: complete ? body.truncated ?? null : null}};
+    const seconds = (clock() - started) / 1000;
+    let rows = null;
+    try {
+      if (!body?.error && Number.isFinite(seconds) && seconds > 0) {
+        validateWatch(body, definition, params, at);
+        rows = body.rows;
+      }
+    } catch { /* Identity, coverage or row validation failed. */ }
+    return {rows, sample: {status, seconds, truncated: rows ? false : body?.truncated === true ? true : null}};
   };
-  const measuredAt = new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z'), samples = [];
+  const measuredAt = new Date(now()).toISOString().replace(/\.\d+Z$/, 'Z'), pairs = [], samples = [];
+  let comparison = 'same';
   for (let i = 0; i < RUNS; i++) {
-    samples.push((await ask(name, watchParams(now()))).sample);
-    await pause();
+    if (i) await pause();
+    const at = now(), params = watchParams(at);
+    const v1 = await ask(previous, params, at);
+    const v2 = await ask(current, params, at);
+    const result = !v1.rows || !v2.rows ? 'UNKNOWN' : isDeepStrictEqual(v1.rows, v2.rows) ? 'same' : 'DIFFERENT';
+    if (result === 'DIFFERENT' || comparison === 'same') comparison = result;
+    pairs.push({pair: i + 1, v1: v1.sample, v2: v2.sample, comparison: result,
+      counts: [v1.rows?.length ?? null, v2.rows?.length ?? null]});
+    // Only a verified pair provides complete evidence for admission.
+    samples.push(result === 'same' ? v2.sample : {...v2.sample, truncated: v2.sample.truncated || null});
   }
-  // One window for both, so only the query text can make the answers differ.
-  const window = watchParams(now());
-  const [earlier, current] = [(await ask(EARLIER, window)).body, (await ask(name, window)).body];
-  const complete = earlier?.truncated === false && current?.truncated === false;
-  const list = ({rows}) => rows.map(row => JSON.stringify(Object.entries(row).sort()));
-  const comparison = !complete ? 'UNKNOWN' : String(list(earlier)) === String(list(current)) ? 'same' : 'DIFFERENT';
-  return {comparison, rows: complete ? [earlier.count, current.count] : null, input: {schema: SCHEMA, kind: 'measured',
+  return {comparison, pairs, input: {schema: SCHEMA, kind: 'measured',
     readers: [{name, templateSha256: templateHash(template), servedRevision: null, measuredAt, registration: null, rollback: null, samples}]}};
 }
 
@@ -52,9 +64,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   if (!output || rest.length) { console.error('Usage: node scripts/admission/measure-watch.mjs ORIGIN NEW_OUTPUT.json'); process.exit(2); }
   // Claim the file first: an earlier measurement is never overwritten.
   writeFileSync(output, '', {flag: 'wx'});
-  const {input, comparison, rows} = await measure({origin, task: process.env.QUIPU_TASK});
+  const {input, comparison, pairs} = await measure({origin, task: process.env.QUIPU_TASK});
   writeFileSync(output, JSON.stringify(input, null, 2) + '\n');
-  for (const sample of input.readers[0].samples) console.log(JSON.stringify(sample));
-  console.log(`Answers of ${EARLIER} and ${name}: ${comparison}${rows ? ` (${rows.join(' and ')} rows)` : ''}`);
+  for (const pair of pairs) console.log(JSON.stringify(pair));
+  console.log(`Answers of ${EARLIER} and ${name}: ${comparison}`);
   process.exitCode = {same: 0, DIFFERENT: 1, UNKNOWN: 2}[comparison];
 }
