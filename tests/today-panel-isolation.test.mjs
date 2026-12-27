@@ -219,6 +219,7 @@ async function openToday(t, sources = {}) {
   t.mock.timers.enable({apis: ['Date'], now: Math.floor(Date.now() / 1000) * 1000});
   page.opened = Date.now();
   await import(`../web/today/home.mjs?page=${++pages}`);
+  await sources.pending?.(page);
   await settled(page);
   return page;
 }
@@ -413,4 +414,24 @@ test('Asks refused on a refresh turn stale alone; Deploys advance and can be ins
   await reopen(page, {}, elapsed);
   assert.equal(sourcesAvailable(page), '4/4');
   assertAsksFresh(page);
+});
+
+test('pending asks stay loading across the four-second fallback until verified', async t => {
+  const held = Promise.withResolvers(), started = Promise.withResolvers();
+  const page = await openToday(t, {
+    asks: {reply() {started.resolve(); return held.promise;}},
+    async pending(page) {
+      await started.promise;
+      try {
+        for (const id of askPanels) assert.match(page.text(id), /^Loading asks/);
+        await new Promise(resolve => setTimeout(resolve, 4100));
+        for (const id of askPanels) assert.match(page.text(id), /^Loading asks/);
+        assert.equal(page.$('ask-count').hidden, true);
+      } finally {
+        held.resolve(Response.json(reply(asksDef, {}, asked(Date.now()))));
+      }
+    }
+  });
+  assertAsksFresh(page);
+  await assertAsksUsable(page);
 });

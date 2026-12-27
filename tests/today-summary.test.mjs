@@ -137,6 +137,7 @@ describe('Needs you summary on a phone',{skip},()=>{
     const {page,draw,done}=await open(SIZES[0],[],{incomplete:true});
     let seen=await look(page);
     assert.match(seen.status,/^0 asks · .* · coverage incomplete · checked Dec 10(?: 2026)?, 20:00 UTC/);
+    assert.match(seen.status,/Counts cover shown asks only.*400 gate facts, 300 title matches and 25 title-only asks.*Additional asks UNKNOWN/);
     assert.deepEqual(seen.notes,['No asks in this partial read. More may be waiting on you.']);
     assert.equal(seen.heading,'No other decisions in this partial read');
     await page.locator('[data-inspect=remaining]').tap();

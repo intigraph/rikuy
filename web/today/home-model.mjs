@@ -47,6 +47,8 @@ export function digest({asks, priorities, deploys, stats}, now) {
   const known = [asks, priorities, deploys, stats].filter(Boolean).length;
   const checking = [asks, priorities, deploys, stats].some(v => v === undefined);
   const headline = known === 0 ? (checking ? 'Checking live data…' : 'Live data is unavailable right now.')
+    : asks===undefined ? 'Loading asks…'
+    : asks?.incomplete ? 'Only part of the ask list could be verified.'
     : asks && asks.rows.length ? `${plural(asks.rows.length, 'item needs', 'items need')} you first.`
     : asks ? 'Nothing is waiting on you in the live board right now.'
     : 'Needs-you status is unavailable; check the source status above.';

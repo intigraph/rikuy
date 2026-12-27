@@ -1,3 +1,4 @@
+import {MAX_UNLABELLED} from './asks/model.mjs';
 import {localTime} from './local-time.mjs';
 import {trendPanel} from './trends/view.mjs';
 let renderTrends=trendPanel();
@@ -303,6 +304,10 @@ export function renderAsks(view,reason,at,stale){
   mark(root).replaceChildren();mark(top).replaceChildren();
   $('ask-count').hidden=!view;$('ask-count').textContent=view?String(view.rows.length):'';
   $('h-asks').textContent='Needs you';
+  if(view===undefined&&!stale){
+    top.textContent=root.textContent=mark($('asks-status')).textContent='Loading asks…';
+    return;
+  }
   if(!view){unavailable(top,reason,at);unavailable(root,reason,at);mark($('asks-status')).textContent='Live asks · count unavailable';if($('ask-order'))$('ask-order').textContent='';$('ask-rest-count').textContent='';$('h-remaining').textContent='Other decisions';return;}
   const decisions=decisionView(view);
   const inspect=controls('asks',view,at,stale);
@@ -317,6 +322,7 @@ export function renderAsks(view,reason,at,stale){
       featured.after(' · ',jump);
     }
   }
+  if(view.incomplete)$('asks-status').append(` · Counts cover shown asks only. Limits are 400 gate facts, 300 title matches and ${MAX_UNLABELLED} title-only asks. Additional asks UNKNOWN.`);
   cite($('asks-status'),'./asks/query.json');
   cite($('asks-status'),'./asks/titles.json','Where titles come from');
   // The ordering rule is stated where the order is shown (decisionView).
