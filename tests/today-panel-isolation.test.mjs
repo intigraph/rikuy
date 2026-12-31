@@ -189,8 +189,8 @@ function committed(page, {item}, now, detail) {
 
 let pages = 0;
 async function openToday(t, sources = {}) {
-  const document = parsePage(html), window = new Element('window', document), choices = [], foreign = [];
-  const page = {document, sources, choices, foreign, inflight: 0, advance: ms => t.mock.timers.tick(ms), $: id => document.getElementById(id), text: id => document.getElementById(id).textContent};
+  const document = parsePage(html), window = new Element('window', document), choices = [], foreign = [], phone = new Map();
+  const page = {document, sources, choices, foreign, phone, inflight: 0, advance: ms => t.mock.timers.tick(ms), $: id => document.getElementById(id), text: id => document.getElementById(id).textContent};
   async function fetchSynthetic(input, init) {
     page.inflight++;
     try {return await respond(input, init);} finally {page.inflight--;}
@@ -215,7 +215,7 @@ async function openToday(t, sources = {}) {
     return Response.json(answer(body));
   }
   const globals = {document, window, fetch: fetchSynthetic, location: {origin: ORIGIN, hash: ''}, history: {replaceState() {}},
-    addEventListener() {}, indexedDB: choiceDatabase(), requestAnimationFrame: run => setImmediate(run), MutationObserver: class {observe() {} disconnect() {}}};
+    addEventListener() {}, indexedDB: choiceDatabase(phone), requestAnimationFrame: run => setImmediate(run), MutationObserver: class {observe() {} disconnect() {}}};
   const saved = Object.keys(globals).map(name => [name, Object.getOwnPropertyDescriptor(globalThis, name)]);
   for (const [name, value] of Object.entries(globals)) Object.defineProperty(globalThis, name, {value, configurable: true, writable: true});
   t.after(async () => {
@@ -477,12 +477,12 @@ test('Later is recorded but its Ask stays pending', async t => {
 });
 test('a lost reply ends with the decision that was read back, without its card', async t => {
   const page = await openToday(t, {loseReply: true});
-  const saved = () => page.document.querySelector('.saved-choices');
   card(page, plainId).querySelectorAll('.decision-choice')[1].click();
   page.document.querySelector('.choice-confirm').querySelector('button').click();
   await settled(page);
   assert.match(card(page, plainId).querySelector('.decision-status').textContent, /^Waiting to send: Green/);
+  assert.equal(page.phone.size, 1);
   await reopen(page, {loseReply: true, decided: 'Green'}, elapsed);
   assertDecided(page);
-  assert.equal(saved().hidden, true, 'nothing is left waiting on the phone');
+  assert.equal(page.phone.size, 0, 'nothing is left waiting on the phone');
 });
