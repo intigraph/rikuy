@@ -71,8 +71,8 @@ export function makeControlledAsks(config=[],quoteSources=[]){
       if(!active||!value)return value;
       if(Array.isArray(value))return projectRows(value);
       if(!Array.isArray(value.rows))return value;
-      const rows=projectRows(value.rows);
-      return rows===value.rows?value:{...value,rows};
+      const rows=projectRows(value.rows),decided=value.decided&&projectRows(value.decided);
+      return rows===value.rows&&decided===value.decided?value:{...value,rows,...(decided&&{decided})};
     },
     // Block designated records before reading. Withhold quoted material
     // before the readable view or technical details can retain it.

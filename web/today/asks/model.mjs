@@ -1,5 +1,5 @@
 import {abortReason} from '../feed.mjs';
-import {firstParagraph} from '../ask-choices.mjs';
+import {askChoices as offered,firstParagraph} from '../ask-choices.mjs';
 import {compareRank,queryRows,validatePanel,Unknown,item as sourceItem} from '../knowledge/model.mjs';
 // Needs-you (aegis-zmk, Stiwi bsf8 rule 2): EVERY open ASK seed, query-derived.
 // An ASK is an explicit ask, a seed with a human-gate label, or an ASK title. No page cut:
@@ -34,6 +34,15 @@ export function choiceEvidence(row){
   writerChoices.add(choices.writerChoice);
   choices.decision=`Decided: ${option.trim()} · ${at}`;
   return choices;
+}
+// The writer records a decision but never closes its item, so the status cannot
+// say that an Ask was answered. Only a readable decision, checked at this exact
+// revision, for an option that the card still offers, ends the wait. Later keeps
+// the question open. Everything else stays pending.
+function confirmed(row){
+  const proof=row.writerChoice;
+  return isWriterChoice(proof)&&proof.item===row.item&&proof.revision===row.revision&&
+    offered(row).choices.some(({action,label})=>action==='choose'&&label===proof.choice);
 }
 function cards(facts){
   const seeds=new Map();
@@ -80,7 +89,10 @@ export function asks(body,definition,now=Date.now()){
   const incomplete=body.unlabelled.length>MAX_UNLABELLED||
     body.asks.rows.length===definition.asks.rowCap-1||
     (body.titleCount!==undefined&&body.titleCount===definition.titles.rowCap-1);
-  return {rows,incomplete,facts:labelled.length+extra.length};
+  // rows are pending. Decided Asks stay readable, and an edit to one is read again.
+  const pending=[],decided=[];
+  for(const row of rows)(confirmed(row)?decided:pending).push(row);
+  return {rows:pending,decided,feedItems:rows.map(row=>row.item),incomplete,facts:labelled.length+extra.length};
 }
 // OPTIONS/REC excerpts for one Ask, read on demand when its card is opened: the
 // list query (daily_brief_asks_v6) no longer extracts them for every row.
