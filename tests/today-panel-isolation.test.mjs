@@ -180,6 +180,13 @@ const refusals = {
     reason: 'Stored query identity changed'}
 };
 
+// What the writer adds to an Ask that stays open: a comment, a label and so a revision.
+const actor = itemsDef.template.match(/"ASK (\w+)"/)[1];
+function committed(page, {item}, now, detail) {
+  const choice = item === itemRoot + plainId && page.sources.decided;
+  return choice ? {revision: 4, ...(detail && {decided: 1, decision: `DECISION (${actor}, via example.test Today, ${iso(now - 60000)}): option 1: ${choice}`})} : {};
+}
+
 let pages = 0;
 async function openToday(t, sources = {}) {
   const document = parsePage(html), window = new Element('window', document), choices = [], foreign = [];
@@ -195,14 +202,15 @@ async function openToday(t, sources = {}) {
     if (url.origin !== ORIGIN || init.method !== 'POST') {foreign.push(url.href); throw Error('Unexpected request');}
     if (url.pathname === '/choice') {
       choices.push(body);
+      if (page.sources.loseReply) throw new TypeError('connection lost');
       return Response.json({recorded: {item: body.item, itemRevision: body.itemRevision, option: body.option, at: iso(Date.now()), by: 'https://example.test/actor/sample', record: 'sample-record'}});
     }
     if (url.pathname === '/projections') return Response.json(projection(body));
     if (url.pathname !== '/ask') {foreign.push(url.href); throw Error('Unexpected request');}
     const now = Date.now(), {name, params} = body;
-    if (name === asksDef.name) return page.sources.asks?.reply(body) ?? Response.json(reply(asksDef, params, page.sources.noAsks ? [] : asked(now)));
+    if (name === asksDef.name) return page.sources.asks?.reply(body) ?? Response.json(reply(asksDef, params, page.sources.noAsks ? [] : asked(now).map(row => ({...row, ...committed(page, row, now)}))));
     if (name === deploysDef.name) return page.sources.deploys?.reply(body) ?? Response.json(reply(deploysDef, params, page.sources.noDeploys ? [] : deployed(now)));
-    if (name === itemsDef.name) return Response.json(reply(itemsDef, params, asked(now).map(row => ({item: row.item, revision: row.revision, options: 'Blue | Green', rec: 'Blue'}))));
+    if (name === itemsDef.name) return Response.json(reply(itemsDef, params, asked(now).map(row => ({item: row.item, revision: row.revision, options: 'Blue | Green', rec: 'Blue', ...committed(page, row, now, true)}))));
     if (name === requestsDef.name) return Response.json(reply(requestsDef, params, requested));
     return Response.json(answer(body));
   }
@@ -434,4 +442,47 @@ test('pending asks stay loading across the four-second fallback until verified',
   });
   assertAsksFresh(page);
   await assertAsksUsable(page);
+});
+
+// ---- A confirmed decision is no longer pending ----
+function assertDecided(page) {
+  assert.match(page.text('asks-status'), /^1 ask · 1 featured · 1 decided · /);
+  assert.equal(page.text('ask-count'), '1');
+  assert.equal(glance(page, askLabel), '1');
+  assert.match(page.text('today'), /1 item needs you\./);
+  assert.equal(card(page, plainId), undefined, 'the answered card is gone');
+  assert.ok(card(page, curatedId), 'the other card stays');
+  // The answer itself stays in reach.
+  assert.match(page.text('last-decision'), /Last decision · Green/);
+  pick(page, '#asks-status [data-inspect]').find(node => node.dataset.inspect === 'decided').click();
+  const dialog = page.document.querySelector('dialog.evidence');
+  assert.deepEqual(dialog.querySelectorAll('h3').map(node => node.textContent), ['Which sample colour?']);
+  assert.match(dialog.textContent, /Decided: Green · /);
+  dialog.close();
+}
+
+test('a confirmed decision leaves pending, and stays out after a reload and a return', async t => {
+  const page = await openToday(t);
+  await assertAsksUsable(page);
+  await reopen(page, {decided: 'Green'}, elapsed);
+  assertDecided(page);
+  await reopen(page, {decided: 'Green'}, elapsed);
+  assertDecided(page);
+});
+test('a new page load starts without the decided Ask', async t => assertDecided(await openToday(t, {decided: 'Green'})));
+test('Later is recorded but its Ask stays pending', async t => {
+  const page = await openToday(t, {decided: 'Later'});
+  assertAsksFresh(page);
+  assert.match(card(page, plainId).querySelector('.decision-status').textContent, /Later/);
+});
+test('a lost reply ends with the decision that was read back, without its card', async t => {
+  const page = await openToday(t, {loseReply: true});
+  const saved = () => page.document.querySelector('.saved-choices');
+  card(page, plainId).querySelectorAll('.decision-choice')[1].click();
+  page.document.querySelector('.choice-confirm').querySelector('button').click();
+  await settled(page);
+  assert.match(card(page, plainId).querySelector('.decision-status').textContent, /^Waiting to send: Green/);
+  await reopen(page, {loseReply: true, decided: 'Green'}, elapsed);
+  assertDecided(page);
+  assert.equal(saved().hidden, true, 'nothing is left waiting on the phone');
 });

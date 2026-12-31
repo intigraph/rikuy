@@ -28,6 +28,7 @@ export function evidenceRow(row,read,source){
   card.append(el('h3',row.title),el('p',`${row.id} · revision ${row.revision??'UNKNOWN'}`));
   if(source==='changes')card.append(el('p','Closed '+localTime(row.closed)));
   else card.append(el('p',`Created ${localTime(row.created)} · updated ${localTime(row.modified)}`));
+  if(source==='asks'&&row.decision)card.append(el('p',row.decision));
   if(source==='asks'&&row.askMetadata==='incomplete')card.append(el('p','Ask metadata incomplete','unavailable'));
   if(read&&!read.withheld?.('https://seeds.local/item/'+row.id)&&/^aegis-[a-z0-9]+(?:\.[0-9]+)*$/.test(row.id)){
     const open=inspectButton('record-'+row.id,'Open record','record for '+row.id,async trigger=>{

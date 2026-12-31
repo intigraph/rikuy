@@ -297,7 +297,10 @@ function setDeadline(part,expires){
   part.title=stamp(expires);part.dataset.passed=String(passed);
 }
 export function renderAsks(view,reason,at,stale){
-  outcome?.refresh(view,at,stale);
+  const decided=view?.decided??[];
+  outcome?.refresh(view&&{...view,rows:[...view.rows,...decided]},at,stale);
+  // A decided Ask has no card, so end a choice that this phone still keeps for it.
+  for(const row of decided)plainChoiceAdapter?.settle(row,row.writerChoice);
   renderTrends($("trends"),view,at,stale,recordReader);
   const root=$('asks'),top=$('ask-top'),opened=new Set(root.dataset.openIds?JSON.parse(root.dataset.openIds):[]);
   for(const [key,{card}] of decisionCards)if(!card.isConnected)decisionCards.delete(key);
@@ -312,6 +315,7 @@ export function renderAsks(view,reason,at,stale){
   const decisions=decisionView(view);
   const inspect=controls('asks',view,at,stale);
   mark($('asks-status')).replaceChildren(inspect('asks',decisions.total+(decisions.total===1?' ask':' asks'),'All asks',view.rows,$('ask-count')),` · questions and work waiting for you${view.incomplete?' · coverage incomplete':''} · checked ${stamp(at)}`);
+  if(decided.length)$('asks-status').firstChild.after(' · ',inspect('decided',decided.length+' decided','Decided asks',decided));
   const left=decisions.remaining.length;
   if(decisions.featured.length){
     const featured=inspect('featured','1 featured','Featured asks',decisions.featured);

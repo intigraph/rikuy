@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {asks,later,sourceControl,asksReader,titleItems,askChoices,askChoicesReader} from './model.mjs';
+import {feedRelevant} from '../feed-relevance.mjs';
 const load=name=>JSON.parse(fs.readFileSync(new URL(name,import.meta.url)));
 const definitions={asks:load('./query.json'),titles:load('./titles.json'),item:load('./item.json'),items:load('./items.json')},control=load('./control.json');
 const laterDef=JSON.parse(fs.readFileSync(new URL('../later/query.json',import.meta.url)));
@@ -207,8 +208,69 @@ test('point and batch cards require the decision label and fail closed on unread
   }
   const batchBody=body(definitions.items,[{...one,decided:2}]);
   const view=asks({...composite([row()]),batchBody},definitions,now);
+  // This choice is not an offered option, so the card stays pending with its record.
   assert.equal(view.rows[0].decision,expected);
   assert.equal(view.rows[0].options,one.options);
+});
+
+const sample=definitions.asks.graph.split('/').at(-1)+'-sample';
+const actor=definitions.titles.template.match(/ASK (\w+)/)[1];
+const recorded=(choice,at='2026-10-22T16:00:00Z')=>({decided:1,decision:`DECISION (${actor}, via example.test Today, ${at}): option 0: ${choice}`});
+// One Ask as the list and the batch return it after the writer's commit.
+const split=(detail={},listed={})=>{
+  const base={options:'Blue | Green',rec:'Blue',revision:4,...listed};
+  return asks({...composite([row(sample,{...listed,revision:4})]),batchBody:body(definitions.items,[{...row(sample),...base,...detail}])},definitions,now);
+};
+const where=view=>[view.rows.length,view.decided.length];
+
+test('a confirmed decision leaves pending on every read while its item stays open',()=>{
+  for(const status of ['open','in_progress','blocked']){
+    const view=split(recorded('Green'),{status});
+    assert.deepEqual(where(view),[0,1],status);
+    const [kept]=view.decided;
+    assert.equal(kept.status,status);
+    assert.equal(kept.writerChoice.choice,'Green');
+    assert.match(kept.decision,/^Decided: Green · /);
+    assert.equal(view.incomplete,false);
+  }
+  // The offered options can also come from the title, or be the plain Yes / No.
+  assert.deepEqual(where(split({...recorded('later this week'),options:'',rec:'',title:'Sample (now / later this week)'},{title:'Sample (now / later this week)'})),[0,1]);
+  assert.deepEqual(where(split({...recorded('Yes'),options:'',rec:''})),[0,1]);
+  // Reply-by dates do not undo an answer.
+  assert.deepEqual(where(split(recorded('Green'),{gate:'ask-type',kind:'ask',expires:'2026-10-01T00:00:00Z'})),[0,1]);
+});
+
+test('an Ask without an exact confirmed decision stays pending',()=>{
+  const cases={
+    'no decision':{},
+    'a comment without the label':{...recorded('Green'),decided:undefined},
+    'an unreadable decision':{decided:1,decision:'DECISION broken'},
+    'a label without a comment':{decided:1},
+    'Later keeps the question open':recorded('Later'),
+    'an answer the question no longer offers':recorded('Red'),
+    'options that cannot be read in full':{...recorded('Green'),options:'Blue | Green'.padEnd(280,'x')},
+    'another revision':{...recorded('Green'),revision:3}
+  };
+  for(const [name,detail] of Object.entries(cases))assert.deepEqual(where(split(detail)),[1,0],name);
+  // Expired and unanswered is still a question.
+  assert.deepEqual(where(split({},{gate:'ask-type',kind:'ask',expires:'2026-10-01T00:00:00Z'})),[1,0]);
+  // A failed batch proves nothing.
+  assert.deepEqual(where(asks(composite([row(sample)]),definitions,now)),[1,0]);
+});
+
+test('one decision never hides another Ask, and a title-only Ask follows the same rule',()=>{
+  const other=sample+'2',titled=sample+'3',seed=IRI(titled),title='ASK '+actor+': sample?';
+  const items=[{...row(sample),...recorded('Yes')},row(other),{...row(titled,{title}),...recorded('No')}];
+  const view=asks({...composite([row(sample),row(other)],[seed]),batchBody:body(definitions.items,items)},definitions,now);
+  assert.deepEqual(view.rows.map(r=>r.id),[other]);
+  assert.deepEqual(view.decided.map(r=>r.id).sort(),[sample,titled]);
+});
+
+test('an edit to a decided Ask is still read again',()=>{
+  const view=split(recorded('Green')),entity=IRI(sample);
+  const page={capture:'old_and_new_values',records:[
+    {op:'retract',entity,attribute:'https://schema.org/version',old_value:4},{op:'assert',entity,attribute:'https://schema.org/version',value:5}]};
+  assert.equal(feedRelevant(definitions.asks.name,view,page),true);
 });
 
 test('108 gate facts with two signed ranks retain all 44 questions',()=>{

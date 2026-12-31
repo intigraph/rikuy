@@ -32,6 +32,13 @@ test('projection keeps identity and coverage, drops private and unknown fields',
   assert.equal(view.rows.length,2);
 });
 
+test('a decided private row is redacted before any panel holds it',()=>{
+  const view=make().view({rows:[],decided:[row('one',{decision:SECRET,writerChoice:{choice:SECRET}}),row('other')],incomplete:false});
+  assert.deepEqual([view.decided[0].title,view.decided[0].decision],['Private approval','Decision recorded']);
+  assert.ok(!JSON.stringify(view.decided[0]).includes('Synthetic secret'));
+  assert.equal(view.decided[1].title,SECRET);
+});
+
 test('an unidentifiable source refuses the configuration without echoing it',()=>{
   for(const config of [{},null,'x',[null],[{revision:3}],[{item:'one',revision:3}],[{item:item('one')+'?x',revision:3}]])
     assert.throws(()=>makeControlledAsks(config),{message:'Controlled Ask configuration is invalid'});
