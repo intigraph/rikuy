@@ -217,8 +217,13 @@ There is no software-key fallback.
    check at the estimated expiry boundary, then offers “Check again”.
    Only a delay of 1 to 999999 seconds from Retry-After, retryAfter or the
    service retry message is displayed. The default check interval is five
-   seconds. The transport preserves Date, status, nonce and the expiry reason
-   in code, error or message. An ended grant disables signing even after
+   seconds. At challenge time Quipu refuses a grant that has no free place with
+   HTTP 403 and `too many open challenges for this grant; retry in N seconds`,
+   without Retry-After. Only that whole sentence, alone or after the prefix
+   `policy denied: attested write: ` of the HTTP error, with N from 1 to 300,
+   is displayed as a wait. Nothing was signed or stored, so the same choice can
+   be made again. Any other form stays UNKNOWN. The transport preserves Date,
+   status, nonce and the expiry reason in code, error or message. An ended grant disables signing even after
    confirmed absence. Challenge expiry with confirmed absence allows a new tap.
 4. ACCEPTED requires both a verified receipt and a complete matching read-back
    of the facts and their provenance.

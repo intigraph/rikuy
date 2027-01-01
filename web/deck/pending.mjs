@@ -3,10 +3,18 @@ import {readStatus} from './answer-status.mjs';
 import {canonicalProposal, proposal} from './model.mjs';
 import {admittedChallenge, identity, receiptProof, readbackProof} from './evidence.mjs';
 
+// Quipu's one refusal for a grant without a free challenge place, as a whole:
+// src/store/attested_write/gateway/reservation.rs, attest_gateway_reserve. Its
+// HTTP error field adds the fixed prefix. No open challenge outlives 300 seconds.
+const FULL_GRANT = /^(?:policy denied: attested write: )?too many open challenges for this grant; retry in ([1-9][0-9]{0,2}) seconds$/;
+const FULL_GRANT_SECONDS = 300;
+
 // The injected transport can return or throw a bounded service error.
 // Never render server text or infer refusal from the local clock.
 function limit(reply) {
   const message = reply?.error ?? reply?.message;
+  const full = reply?.status === 403 && typeof message === 'string' ? Number(FULL_GRANT.exec(message)?.[1]) : NaN;
+  if (full <= FULL_GRANT_SECONDS) return {state: 'LIMITED', seconds: full};
   const hint = typeof message === 'string' && message.length <= 512 && /try again in ([0-9]{1,6}) seconds?\.?$/i.exec(message);
   if (reply?.status !== 429 && !hint) return null;
   const delay = reply?.headers?.get?.('Retry-After') ?? reply?.retryAfter ?? hint?.[1];

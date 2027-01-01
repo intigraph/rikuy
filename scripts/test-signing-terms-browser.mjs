@@ -174,12 +174,13 @@ deckCase('retry delay from service and proxy', {}, async ({page, enabled}) => {
     const {config} = await import('/deck/config.mjs');
     const {PendingWrite} = await import('/deck/pending.mjs');
     const {mount} = await import('/deck/view.mjs');
-    const failures = [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '24'}})];
+    const failures = [Error('Too many challenges, try again in 17 seconds'), new Response(null, {status: 429, headers: {'Retry-After': '24'}}),
+      {status: 403, error: 'policy denied: attested write: too many open challenges for this grant; retry in 300 seconds'}];
     config.writer = new PendingWrite({identity: config.identity, store: {get: async () => null},
       transport: {challenge: async () => {throw failures.shift();}}, sign: () => window.signed.push('unexpected')});
     await mount(document.querySelector('main'), config);
   });
-  for (const seconds of [17, 24]) {
+  for (const seconds of [17, 24, 300]) {
     await enabled.first().tap();
     await page.locator('main[aria-busy=false]').waitFor();
     assert.equal(await page.getByRole('status').innerText(), 'Too many attempts just now, try again in ' + seconds + ' seconds');
