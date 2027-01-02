@@ -63,18 +63,21 @@ function decision(row, ask, b, operators) {
   const operator = operators.find(who => who.signer === row.signer && who.actor === row.actor);
   if (!operator || row.attest_graph !== b.answerGraph) throw new Unknown('Unauthorized decision');
   const requestId = iri(row.request), requestRevision = integer(row.request_revision), recordedAt = integer(row.recorded_at);
-  const signedRevision = conditions(strictJson(text(row.expect, 32768, true)), {ask, id: row.decision, requestId, requestRevision}, b);
+  const expect = strictJson(text(row.expect, 32768, true));
+  const signedRevision = conditions(expect, {ask, id: row.decision, requestId, requestRevision}, b);
   // The comparison with its canonical text refuses repeated keys and 7.0 here.
   const manifest = curatedRequest(JSON.parse(text(row.manifest, 16384, true)), b);
   if (JSON.stringify(manifest) !== row.manifest || manifest.id !== requestId || manifest.revision !== requestRevision || manifest.seed !== ask ||
       manifest.itemRevision !== signedRevision || recordedAt >= manifest.expiresAt) throw new Unknown('Decision and request disagree');
   if (!['choose', 'later'].includes(row.action) || !manifest.actions.includes(row.action) ||
       (row.action === 'choose' ? !manifest.options.includes(row.option) : row.option !== undefined)) throw new Unknown('Undeclared choice');
+  if (row.action === 'choose') sameWork(expect, manifest.settlement, ask, b);
   return {id: row.decision, attestation: row.attestation, operator, action: row.action, option: row.option, requestId, requestRevision, signedRevision, recordedAt, settlement: manifest.settlement && Object.freeze({...manifest.settlement})};
 }
 // The Ask revision that was signed. The request has its own, separate revision.
 // Two conditions name the decision: neither it nor an answer to this request
-// revision existed before. Other conditions may stand beside these five.
+// revision existed before. Other conditions may stand beside these five; for a
+// choice, sameWork limits those on the revision of another item.
 function conditions(expect, {ask, id, requestId, requestRevision}, b) {
   if (!Array.isArray(expect)) throw new Unknown('Malformed signed conditions');
   expect.forEach(e => exact(e, ['graph', 's', 'p', 'o']));
@@ -88,6 +91,17 @@ function conditions(expect, {ask, id, requestId, requestRevision}, b) {
   one(b.answerGraph, id, RDF_TYPE, null); one(b.answerGraph, revisionIri({id: requestId, revision: requestRevision}), NS + 'decided', null);
   if (one(b.itemGraph, ask, b.statusPredicate, 'iri') !== b.openStatus || one(b.requestGraph, requestId, NS + 'currentRevision', 'int') !== requestRevision) throw new Unknown('Foreign signed condition');
   return integer(one(b.itemGraph, ask, b.revisionPredicate, 'int'));
+}
+// The signature does not cover the text of the manifest, but a signed condition
+// names the linked work and its revision. The manifest must name the same work, or
+// none when none was signed. A Later signs this too, but no card shows its linked
+// work, so only a choice is compared.
+function sameWork(expect, settlement, ask, b) {
+  const signed = expect.filter(e => e.graph === b.itemGraph && e.p === b.revisionPredicate && e.s !== ask);
+  if (signed.length !== (settlement ? 1 : 0)) throw new Unknown('Linked work added, removed or repeated');
+  if (!settlement) return;
+  const [{s, o}] = signed, revision = o === null ? null : typed(o);
+  if (s !== settlement.target || revision?.kind !== 'int' || revision.value !== settlement.targetRevision) throw new Unknown('Changed linked work');
 }
 const shown = ({attestation, action, option, requestId, requestRevision, signedRevision, recordedAt, settlement}) =>
   Object.freeze({action, option, requestId, requestRevision, signedRevision, recordedAt, settlement, receiptIri: attestation});
@@ -203,6 +217,12 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
                 fact('revision', 'int') !== claim.requestRevision || fact('action', 'str') !== claim.action ||
                 (claim.action === 'choose' ? fact('optionLabel', 'str') !== claim.option : signed.datums.some(d => d.p === NS + 'optionLabel')) ||
                 conditions(signed.expect, {...claim, ask}, b) !== claim.signedRevision) throw new Unknown('Receipt is for another answer');
+            if (claim.action === 'choose') {
+              const work = claim.settlement;
+              sameWork(signed.expect, work, ask, b);
+              if (work ? fact('settlementTarget', 'iri') !== work.target || fact('settlementTargetRevision', 'int') !== work.targetRevision :
+                signed.datums.some(d => [NS + 'settlementTarget', NS + 'settlementTargetRevision'].includes(d.p))) throw new Unknown('Receipt is for other linked work');
+            }
             result.set(ask, status(value));
           } catch {result.set(ask, unknown(ask));}
         }

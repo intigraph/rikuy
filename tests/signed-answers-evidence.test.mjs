@@ -80,17 +80,55 @@ const unseen = {
   title: [{title: 'Approve another change?'}],
   options: [{options: ['Yes', 'Maybe']}, {options: ['Yes']}],
   expiresAt: [{expiresAt: ask.expiresAt + 1}, {expiresAt: 1900000002}],
-  actions: [{actions: ['choose']}],
-  settlement: [{settlement: linked}]
+  actions: [{actions: ['choose']}]
 };
 for (const [field, changes] of Object.entries(unseen)) test(`a manifest with its ${field} changed after signing still reads as answered`, async () => {
   const d = await decide();
   for (const change of changes) assert.deepEqual(await both(d, edited(d, change)), VALID, JSON.stringify(change));
 });
 
-test('a manifest whose linked work changed or went away after signing still reads as answered', async () => {
-  const d = await decide({...ask, settlement: linked});
-  for (const settlement of [{...linked, targetRevision: 3}, undefined]) assert.deepEqual(await both(d, edited(d, {settlement})), VALID);
+// The signed conditions name the linked work, so a choice shows these changes.
+const moved = {
+  'its target changed': [linked, {...linked, target: elsewhere}],
+  'its revision changed': [linked, {...linked, targetRevision: 3}],
+  'linked work added': [undefined, linked],
+  'linked work removed': [linked, undefined]
+};
+for (const [name, [settlement, after]] of Object.entries(moved)) test(`a choice whose manifest has ${name} after signing is unknown`, async () => {
+  const d = await decide({...ask, ...(settlement && {settlement})});
+  assert.deepEqual(await both(d, [d.row]), VALID, 'the unchanged manifest still counts');
+  assert.deepEqual(await both(d, edited(d, {settlement: after})), UNKNOWN);
+});
+
+test('the signed condition on the linked work is there once, as a revision of that work', async () => {
+  const d = await decide({...ask, settlement: linked}), expect = JSON.parse(d.row.expect), rest = expect.slice(0, 5), own = expect[5];
+  assert.deepEqual(own, {graph: boundary.itemGraph, s: other, p: boundary.revisionPredicate, o: {kind: 'int', value: 2}});
+  const signed = (...more) => [{...d.row, expect: JSON.stringify([...rest, ...more])}];
+  assert.deepEqual(await both(d, signed(own)), VALID);
+  for (const more of [[own, own], [own, {...own, s: elsewhere}], [{...own, o: null}], [{...own, o: {kind: 'str', value: '2'}}], [{...own, o: {kind: 'int', value: 2, extra: 1}}],
+    [{...own, graph: boundary.requestGraph}], [{...own, p: boundary.statusPredicate}]]) assert.deepEqual(await both(d, signed(...more)), UNKNOWN, JSON.stringify(more));
+});
+
+test('the receipt of a choice must name the linked work of the manifest, in its facts and its condition', async () => {
+  const d = await decide({...ask, settlement: linked}), plain = await decide(), fact = (p, name) => p.datums.find(x => x.p === NS + name);
+  const at = (from, change) => resigned(from.response, change).then(response => read(from, [from.row], {response}));
+  for (const from of [d, plain]) assert.equal(await at(from, () => {}), 'answered', 'an unchanged receipt still counts');
+  const drop = name => p => {p.datums = p.datums.filter(x => x.p !== NS + name);};
+  const cases = {'target fact': p => {fact(p, 'settlementTarget').o.value = elsewhere;}, 'revision fact': p => {fact(p, 'settlementTargetRevision').o.value = 3;},
+    'no target fact': drop('settlementTarget'), 'no revision fact': drop('settlementTargetRevision'), 'condition target': p => {p.expect[5].s = elsewhere;},
+    'condition revision': p => {p.expect[5].o.value = 3;}, 'no condition': p => {p.expect.pop();}};
+  for (const [name, change] of Object.entries(cases)) assert.equal(await at(d, change), 'unknown', name);
+  for (const i of [6, 7]) assert.equal(await at(plain, p => {p.datums.push({...d.response.receipt.challenge.proposal.datums[i], s: d.row.decision});}), 'unknown', 'a fact that the manifest lacks');
+  assert.equal(await at(plain, p => {p.expect.push(d.response.receipt.challenge.proposal.expect[5]);}), 'unknown', 'a condition that the manifest lacks');
+});
+
+// A Later signs its linked work too, but no card shows it, so it is not compared.
+const LATER = ['unanswered', 'history'];
+test('a Later reads the same with any linked work', async () => {
+  for (const [settlement, after] of Object.values(moved)) {
+    const d = await decide({...ask, ...(settlement && {settlement})}, {action: 'later'});
+    assert.deepEqual([await both(d, [d.row]), await both(d, edited(d, {settlement: after}))], [LATER, LATER]);
+  }
 });
 
 test('a manifest without the signed option is unknown', async () => {
@@ -106,7 +144,7 @@ test('a manifest without the signed action, or expired when the answer was recor
 test('the documented table names exactly the manifest fields that are tested here', async () => {
   const page = await readFile(new URL('../docs/deck/settlement.md', import.meta.url), 'utf8');
   const lines = [...page.matchAll(/^\| `manifest`: `(\w+)` \| [^|]+ \| (.+) \| (.+) \|$/gm)].map(([, ...cells]) => cells);
-  assert.deepEqual(lines, Object.keys(unseen).map(field => [field, 'Answered', 'Shown']));
+  assert.deepEqual(lines, [...Object.keys(unseen).map(field => [field, 'Answered', 'Shown']), ['settlement', 'Saved for later', 'Shown']]);
 });
 
 test('a decision needs its own type, also beside a good one or as a Later', async () => {
@@ -147,8 +185,9 @@ test('the signed conditions name this decision and this request revision, each o
     }
     for (const [name, rows] of Object.entries(cases)) assert.deepEqual(await both(d, rows), UNKNOWN, condition.p + ' ' + name);
   }
-  // Other conditions may stand beside them, in any order and layout.
-  const extra = {graph: boundary.itemGraph, s: other, p: boundary.revisionPredicate, o: {kind: 'int', value: 2}};
+  // Other conditions may stand beside them, in any order and layout. One on the
+  // revision of another item is linked work, which the manifest must name.
+  const extra = {graph: boundary.itemGraph, s: other, p: boundary.statusPredicate, o: {kind: 'iri', value: boundary.openStatus}};
   assert.equal(await read(d, [{...d.row, expect: JSON.stringify([extra, ...expect].reverse(), null, 1)}]), 'answered');
 });
 
