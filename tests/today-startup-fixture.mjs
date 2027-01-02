@@ -1,4 +1,4 @@
-import {heldFixture} from './held-fixture.mjs';
+import {HELD_HOST,heldFixture} from './held-fixture.mjs';
 import {readFile} from 'node:fs/promises';
 import {sources as metrics,results} from './metrics-fixture.mjs';
 import {layoutRows} from './layout-fixture.mjs';
@@ -7,6 +7,7 @@ import {renderStored} from '../web/today/stored-query.mjs';
 import {WATCHES,watchDefinition,expandedWatch} from '../web/today/knowledge/watches.mjs';
 
 const load=async path=>JSON.parse(await readFile(new URL(path+'.json',import.meta.url)));
+export {HELD_HOST};
 export const layout=await load('../queries/rikuy-layout-v1');
 const files=['asks/control','asks/query','asks/titles','asks/items','asks/requests','later/query','priorities/query',
   'pace/query','held/head','held/titles','recently-deferred/query'];

@@ -1,10 +1,10 @@
-import {heldFixture} from '../../../tests/held-fixture.mjs';
+import {HELD_HOST,heldFixture} from '../../../tests/held-fixture.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {renderStored} from '../stored-query.mjs';
 import {decodeHead,ownerBatches,decodeWork,heldReader,heldSummary,ephemeralAgent,HELD_COLLAPSE_OWNERS,heldTitleReader,HELD_TITLE_READS,heldTitleBatchReader,titleParams,HELD_TITLE_BATCH} from './model.mjs';
-const headDef=JSON.parse(fs.readFileSync(new URL('./head.json',import.meta.url))),workDef=JSON.parse(fs.readFileSync(new URL('./work.json',import.meta.url))),now=Date.parse('2026-10-24T15:00:00Z');
+const shipped=JSON.parse(fs.readFileSync(new URL('./head.json',import.meta.url))),headDef={...shipped,host:HELD_HOST},workDef=JSON.parse(fs.readFileSync(new URL('./work.json',import.meta.url))),now=Date.parse('2026-10-24T15:00:00Z');
 const reply=(def,rows,params={})=>({query:def.name,sparql:renderStored(def,params),rows,count:rows.length,truncated:false});
 const {entry,head}=heldFixture(headDef,now);
 const body=value=>reply(headDef,[{payload:JSON.stringify(value)}]);
@@ -23,6 +23,16 @@ test('empty and truncated head reads refuse',()=>{
 });
 test('another host or producer is not the same owner scope',()=>{
   for(const key of ['host','source']){const value=head();value[key]='other';assert.throws(()=>decodeHead(body(value),headDef,now),/scope/);}
+});
+test('an unset writer host is UNKNOWN, even when the head names none',async()=>{
+  assert.equal('host' in shipped,false);
+  const unnamed=head();delete unnamed.host;
+  for(const host of [undefined,null,'',7])for(const value of [head(),unnamed,{...head(),host}])
+    assert.throws(()=>decodeHead(body(value),{...shipped,host},now),/host is not configured/);
+  assert.throws(()=>decodeHead(body(unnamed),headDef,now),/scope/);
+  const names=[],read=host=>heldReader({request:async(_url,{body:b})=>{names.push(b.name);return body(head());},endpoint:'https://example.test',head:shipped,host,work:workDef,control:{},now:()=>now})(null);
+  await assert.rejects(read(undefined),/host is not configured/);await assert.rejects(read('other.example'),/scope/);
+  assert.deepEqual(names,[shipped.name,shipped.name],'nothing is read past a refused head');
 });
 test('a newer head cannot carry an older per-agent revision',()=>{
   const cache={};decodeHead(body(head([entry('worker',5)],5)),headDef,now,cache);
@@ -70,7 +80,7 @@ for(const changeTx of ['stable','once','repeated'])test('bounded projection curs
   if(!b.after){const rows=Array.from({length:50},(_,i)=>projectionRow(i));return {...projection(rows),tx:calls.length>2&&changeTx==='once'?124:123,truncated:true,next_after:{entity:rows.at(-1).entity,graph:workDef.graph}};}
   return {...projection([projectionRow(50)]),tx:changeTx==='stable'?123:124};
  };
- const read=heldReader({request,endpoint:'https://example.test',head:headDef,work:workDef,control,now:()=>now});
+ const read=heldReader({request,endpoint:'https://example.test',head:shipped,host:HELD_HOST,work:workDef,control,now:()=>now});
  if(changeTx==='repeated')await assert.rejects(read(null,new AbortController().signal),/restart required/);
  else{const view=await read(null,new AbortController().signal);assert.equal(view.rows.length,51);assert.equal(view.tx,changeTx==='once'?124:123);assert.equal(view.more,false);}
  assert.equal(calls.length,changeTx==='stable'?2:4);

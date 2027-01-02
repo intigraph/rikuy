@@ -1,7 +1,7 @@
 import {compareRank} from './knowledge/model.mjs';
-// Main Brief page from live stored queries (aegis-blh, Stiwi 2026-10-21 "a
-// functional brief.svc"). Pure shaping only: every value comes from a validated
-// panel read; an unread panel is null and renders as UNKNOWN, never as zero.
+// Main Brief page from live stored queries. Pure shaping only: every value
+// comes from a validated panel read; an unread panel is null and renders as
+// UNKNOWN, never as zero.
 
 // Live Seeds human-gated items, in the shape owner-script-1's renderAsks expects.
 export function askRows(view) {

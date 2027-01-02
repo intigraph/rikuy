@@ -5,7 +5,7 @@ import {createServer} from 'node:http';
 import {readFile,mkdir} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
 import {chromium} from 'playwright';
-import {answer,projection} from '../tests/today-startup-fixture.mjs';
+import {HELD_HOST,answer,projection} from '../tests/today-startup-fixture.mjs';
 import {requestPublication,revisionIri} from '../web/deck/model.mjs';
 
 const root=resolve('dist'),load=async path=>JSON.parse(await readFile('web/today/'+path+'.json','utf8'));
@@ -74,7 +74,7 @@ async function open(options){
     if(url.origin!==origin){remote.push(url.href);return route.abort();}
     if(url.pathname==='/today/reader-config.mjs')return route.fulfill({contentType:'text/javascript',body:`
       import {makeAskDecisionAdapter} from './ask-decision-adapter.mjs';
-      export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,askDecisionsEnabled=${adapter};
+      export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,heldHost='${HELD_HOST}',askDecisionsEnabled=${adapter};
       export const askChoice={endpoint:location.origin+'/choice'};
       export const askDecisionAdapter=makeAskDecisionAdapter({identity:${JSON.stringify(identity)},boundary:${JSON.stringify(boundary)},
         environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{throw Error('batch only');}});

@@ -6,6 +6,8 @@ import {sourceControl,itemTitle,sourceTitle} from '../asks/model.mjs';
 const safeInt=(x,min=0)=>Number.isSafeInteger(x)&&x>=min;
 const agentName=x=>typeof x==='string'&&/^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$/.test(x);
 export function decodeHead(body,definition,now=Date.now(),watermark={}){
+  // The writer's host is a deployment setting, never part of the shipped query.
+  if(typeof definition.host!=='string'||!definition.host)throw new Unknown('Held-work writer host is not configured');
   if(definition.rowCap!==2||definition.maxAgeSeconds!==1800)throw new Unknown('Lifecycle evidence bound changed');
   const rows=storedRows(body,definition,{});
   if(rows.length!==1||typeof rows[0].payload!=='string'||new TextEncoder().encode(rows[0].payload).length>65536)throw new Unknown('No bounded lifecycle head observed');
@@ -57,11 +59,11 @@ export function decodeWork(body,definition,owners){
   });
   return {rows,more:body.truncated,nextAfter:body.next_after,tx:body.tx};
 }
-export function heldReader({request,endpoint,head,work,control,now=()=>Date.now()}){
-  const watermark={};
+export function heldReader({request,endpoint,head,host,work,control,now=()=>Date.now()}){
+  const watermark={},scope={...head,host};
   return async(_body,signal)=>{
     const ask=(definition,params={},cap=262144)=>request(endpoint+'/ask',{body:{name:definition.name,params},signal,refresh:definition===control?false:undefined,cap});
-    const view=decodeHead(await ask(head,{},131072),head,now(),watermark);
+    const view=decodeHead(await ask(head,{},131072),scope,now(),watermark);
     sourceControl(await ask(control,{},16384),control);
     if(split){
       const owners=ownerBatches(view).flatMap(batch=>batch.owners);

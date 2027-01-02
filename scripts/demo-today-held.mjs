@@ -6,7 +6,7 @@
 const view = await import('/today/home-view.mjs');
 const {decodeHead, decodeWork, heldTitleReader, HELD_TITLE_READS} = await import('/today/held/model.mjs');
 const {renderStored} = await import('/today/stored-query.mjs');
-const head = await (await fetch('/today/held/head.json')).json();
+const head = {...await (await fetch('/today/held/head.json')).json(), host: 'writer.example'};
 const work = await (await fetch('/today/held/work.json')).json();
 const item = await (await fetch('/today/asks/item.json')).json();
 const now = Date.now(), hex = n => n.toString(16).padStart(64, '0');

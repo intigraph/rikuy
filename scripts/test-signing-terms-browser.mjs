@@ -4,7 +4,7 @@
 import assert from 'node:assert/strict';
 import {readFile, mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
-import {answer, projection} from '../tests/today-startup-fixture.mjs';
+import {HELD_HOST, answer, projection} from '../tests/today-startup-fixture.mjs';
 import {requestPublication, revisionIri} from '../web/deck/model.mjs';
 import {requestRow} from '../tests/signed-answers-fixture.mjs';
 import * as fixture from '../tests/deck-fixture.mjs';
@@ -51,7 +51,7 @@ async function open({today, deck} = {}) {
     }
     if (url.origin === TODAY && path === '/today/reader-config.mjs') return route.fulfill({contentType: 'text/javascript', body: `
       import {makeAskDecisionAdapter} from './ask-decision-adapter.mjs';
-      export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,askDecisionsEnabled=true,controlledAsks=[];
+      export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,heldHost='${HELD_HOST}',askDecisionsEnabled=true,controlledAsks=[];
       export const askChoice={endpoint:location.origin+'/choice'};
       export const askDecisionAdapter=makeAskDecisionAdapter({identity:${JSON.stringify(identity)},boundary:${JSON.stringify(boundary)},
         environment:{secure:true,origin:location.origin},readRequest:async()=>{throw Error('batch only');}});`});

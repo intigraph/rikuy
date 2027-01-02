@@ -11,7 +11,7 @@ class FakeSocket{
 }
 function harness({watermark=async()=>({tx:700,epoch:'urn:e1'})}={}){
   const sockets=[],timers=new Map(),states=[];let id=0;
-  const feed=new FeedSocket({origin:'https://brief.svc',watermark,open:url=>{const s=new FakeSocket(url);sockets.push(s);return s;},
+  const feed=new FeedSocket({origin:'https://brief.example',watermark,open:url=>{const s=new FakeSocket(url);sockets.push(s);return s;},
     schedule:(f,ms)=>{timers.set(++id,{f,ms});return id;},cancel:t=>timers.delete(t),random:()=>0,onState:s=>states.push(s)});
   return {feed,sockets,timers,states};
 }
@@ -23,7 +23,7 @@ async function live(h,graphs=[SEEDS]){
 }
 test('same-origin wss URL and every subscription carries the measured watermark',async()=>{
   const h=harness();const seen=await live(h);
-  assert.equal(h.sockets[0].url,'wss://brief.svc/feed/ws');
+  assert.equal(h.sockets[0].url,'wss://brief.example/feed/ws');
   assert.deepEqual(h.sockets[0].sent,[{op:'subscribe',sub:'g1',feed:'changes',since:700,graph:SEEDS}]);
   assert.equal(h.feed.live(),true);assert.deepEqual(seen,['live']);
 });
