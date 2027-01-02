@@ -117,11 +117,31 @@ The deployment supplies all of the trust. None of it comes from a returned row:
 | `boundary` | The item, request and answer graphs, and the open status |
 | `operators` | Every enrolled signer and actor whose answers count. Keep a retired one, so that its history stays readable. |
 | `answersGraph` | The pinned number and creation record of the answer graph |
+| `control` | One Ask that already has a signed choice, preferably a closed one: `{ask, option, signed_revision, attestation}` |
+| `evidence` | Where the operator recorded two proofs: `{attested_only, reader_scope}` |
+
+The last two are required. If one is missing, empty or malformed, no request is
+sent and every Ask is UNKNOWN.
+
+**The reader cannot check the two proofs itself.** It only checks that they are
+named. An operator makes both before this is turned on:
+
+- `attested_only`: the answer graph accepts attested writes and nothing else. No
+  reply shows this. An ordinary graph would take hand-made attestation facts.
+- `reader_scope`: this page may read the item, request and answer graphs. Quipu
+  gives no rows, and no error, for a graph that a reader may not see.
+
+The control tests the second proof on every call. Its exact choice must be in the
+reply, as the answer or as history, and its Ask must pass every check below.
+Otherwise every Ask in that call is UNKNOWN, never "not answered". Other readers of
+this query use the same names and fields, so a deployment writes these facts in
+one form.
 
 How it reads:
 
-- One call covers 1 to 50 Asks. Cards drawn together share it. It is never one
-  query per Ask.
+- One call has 50 places, and the control always takes one. So it covers up to 49
+  other Asks, or 50 when the control is asked for itself. Cards drawn together
+  share calls of up to 49. A longer list is refused, never cut off.
 - The answer graph is checked against its pin once per page. Quipu returns no
   rows, and no error, for a graph that it does not know.
 - Every Ask must have a row, even without an answer. A missing row is UNKNOWN.
@@ -183,8 +203,8 @@ How the card shows it:
 - A private card says only that a decision is recorded. It never shows the option.
 
 **Still owed:** the query is not registered, and its text belongs to another
-repository. Its read cost, the pins, the operator list and read access to the
-three graphs need admission first. Until then `readAnswers` stays unset.
+repository. Its read cost, the pins, the operator list, the control and both proofs
+need admission first. Until then `readAnswers` stays unset.
 
 ## Requests with linked work
 

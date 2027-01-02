@@ -29,8 +29,9 @@ import {PendingStore} from '../deck/storage.mjs';
 //   transport,         attested-write {challenge, commit, receipt, readback}
 //   readAnswers,       optional, for handoff cards: a signedAnswersReader. It
 //                      takes Ask IRIs, never request IDs. Cards drawn together
-//                      share one call. A missing entry is UNKNOWN. Without it
-//                      a card offers the link and claims no answer.
+//                      share calls of up to MAX_ASKS. A missing entry is
+//                      UNKNOWN. Without it a card offers the link and claims
+//                      no answer.
 //   readGrant,         optional, on the signing origin: see ../deck/signing-terms.mjs
 //   availabilityNote,  optional plain-text note on a signing handoff card
 //   openStore,         optional; defaults to the Deck PendingStore
