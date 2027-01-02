@@ -1,6 +1,7 @@
 // What a row and its receipt must prove before a decision counts.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
 import {NS, RDF_TYPE} from '../web/deck/value.mjs';
 import {readerTransport} from '../web/deck/reader.mjs';
 import {ask, boundary, who} from './deck-fixture.mjs';
@@ -40,7 +41,7 @@ test('a reply of the earlier form, without the three type columns, is unknown', 
 
 // Each fact that the query reads: missing, twice, of the wrong type, and with a
 // value from elsewhere. The rows are what the query returns for each change.
-test('every changed fact reads unknown, except the lines that are named here', async () => {
+test('every changed fact reads unknown, except the lines that are named here and the manifest fields below', async () => {
   const d = await decide(), {row} = d, bare = {ask: seed};
   const o = await decide({...ask, id: ask.id + '-other', seed: elsewhere}, {operation: 'c'});
   const attested = ['attestation', 'attestation_type', 'signer', 'actor', 'attest_graph', 'recorded_at', 'expect'];
@@ -69,6 +70,43 @@ test('every changed fact reads unknown, except the lines that are named here', a
   // the row for each of these is the unchanged row.
   for (const name of ['decision_type', 'request', 'attestation_type', 'actor', 'attest_graph']) lines[name + ' as IRI or text'] = [[row], VALID];
   for (const [name, [rows, expected = UNKNOWN]] of Object.entries(lines)) assert.deepEqual(await both(d, rows), expected, name);
+});
+
+// The signature names the request revision, not the text of its manifest. So the
+// reader sees a changed manifest only when it no longer fits the signed answer.
+const linked = {target: other, targetRevision: 2};
+const edited = (d, change) => [{...d.row, manifest: JSON.stringify({...JSON.parse(d.row.manifest), ...change})}];
+const unseen = {
+  title: [{title: 'Approve another change?'}],
+  options: [{options: ['Yes', 'Maybe']}, {options: ['Yes']}],
+  expiresAt: [{expiresAt: ask.expiresAt + 1}, {expiresAt: 1900000002}],
+  actions: [{actions: ['choose']}],
+  settlement: [{settlement: linked}]
+};
+for (const [field, changes] of Object.entries(unseen)) test(`a manifest with its ${field} changed after signing still reads as answered`, async () => {
+  const d = await decide();
+  for (const change of changes) assert.deepEqual(await both(d, edited(d, change)), VALID, JSON.stringify(change));
+});
+
+test('a manifest whose linked work changed or went away after signing still reads as answered', async () => {
+  const d = await decide({...ask, settlement: linked});
+  for (const settlement of [{...linked, targetRevision: 3}, undefined]) assert.deepEqual(await both(d, edited(d, {settlement})), VALID);
+});
+
+test('a manifest without the signed option is unknown', async () => {
+  const d = await decide();
+  for (const options of [['No'], ['yes', 'No']]) assert.deepEqual(await both(d, edited(d, {options})), UNKNOWN, options.join());
+});
+
+test('a manifest without the signed action, or expired when the answer was recorded, is unknown', async () => {
+  const d = await decide();
+  for (const change of [{actions: ['later', 'comment']}, {expiresAt: d.row.recorded_at}]) assert.deepEqual(await both(d, edited(d, change)), UNKNOWN, JSON.stringify(change));
+});
+
+test('the documented table names exactly the manifest fields that are tested here', async () => {
+  const page = await readFile(new URL('../docs/deck/settlement.md', import.meta.url), 'utf8');
+  const lines = [...page.matchAll(/^\| `manifest`: `(\w+)` \| [^|]+ \| (.+) \| (.+) \|$/gm)].map(([, ...cells]) => cells);
+  assert.deepEqual(lines, Object.keys(unseen).map(field => [field, 'Answered', 'Shown']));
 });
 
 test('a decision needs its own type, also beside a good one or as a Later', async () => {
