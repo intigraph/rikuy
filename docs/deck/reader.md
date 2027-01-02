@@ -109,6 +109,8 @@ An injected transport must honor abort and streamed byte limits.
 `readerTransport` is a browser Fetch implementation that does so. It also:
 
 - refuses redirects;
+- refuses a reply that repeats a key in one object, or holds a number with a
+  fraction or exponent;
 - omits credentials;
 - bypasses the cache;
 - sends the `daily-brief` client attribution;
@@ -116,6 +118,19 @@ An injected transport must honor abort and streamed byte limits.
   routes.
 
 It has no commit or registration method. It neither signs nor retries a write.
+
+The strict number and key rule holds for the Deck as well, because a good Quipu
+reply never breaks it. Quipu builds each of these replies as one JSON value, so a
+key cannot repeat. The numbers are:
+
+| Route | Numbers in a good reply |
+|---|---|
+| `/graphs` | The count, the graph number and the trust rank. All are integers. |
+| `/ask` | The count and the columns. The request, item, answer, fact, link and acknowledgement queries return integers and text. The optional item text adds the priority and a count, both integers; its rank is text. A stored or computed decimal or double comes as an object that holds text. |
+| `/attest/receipt` | Times, the transaction, key and assertion bytes, and integer values. A signed value has no other number type. |
+
+Only a value that a writer stored in Quipu's own float type comes as a bare
+fraction. No column here has one, so such a reply is not good evidence.
 
 ## Reading before and after
 

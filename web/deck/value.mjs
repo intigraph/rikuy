@@ -5,6 +5,24 @@ export class Unknown extends Error {
 export const NS = 'https://intigraph.github.io/rikuy/ns#';
 export const RDF_TYPE = 'http://www.w3.org/1999/02/22-rdf-syntax-ns#type';
 export const utf8 = value => new TextEncoder().encode(value);
+// JSON.parse keeps the last of two equal keys without a word, and reads 7.0 and
+// 7e0 as 7. Evidence that contradicts itself must not pass, so both are refused.
+// Each store reply and signed text that uses this holds only integers and text.
+export function strictJson(raw) {
+  const value = JSON.parse(raw), open = [];
+  // The text is valid JSON from here on, so its tokens are enough.
+  for (const [token] of raw.matchAll(/"[^"\\]*(?:\\.[^"\\]*)*"\s*:?|[{}]|-?\d[\d.eE+-]*/g)) {
+    if (token === '{') open.push(new Set());
+    else if (token === '}') open.pop();
+    else if (token[0] !== '"') {if (/[.eE]/.test(token)) throw new Unknown('Inexact number');}
+    else if (token.endsWith(':')) {
+      const keys = open.at(-1), key = JSON.parse(token.slice(0, -1));
+      if (keys.has(key)) throw new Unknown('Repeated key');
+      keys.add(key);
+    }
+  }
+  return value;
+}
 export function exact(value, keys) {
   if (!value || typeof value !== 'object' || Array.isArray(value) || Object.keys(value).sort().join('|') !== [...keys].sort().join('|')) throw new Unknown('Unknown or missing field');
 }

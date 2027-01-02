@@ -112,22 +112,51 @@ The deployment supplies all of the trust. None of it comes from a returned row:
 
 | Setting | What it holds |
 |---|---|
-| `endpoint`, `request` | The Quipu origin and a bounded transport such as `readerTransport` |
-| `definition` | The admitted query: its name, 53 IRI parameters and template. Each of the 50 Ask parameters carries a `default`: the value that means "no question in this slot". |
+| `endpoint`, `request` | The Quipu origin and a bounded transport such as `readerTransport`. Another transport must also refuse a reply that repeats a key or holds a number with a fraction or exponent. |
+| `definition` | The admitted query: its name, 53 IRI parameters and template. The first Ask parameter is always sent. Each of the other 49 carries a `default`: the value that means "no question in this slot". |
 | `boundary` | The item, request and answer graphs, and the open status |
 | `operators` | Every enrolled signer and actor whose answers count. Keep a retired one, so that its history stays readable. |
 | `answersGraph` | The pinned number and creation record of the answer graph |
+| `control` | One Ask that already has a signed choice, preferably a closed one: `{ask, option, signed_revision, attestation}` |
+| `evidence` | Where the operator recorded two proofs: `{attested_only, reader_scope}` |
+
+The last two are required. If one is missing, empty or malformed, no request is
+sent and every Ask is UNKNOWN.
+
+**The reader cannot check the two proofs itself.** It only checks that they are
+named. An operator makes both before this is turned on:
+
+- `attested_only`: the answer graph accepts attested writes and nothing else. No
+  reply shows this. An ordinary graph would take hand-made attestation facts.
+- `reader_scope`: this page may read the item, request and answer graphs. Quipu
+  gives no rows, and no error, for a graph that a reader may not see.
+
+The control tests the second proof on every call. Its exact choice must be in the
+reply, as the answer or as history, and its Ask must pass every check below.
+Otherwise every Ask in that call is UNKNOWN, never "not answered". Other readers of
+this query use the same names and fields, so a deployment writes these facts in
+one form.
 
 How it reads:
 
-- One call covers 1 to 50 Asks. Cards drawn together share it. It is never one
-  query per Ask.
+- One call has 50 places, and the control always takes one. So it covers up to 49
+  other Asks, or 50 when the control is asked for itself. Cards drawn together
+  share calls of up to 49. A longer list is refused, never cut off.
 - The answer graph is checked against its pin once per page. Quipu returns no
   rows, and no error, for a graph that it does not know.
 - Every Ask must have a row, even without an answer. A missing row is UNKNOWN.
-- The query must leave out decisions whose action is Comment. A comment is not an
-  answer, and this reader does not show it. If a comment row arrives anyway, its
-  Ask is UNKNOWN, even beside a valid answer. The Deck reads comments itself.
+- The query leaves out ordinary comments only. A comment is not an answer, and
+  this reader does not show it. If a comment row arrives anyway, its Ask is
+  UNKNOWN, even beside a valid answer. The Deck reads comments itself.
+- Every other record that points at the Ask gives a row, also without its type or
+  another detail. A decision counts only if its type is Decision, its attestation
+  is an attested write and its `seed` is this Ask. Anything else is UNKNOWN. So is
+  a reply without these three columns.
+- The signed conditions must name the decision: its IRI had no type, and this
+  request revision had no decision, each exactly once. The receipt must hold the
+  type as well.
+- Signed conditions and replies are strict JSON. A repeated key, at any depth and
+  also with equal values, or a number with a fraction or exponent is UNKNOWN.
 - The value for an unused slot is the `default` in the supplied definition. This
   repository names none. If one is missing, is not an IRI or could name an item,
   no request is sent and every Ask is UNKNOWN.
@@ -141,6 +170,22 @@ How it reads:
   saved, and it does not count as using up its request.
 - An earlier answer adds no receipt read. It rests on the pinned answer graph,
   which takes only attested writes, and on the checks above.
+
+A missing, repeated or changed fact reads UNKNOWN, except for these. The rows
+cannot show them:
+
+| Fact | Change | Current answer | Earlier answer |
+|---|---|---|---|
+| `seed` | Missing, not an IRI, or another Ask | Not answered | Not shown |
+| `option` | Another option of the same request | UNKNOWN, from the receipt | Shown with that option |
+| `signer` | Another enrolled signer with the same actor | UNKNOWN, from the receipt | Shown |
+| `recorded_at` | Another time before the request expires | UNKNOWN, from the receipt | Shown with that time |
+| `decision_type`, `request`, `attestation_type` | A text with the same characters as the IRI | Answered | Shown |
+| `attest_graph`, `actor` | An IRI with the same characters as the text | Answered | Shown |
+
+Quipu writes all facts of one signed answer together, and the attested-only graph
+takes nothing else. That graph is the protection for these lines. If a `seed`
+names another Ask, that other Ask is UNKNOWN.
 
 Why history shares the limit: the version that was signed is inside the signed
 conditions, not in a column of its own. So the query cannot keep only current
@@ -158,8 +203,8 @@ How the card shows it:
 - A private card says only that a decision is recorded. It never shows the option.
 
 **Still owed:** the query is not registered, and its text belongs to another
-repository. Its read cost, the pins, the operator list and read access to the
-three graphs need admission first. Until then `readAnswers` stays unset.
+repository. Its read cost, the pins, the operator list, the control and both proofs
+need admission first. Until then `readAnswers` stays unset.
 
 ## Requests with linked work
 

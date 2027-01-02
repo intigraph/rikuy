@@ -376,7 +376,7 @@ async function signingHandoff(){
 async function signedAnswerCards(){
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage(),blocked=[],errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const fixtures=Object.fromEntries(await Promise.all(['deck-fixture','signed-answers-fixture'].map(async name=>['/tests/'+name+'.mjs',(await readFile(new URL('../tests/'+name+'.mjs',import.meta.url),'utf8')).replaceAll('../web/','/')])));
+  const fixtures=Object.fromEntries(await Promise.all(['deck-fixture','signed-answers-fixture','signed-answers-query'].map(async name=>['/tests/'+name+'.mjs',(await readFile(new URL('../tests/'+name+'.mjs',import.meta.url),'utf8')).replaceAll('../web/','/')])));
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin){blocked.push(url.href);return route.abort();}
@@ -430,7 +430,7 @@ async function signedAnswerCards(){
       assert.equal(await card(name).locator('.ask-signing').count(),0,name+' offers no link');
       assert.equal(await card(name).locator('.decision-choice:enabled').count(),0);
     }
-    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[10],'the cards share one read');
+    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[11],'the cards share one read, with the control');
     // Missing request: a pending state beside the other cards, then its link by itself.
     const fresh=card('fresh'),pending='Being prepared · version 7 of this question has no signing request yet';
     await fresh.getByText(pending).waitFor();
