@@ -155,6 +155,10 @@ How it reads:
 - The signed conditions must name the decision: its IRI had no type, and this
   request revision had no decision, each exactly once. The receipt must hold the
   type as well.
+- The signed conditions of a choice also name its linked work and the revision of
+  that work. The manifest must name the same, or none if none was signed. This
+  holds for an earlier answer too. The receipt of a current answer must hold the
+  same linked work in its facts.
 - Signed conditions and replies are strict JSON. A repeated key, at any depth and
   also with equal values, or a number with a fraction or exponent is UNKNOWN.
 - The value for an unused slot is the `default` in the supplied definition. This
@@ -187,7 +191,7 @@ request, so its fields have their own lines:
 | `manifest`: `options` | Other options that still include the signed one | Answered | Shown |
 | `manifest`: `expiresAt` | Another time that is still after the answer was recorded | Answered | Shown |
 | `manifest`: `actions` | Other actions that still include the signed one | Answered | Shown |
-| `manifest`: `settlement` | Linked work added, changed or removed | Answered | Shown |
+| `manifest`: `settlement` | Linked work of a Later added, changed or removed | Saved for later | Shown |
 
 Quipu writes all facts of one signed answer together, and the attested-only graph
 takes nothing else. That graph is the protection for every line except the
@@ -195,12 +199,13 @@ manifest lines. If a `seed` names another Ask, that other Ask is UNKNOWN.
 
 The manifest is in the request graph, which is an ordinary graph. The signature
 names the request and its revision, but not the text of the manifest. So the
-reader cannot see that this text changed after signing. The protection is the
+reader cannot see the changes in the manifest lines. The protection is the
 [curator](curator.md)'s rule that a published revision never changes. The reader
 still checks the manifest against the answer. If the signed option or action is
 no longer in it, or if it had expired when the answer was recorded, the Ask is
-UNKNOWN. The signed answer does name its linked work, but this reader does not
-compare that with the manifest.
+UNKNOWN. So is a choice whose linked work was added, changed or removed in the
+manifest after signing, because the signed conditions name that work. A Later
+signs its linked work too, but the reader does not compare it: no card shows it.
 
 Why history shares the limit: the version that was signed is inside the signed
 conditions, not in a column of its own. So the query cannot keep only current
