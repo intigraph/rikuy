@@ -430,7 +430,7 @@ async function signedAnswerCards(){
       assert.equal(await card(name).locator('.ask-signing').count(),0,name+' offers no link');
       assert.equal(await card(name).locator('.decision-choice:enabled').count(),0);
     }
-    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[10],'the cards share one read');
+    assert.deepEqual(await page.evaluate(()=>window.answerReads()),[11],'the cards share one read, with the control');
     // Missing request: a pending state beside the other cards, then its link by itself.
     const fresh=card('fresh'),pending='Being prepared · version 7 of this question has no signing request yet';
     await fresh.getByText(pending).waitFor();

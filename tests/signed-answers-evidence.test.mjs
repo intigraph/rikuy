@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {NS, RDF_TYPE} from '../web/deck/value.mjs';
 import {readerTransport} from '../web/deck/reader.mjs';
 import {ask, boundary, who} from './deck-fixture.mjs';
-import {answerService, decide, definition, resigned} from './signed-answers-fixture.mjs';
+import {answerService, control, decide, definition, resigned} from './signed-answers-fixture.mjs';
 
 const seed = ask.seed, other = boundary.itemPrefix + '2', elsewhere = boundary.itemPrefix + '3';
 const retired = {...who, signer: 'cmV0aXJlZA'};
@@ -15,7 +15,7 @@ async function read(d, rows, {at = 7, response = d.response} = {}) {
   const found = await answerService({[seed]: {revision: at, decisions: [d]}, [other]: {revision: 2}}, {operators: [who, retired], change: (value, path) => {
     if (path === '/attest/receipt') return structuredClone(response);
     if (path !== '/ask') return value;
-    const all = [...rows.map(row => ({ask_revision: at, ...row})), {ask: other, ask_revision: 2}];
+    const all = [...rows.map(row => ({ask_revision: at, ...row})), {ask: other, ask_revision: 2}, ...value.rows.filter(row => row.ask === control.ask)];
     return {...value, rows: all, count: all.length};
   }}).read([seed, other]);
   assert.equal(found.get(other).state, 'unanswered', 'another Ask keeps its own result');

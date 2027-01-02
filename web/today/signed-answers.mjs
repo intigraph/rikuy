@@ -8,11 +8,15 @@ import {renderStored} from './stored-query.mjs';
 // The shared query for signed answers. Another repository owns its text, so a
 // deployment supplies the admitted definition. Nothing here registers it.
 export const SIGNED_ANSWERS = 'ask_signed_answers_v1';
-export const MAX_ASKS = 50;
+// Places in one call. The control Ask always takes one of them, so a caller that
+// does not know it may ask for MAX_ASKS others.
+const PLACES = 50;
+export const MAX_ASKS = PLACES - 1;
 // One reply holds the answers and the history of every Ask in the call.
 export const ANSWER_LIMIT = Object.freeze({rows: 500, bytes: 262144});
-const slots = Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1));
+const slots = Array.from({length: PLACES}, (_, i) => 'ask' + (i + 1));
 const PARAMS = ['project', 'requests', 'answers', ...slots];
+const ATTESTATION = /^urn:quipu:attest:[0-9a-f]{64}$/;
 const admitted = new WeakSet();
 export const isSignedStatus = value => admitted.has(value);
 const status = value => {const result = Object.freeze(value); admitted.add(result); return result;};
@@ -23,10 +27,22 @@ const unknown = ask => status({ask, state: 'unknown'});
 // Null when one is missing or malformed.
 function emptySlots(params, b) {
   try {
-    return Object.fromEntries(params.slice(1 - MAX_ASKS).map(p => {
+    return Object.fromEntries(params.slice(1 - PLACES).map(p => {
       if (iri(p.default).startsWith(b.itemPrefix)) throw new Unknown('Empty slot names an item');
       return [p.name, p.default];
     }));
+  } catch {return null;}
+}
+
+// The settings that this reader cannot do without and cannot check. Null when one
+// is missing, empty or malformed.
+function operatorSettings(control, evidence, b) {
+  try {
+    exact(evidence, ['attested_only', 'reader_scope']);
+    if (Object.values(evidence).some(proof => !text(proof).trim())) throw new Unknown('Operator evidence required');
+    exact(control, ['ask', 'option', 'signed_revision', 'attestation']);
+    if (!iri(control.ask).startsWith(b.itemPrefix) || control.ask === b.itemPrefix || !ATTESTATION.test(control.attestation)) throw new Unknown('Foreign control');
+    return Object.freeze({ask: control.ask, option: text(control.option), signedRevision: integer(control.signed_revision), receiptIri: control.attestation});
   } catch {return null;}
 }
 
@@ -42,7 +58,7 @@ function checked(row) {
 }
 // One decision row. Trust comes from the configuration, never from the row.
 function decision(row, ask, b, operators) {
-  if (!/^urn:rikuy:operation:[0-9a-f]{64}$/.test(row.decision) || !/^urn:quipu:attest:[0-9a-f]{64}$/.test(row.attestation)) throw new Unknown('Unattested decision');
+  if (!/^urn:rikuy:operation:[0-9a-f]{64}$/.test(row.decision) || !ATTESTATION.test(row.attestation)) throw new Unknown('Unattested decision');
   if (row.decision_type !== NS + 'Decision' || row.attestation_type !== NATIVE_PROVENANCE_NS + 'AttestedWrite' || row.seed !== ask) throw new Unknown('Not a signed decision on this Ask');
   const operator = operators.find(who => who.signer === row.signer && who.actor === row.actor);
   if (!operator || row.attest_graph !== b.answerGraph) throw new Unknown('Unauthorized decision');
@@ -97,30 +113,49 @@ function classify(ask, rows, b, operators) {
     history: Object.freeze(all.filter(d => d !== answer && d !== later).map(shown))}};
 }
 
+// The configured choice is in the reply, as the answer or as history, and its Ask
+// passes every check.
+function showsControl(control, read) {
+  try {
+    const {value} = read(control.ask);
+    return [value.answer, ...value.history].some(d => d?.action === 'choose' && ['option', 'signedRevision', 'receiptIri'].every(name => d[name] === control[name]));
+  } catch {return false;}
+}
+
 // operators: every enrolled identity whose answers count, retired ones included.
 // answersGraph: the pinned {g, creation} of the answer graph.
+// control: {ask, option, signed_revision, attestation} of one choice that is known
+// to be signed. Quipu gives no rows and no error for a graph that this reader may
+// not see, so a reply without that choice proves nothing about any other Ask.
+// evidence: {attested_only, reader_scope}, where the operator recorded the proof
+// that the answer graph takes attested writes only, and that this reader may read
+// all three graphs. No reply can show either one. Without control and evidence no
+// request is sent.
 // request: a bounded transport such as readerTransport. It parses the HTTP body,
 // so it must also refuse repeated keys and inexact numbers, as strictJson does.
-export function signedAnswersReader({endpoint, request, definition, boundary, operators, answersGraph, deadlineMs = 6000}) {
+export function signedAnswersReader({endpoint, request, definition, boundary, operators, answersGraph, control, evidence, deadlineMs = 6000}) {
   const b = scope(boundary), origin = new URL(endpoint);
   if (origin.protocol !== 'https:' || origin.origin + '/' !== endpoint || typeof request !== 'function' || !Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 6000) throw new Unknown('Explicit bounded HTTPS reader required');
   if (definition?.name !== SIGNED_ANSWERS || typeof definition.template !== 'string' || JSON.stringify(definition.params?.map(p => [p.name, p.type])) !== JSON.stringify(PARAMS.map(name => [name, 'iri']))) throw new Unknown('Unadmitted answer query');
   const known = Array.isArray(operators) ? operators.map(identity) : [];
   if (!known.length || new Set(known.map(who => who.signer + '\n' + who.actor)).size !== known.length) throw new Unknown('Enrolled operators required');
   exact(answersGraph, ['g', 'creation']); integer(answersGraph.g);
-  const pin = structuredClone(answersGraph), empty = emptySlots(definition.params, b);
+  const pin = structuredClone(answersGraph), empty = emptySlots(definition.params, b), witness = operatorSettings(control, evidence, b);
   let graphChecked = false;
   return async asks => {
-    if (!Array.isArray(asks) || !asks.length || asks.length > MAX_ASKS || new Set(asks).size !== asks.length || asks.some(ask => typeof ask !== 'string' || !ask.startsWith(b.itemPrefix) || ask === b.itemPrefix)) throw new Unknown('1 to 50 distinct Asks required');
+    if (!Array.isArray(asks) || !asks.length || new Set(asks).size !== asks.length || asks.some(ask => typeof ask !== 'string' || !ask.startsWith(b.itemPrefix) || ask === b.itemPrefix)) throw new Unknown('Distinct Asks required');
     asks.forEach(iri);
+    if (!witness) throw new Unknown('Control or operator evidence UNKNOWN');
+    const places = [...new Set([...asks, witness.ask])];
+    if (places.length > PLACES) throw new Unknown('Too many Asks beside the control');
     // Without it the reply cannot be matched, so every Ask is UNKNOWN.
     if (!empty) throw new Unknown('Empty slot value UNKNOWN');
-    const control = new AbortController();
+    const stop = new AbortController();
     let timer;
-    const late = new Promise((_, reject) => {timer = setTimeout(() => {control.abort(); reject(new Unknown('Answer read deadline exceeded', 'transport'));}, deadlineMs);});
+    const late = new Promise((_, reject) => {timer = setTimeout(() => {stop.abort(); reject(new Unknown('Answer read deadline exceeded', 'transport'));}, deadlineMs);});
     late.catch(() => {});
     const call = async (path, body, cap = ANSWER_LIMIT.bytes) => {
-      const value = await Promise.race([late, request(new URL(path, endpoint).href, {body, signal: control.signal, cap})]);
+      const value = await Promise.race([late, request(new URL(path, endpoint).href, {body, signal: stop.signal, cap})]);
       if (utf8(JSON.stringify(value) ?? '').length > cap) throw overLimit('Answer response exceeds bound');
       return value;
     };
@@ -132,9 +167,9 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
         if (found.graphs[0].g !== pin.g) throw new Unknown('Replaced answer graph');
         graphChecked = true;
       }
-      const params = {project: b.itemGraph, requests: b.requestGraph, answers: b.answerGraph, ...Object.fromEntries(slots.map((slot, i) => [slot, asks[i] ?? empty[slot]]))};
+      const params = {project: b.itemGraph, requests: b.requestGraph, answers: b.answerGraph, ...Object.fromEntries(slots.map((slot, i) => [slot, places[i] ?? empty[slot]]))};
       // An omitted slot takes the server's default, which the rendering includes.
-      const sent = Object.fromEntries(Object.entries(params).slice(0, PARAMS.length - MAX_ASKS + asks.length));
+      const sent = Object.fromEntries(Object.entries(params).slice(0, PARAMS.length - PLACES + places.length));
       const body = await call('/ask', {name: definition.name, params: sent});
       if (body?.query !== definition.name || body.sparql !== renderStored(definition, params) || body.error || ![true, false].includes(body.truncated) ||
           !Array.isArray(body.rows) || body.count !== body.rows.length) throw new Unknown('Answer coverage UNKNOWN');
@@ -142,11 +177,13 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
       // Quipu returns a text with a language or a datatype as an object. No column
       // here has one, so the value is not taken out of it.
       const {rows} = body;
-      if (rows.some(row => !asks.includes(row?.ask))) throw new Unknown('Rows for another Ask');
+      if (rows.some(row => !places.includes(row?.ask))) throw new Unknown('Rows for another Ask');
+      const read = ask => classify(ask, rows.filter(row => row.ask === ask), b, known);
+      if (!showsControl(witness, read)) throw new Unknown('The control choice is not in this read');
       const result = new Map(), claims = [];
       for (const ask of asks) {
         try {
-          const {claim, value} = classify(ask, rows.filter(row => row.ask === ask), b, known);
+          const {claim, value} = read(ask);
           if (claim) claims.push({ask, claim, value}); else result.set(ask, status(value));
         } catch {result.set(ask, unknown(ask));}
       }
@@ -172,7 +209,7 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
       };
       await Promise.all([next(), next()]);
       return result;
-    } finally {clearTimeout(timer); control.abort();}
+    } finally {clearTimeout(timer); stop.abort();}
   };
 }
 

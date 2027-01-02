@@ -63,7 +63,7 @@ test('any failed check makes that Ask unknown, and no other', async () => {
   })));
   // Rows for one Ask that contradict each other.
   for (const extra of [{ask: seed, ask_revision: 8}, {...d.row, decision: d.row.decision.replace(/a+$/, 'e'.repeat(64)), attestation: 'urn:quipu:attest:' + 'e'.repeat(64), ask_revision: 9}])
-    assert.equal((await one([await decide(ask, {action: 'later'})], {change: (v, path) => path === '/ask' ? {...v, rows: [...v.rows, extra], count: 2} : v, revision: 8})).state, 'unknown');
+    assert.equal((await one([await decide(ask, {action: 'later'})], {change: (v, path) => path === '/ask' ? {...v, rows: [...v.rows, extra], count: v.count + 1} : v, revision: 8})).state, 'unknown');
   // An Ask that the reply does not cover is unknown, never unanswered.
   assert.equal((await answerService({[seed]: {revision: 7}}).read([seed, other])).get(other).state, 'unknown');
 });
@@ -101,11 +101,11 @@ test('a current choice or Later needs its own verified receipt', async () => {
 
 test('an incomplete reply or an unproven graph makes every Ask unknown', async () => {
   const fail = (path, change) => assert.rejects(one([], {change: (value, at) => at === path ? change(value) : value}), undefined, String(change));
-  for (const change of [v => ({...v, query: 'other'}), v => ({...v, sparql: v.sparql + ' '}), v => ({...v, truncated: true}), v => ({...v, truncated: undefined}), v => ({...v, count: 2}),
-    v => ({...v, rows: Array(501).fill(v.rows[0]), count: 501}), v => ({...v, error: 'x'}), () => undefined, v => ({...v, rows: [{ask: other, ask_revision: 1}]}), () => {throw Error('HTTP 503');}]) await fail('/ask', change);
+  for (const change of [v => ({...v, query: 'other'}), v => ({...v, sparql: v.sparql + ' '}), v => ({...v, truncated: true}), v => ({...v, truncated: undefined}), v => ({...v, count: 1}),
+    v => ({...v, rows: Array(501).fill(v.rows[0]), count: 501}), v => ({...v, error: 'x'}), () => undefined, v => ({...v, rows: [...v.rows, {ask: other, ask_revision: 1}], count: 3}), () => {throw Error('HTTP 503');}]) await fail('/ask', change);
   // A reply over the limit says which kind of failure it is. 500 rows still fit.
   const over = async (change, extra) => assert.rejects(one([], {change: (value, at) => at === '/ask' ? change(value) : value, ...extra}), error => error.code === 'reply-limit', String(change));
-  const rows = (v, n) => ({...v, rows: Array.from({length: n}, () => v.rows[0]), count: n});
+  const rows = (v, n) => ({...v, rows: [...Array(n - 1).fill(v.rows[0]), v.rows.at(-1)], count: n});
   await over(v => rows(v, 501)); await over(v => ({...v, truncated: true})); await over(v => ({...v, padding: 'x'.repeat(262144)}));
   await assert.rejects(readerTransport('https://quipu.example.test/', async () => new Response('x'.repeat(2000), {headers: {'content-type': 'application/json'}}))('https://quipu.example.test/ask', {body: {}, signal: new AbortController().signal, cap: 1000}), error => error.code === 'reply-limit');
   assert.equal((await one([], {change: (v, at) => at === '/ask' ? rows(v, 500) : v})).state, 'unknown', 'repeated rows refuse their Ask, not the reply');
@@ -127,23 +127,23 @@ test('the value for an unused slot comes from the supplied definition', async ()
   }
 });
 
-test('one call covers up to 50 Asks, and only a current choice or Later adds a receipt read', async () => {
-  const asks = Object.fromEntries(Array.from({length: 50}, (_, i) => [boundary.itemPrefix + (i + 1), {revision: 7}]));
+test('one call covers up to 49 Asks beside the control, and only a current choice or Later adds a receipt read', async () => {
+  const asks = Object.fromEntries(Array.from({length: 49}, (_, i) => [boundary.itemPrefix + (i + 1), {revision: 7}]));
   asks[seed].decisions = [await decide()];
   asks[other].decisions = [await decide({...ask, seed: other}, {operation: 'c', action: 'later'})];
   asks[boundary.itemPrefix + '3'] = {revision: 8, decisions: [await decide({...ask, seed: boundary.itemPrefix + '3'}, {operation: 'd'})]};
   const {read, calls} = answerService(asks);
-  assert.equal((await read(Object.keys(asks))).size, 50);
+  assert.equal((await read(Object.keys(asks))).size, 49);
   await read([seed]);
   assert.deepEqual(calls.map(c => c.path), ['/graphs', '/ask', '/attest/receipt', '/attest/receipt', '/ask', '/attest/receipt'], 'the graph is checked once');
-  assert.deepEqual(Object.keys(calls[4].body.params), ['project', 'requests', 'answers', 'ask1'], 'unused slots are left out');
-  for (const bad of [[], [seed, seed], ['urn:other'], [boundary.itemPrefix], [...Object.keys(asks), boundary.itemPrefix + '51']]) await assert.rejects(read(bad));
+  assert.deepEqual(Object.keys(calls[4].body.params), ['project', 'requests', 'answers', 'ask1', 'ask2'], 'unused slots are left out');
+  for (const bad of [[], [seed, seed], ['urn:other'], [boundary.itemPrefix], [...Object.keys(asks), boundary.itemPrefix + '50']]) await assert.rejects(read(bad));
 });
 
 test('a retired operator keeps its history readable, and a bad setup is refused', async () => {
   const retired = {...who, actor: 'retired'}, d = await decide();
   assert.equal((await one([d], {operators: [retired, who]})).state, 'answered');
-  assert.equal((await one([d], {operators: [retired]})).state, 'unknown');
+  await assert.rejects(one([d], {operators: [retired]}), undefined, 'the control needs its own operator');
   const good = {endpoint: 'https://quipu.example.test/', request: async () => {}, definition, boundary, operators: [who], answersGraph};
   for (const bad of [{endpoint: 'http://quipu.example.test/'}, {definition: {...definition, name: 'other'}}, {definition: {...definition, params: definition.params.slice(1)}}, {operators: []}, {operators: [who, who]}, {answersGraph: {g: 42}}, {deadlineMs: 7000}])
     assert.throws(() => signedAnswersReader({...good, ...bad}));

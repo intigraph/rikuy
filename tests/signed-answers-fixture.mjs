@@ -36,8 +36,15 @@ export async function decide(r = ask, {operation = 'a', at = 1900000001, actor, 
   return {row, response};
 }
 
+// A closed Ask with a known signed choice. It is in every call, as the reader needs it.
+const known = {...ask, id: ask.id + '-control', seed: boundary.itemPrefix + 'control'};
+export const controlled = await decide(known, {operation: 'f'});
+export const control = {ask: known.seed, option: 'Yes', signed_revision: 7, attestation: controlled.row.attestation};
+export const proofs = {attested_only: 'https://example.test/proof/1', reader_scope: 'https://example.test/proof/2'};
+
 // asks: {IRI: {revision, decisions}}. change(body, path) may break one reply.
-export function answerService(asks, {change = value => value, operators = [who], definition: served = definition, ...options} = {}) {
+export function answerService(given, {change = value => value, operators = [who], definition: served = definition, ...options} = {}) {
+  const asks = {[known.seed]: {revision: 8, decisions: [controlled]}, ...given};
   const calls = [], receipts = new Map(Object.values(asks).flatMap(a => a.decisions ?? []).map(d => [d.row.attestation, d.response]));
   const request = async (address, {body}) => {
     const url = new URL(address); calls.push({path: url.pathname, body});
@@ -49,5 +56,5 @@ export function answerService(asks, {change = value => value, operators = [who],
       .flatMap(iri => asks[iri].decisions?.length ? asks[iri].decisions.map(d => ({...d.row, ask_revision: asks[iri].revision})) : [{ask: iri, ask_revision: asks[iri].revision}]);
     return change({query: body.name, sparql, rows, count: rows.length, truncated: false}, url.pathname);
   };
-  return {calls, read: signedAnswersReader({endpoint: 'https://quipu.example.test/', request, definition: served, boundary, operators, answersGraph, ...options})};
+  return {calls, read: signedAnswersReader({endpoint: 'https://quipu.example.test/', request, definition: served, boundary, operators, answersGraph, control, evidence: proofs, ...options})};
 }
