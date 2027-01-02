@@ -6,6 +6,10 @@ export const liveFeed=false;
 // Held-work titles in one batched read; on only after daily_brief_held_titles_v1 is registered.
 export const heldTitleBatch=false;
 
+// Host name that the lifecycle writer records in its head. Held work stays
+// UNKNOWN until a deployment sets it.
+export const heldHost='';
+
 // Signing requires a separately admitted deployment factory.
 export const askDecisionsEnabled=false;
 

@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {register} from 'node:module';
 import {readFile} from 'node:fs/promises';
-import {answer, projection} from './today-startup-fixture.mjs';
+import {HELD_HOST, answer, projection} from './today-startup-fixture.mjs';
 import {renderStored} from '../web/today/stored-query.mjs';
 
 const ORIGIN = 'https://brief.example.test';
@@ -30,6 +30,7 @@ register('data:text/javascript,' + encodeURIComponent(`
     return {format: 'module', shortCircuit: true, source: \`
       export * from './reader-config.mjs?public';
       export const enabled = true;
+      export const heldHost = '${HELD_HOST}';
       export const askChoice = {endpoint: '${ORIGIN}/choice'};\`};
   }`));
 

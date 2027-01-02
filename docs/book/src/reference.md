@@ -8,7 +8,7 @@ values.
 
 | File | Flags | What it controls |
 |---|---|---|
-| `web/today/reader-config.mjs` | `enabled`, `liveFeed`, `askDecisionsEnabled`, `controlledAsks`, `heldTitleBatch`, `readerOrigin` | Today's live reads, its change feed, its answer buttons and batched held-work titles. `heldTitleBatch` stays off until `daily_brief_held_titles_v1` is registered. `readerOrigin` is the page's own origin. |
+| `web/today/reader-config.mjs` | `enabled`, `liveFeed`, `askDecisionsEnabled`, `controlledAsks`, `heldTitleBatch`, `heldHost`, `readerOrigin` | Today's live reads, its change feed, its answer buttons and batched held-work titles. `heldTitleBatch` stays off until `daily_brief_held_titles_v1` is registered. `heldHost` is the host name that the lifecycle writer records; while it is empty, held work shows UNKNOWN. `readerOrigin` is the page's own origin. |
 | `web/legacy/config.mjs` | `enabled`, `endpoint`, `graph`, `transport`, `registration` | The retained brief: the server, the graph and how it polls |
 | `web/knowledge/config.mjs` | `enabled`, `prFlow.enabled`, `watches.enabled`, plus a receipt for each | Knowledge, pull requests and watches |
 | `web/deck/config.mjs` | `enabled` | The decision card |

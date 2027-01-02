@@ -5,7 +5,7 @@ import {deploys,paceParams} from './model.mjs';
 import {renderStored} from '../stored-query.mjs';
 const definition=JSON.parse(fs.readFileSync(new URL('./query.json',import.meta.url)));
 const now=Date.parse('2026-10-21T03:00:00Z'),params=paceParams(now,definition);
-const row=(id='0001',extra={})=>({e:'http://aegis.gastown.local/ontology/deployment-event-'+id,t:'2026-10-21T01:31:09Z',outcome:'succeeded',service:'http://aegis.gastown.local/ontology/quipu',artifact:'pkg:github/scbrown/quipu@545cfa23',env:'kota.lan',...extra});
+const row=(id='0001',extra={})=>({e:'http://aegis.gastown.local/ontology/deployment-event-'+id,t:'2026-10-21T01:31:09Z',outcome:'succeeded',service:'http://aegis.gastown.local/ontology/quipu',artifact:'pkg:github/scbrown/quipu@545cfa23',env:'host.example',...extra});
 const body=(rows,p=params)=>({query:definition.name,sparql:renderStored(definition,p),rows,count:rows.length,truncated:false});
 test('window covers current and previous month, never the same graph twice',()=>{
  assert.deepEqual(params,{monthNow:'https://camayoc.local/window/deployment/2026-10',monthPrev:'https://camayoc.local/window/deployment/2026-09',since:'2026-10-20T03:00:00Z'});

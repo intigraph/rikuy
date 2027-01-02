@@ -99,6 +99,7 @@ In order, for a deployment that wants live reads and then signed decisions:
    gate of their own as well. Recently closed work and watches each need
    their `admission.json` enabled, with its receipts filled in. Recently
    deferred needs `since` and `installationReceipt` in its `coverage.json`.
+   Held work needs `heldHost` in `reader-config.mjs`.
 5. For signing: switch on Quipu's attested writes, allow the brief's origin,
    run the curator with its own narrow credential, and enroll a passkey through
    the [ceremony](https://github.com/intigraph/rikuy/blob/main/docs/enrollment/ceremony.md).

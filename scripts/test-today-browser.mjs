@@ -80,7 +80,7 @@ async function slowDeploys(stalled){
 // after a synthetic delay; the page must never hold more than four in flight,
 // abort none, and a live feed going up during startup must add no reads.
 async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
-  const {answer,projection,layout,sources,panels}=await import('../tests/today-startup-fixture.mjs');
+  const {HELD_HOST,answer,projection,layout,sources,panels}=await import('../tests/today-startup-fixture.mjs');
   const {REGISTRATION_SHA}=await import('../web/today/watches/model.mjs');
   const {readCostPacket}=await import('../tests/read-cost-fixture.mjs');
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true});
@@ -107,7 +107,7 @@ async function concurrentStartup({feed,load=false,changeAt=0,recovery=false}){
       const request=route.request(),url=new URL(request.url());
       if(url.origin!==origin){remote.push(url.href);return route.abort();}
       if(url.pathname==='/today/reader-config.mjs')return route.fulfill({contentType:'text/javascript',
-        body:`export const enabled=true,readerOrigin=location.origin,liveFeed=${feed},heldTitleBatch=true;`});
+        body:`export const enabled=true,readerOrigin=location.origin,liveFeed=${feed},heldTitleBatch=true,heldHost='${HELD_HOST}';`});
       if(url.pathname==='/today/metrics/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true;export const sources=${JSON.stringify(sources)};`});
       if(url.pathname==='/today/layout/config.mjs')return route.fulfill({contentType:'text/javascript',body:`export const enabled=true;export const sources=${JSON.stringify({today:{definition:layout,coverageVerified:true,admission:sources.asks.admission}})};`});
       if(url.pathname==='/today/watches/admission.json')return route.fulfill({contentType:'application/json',body:JSON.stringify({enabled:true,scope:'default ROOT',windowDays:30,capBytes:262144,deadlineMs:6000,registrationSHA:REGISTRATION_SHA,readCostReceipt:readCostPacket('daily_brief_watch_semweb_v1')})});

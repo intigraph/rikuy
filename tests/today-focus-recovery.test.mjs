@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import {createServer} from 'node:http';
 import {access,constants,readFile} from 'node:fs/promises';
 import {resolve,sep} from 'node:path';
-import {answer,projection} from './today-startup-fixture.mjs';
+import {HELD_HOST,answer,projection} from './today-startup-fixture.mjs';
 import {requestPublication,revisionIri} from '../web/deck/model.mjs';
 
 const WIDTHS=[320,390],END='2099-01-01T00:00:00Z',LABEL='Synthetic approval';
@@ -25,7 +25,7 @@ const ask={id:'urn:aegis:deck:ask:'+id,revision:1,seed:row.item,itemRevision:3,t
   actions:['choose'],expiresAt:Date.parse(END)/1000,settlement:{target:row.unblocks,targetRevision:4}};
 const signable={requestId:ask.id,revision:1,revisionIri:revisionIri(ask),manifest:requestPublication(ask,boundary).datums[1].o.value};
 const config=`import {makeAskDecisionAdapter} from './ask-decision-adapter.mjs';
-  export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,askDecisionsEnabled=true;
+  export const enabled=true,readerOrigin=location.origin,liveFeed=false,heldTitleBatch=true,heldHost='${HELD_HOST}',askDecisionsEnabled=true;
   export const askDecisionAdapter=makeAskDecisionAdapter({identity:${JSON.stringify(identity)},boundary:${JSON.stringify(boundary)},
     environment:{secure:true,origin:'https://today.example.test'},readRequest:async()=>{throw Error('batch only');}});
   export const controlledAsks=${JSON.stringify([{item:row.item,revision:3,label:LABEL}])};`;
