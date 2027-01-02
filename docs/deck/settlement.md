@@ -171,8 +171,9 @@ How it reads:
 - An earlier answer adds no receipt read. It rests on the pinned answer graph,
   which takes only attested writes, and on the checks above.
 
-A missing, repeated or changed fact reads UNKNOWN, except for these. The rows
-cannot show them:
+A missing, repeated or changed fact reads UNKNOWN, except for the changes in this
+table. The rows cannot show them. The manifest is one fact that holds the whole
+request, so its fields have their own lines:
 
 | Fact | Change | Current answer | Earlier answer |
 |---|---|---|---|
@@ -182,10 +183,24 @@ cannot show them:
 | `recorded_at` | Another time before the request expires | UNKNOWN, from the receipt | Shown with that time |
 | `decision_type`, `request`, `attestation_type` | A text with the same characters as the IRI | Answered | Shown |
 | `attest_graph`, `actor` | An IRI with the same characters as the text | Answered | Shown |
+| `manifest`: `title` | Another title | Answered | Shown |
+| `manifest`: `options` | Other options that still include the signed one | Answered | Shown |
+| `manifest`: `expiresAt` | Another time that is still after the answer was recorded | Answered | Shown |
+| `manifest`: `actions` | Other actions that still include the signed one | Answered | Shown |
+| `manifest`: `settlement` | Linked work added, changed or removed | Answered | Shown |
 
 Quipu writes all facts of one signed answer together, and the attested-only graph
-takes nothing else. That graph is the protection for these lines. If a `seed`
-names another Ask, that other Ask is UNKNOWN.
+takes nothing else. That graph is the protection for every line except the
+manifest lines. If a `seed` names another Ask, that other Ask is UNKNOWN.
+
+The manifest is in the request graph, which is an ordinary graph. The signature
+names the request and its revision, but not the text of the manifest. So the
+reader cannot see that this text changed after signing. The protection is the
+[curator](curator.md)'s rule that a published revision never changes. The reader
+still checks the manifest against the answer. If the signed option or action is
+no longer in it, or if it had expired when the answer was recorded, the Ask is
+UNKNOWN. The signed answer does name its linked work, but this reader does not
+compare that with the manifest.
 
 Why history shares the limit: the version that was signed is inside the signed
 conditions, not in a column of its own. So the query cannot keep only current
