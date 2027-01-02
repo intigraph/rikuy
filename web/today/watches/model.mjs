@@ -18,7 +18,7 @@ export const SPEED_OFF=Object.freeze({
 // The registry load request that registers this query, and the SHA-256 of its bytes.
 export const REGISTRATION=Object.freeze({
   file:'tests/fixtures/watch-semweb-v2-registration.json',
-  sha256:'1350352a91fd52101426eea997beb8ba8dd7eeda5871e28de496df89d11dc1b0',
+  sha256:'6b2792e684c78c40e9afe48b48188f1515b05ce18b9ffef1dd2e6fdfbe299c19',
 });
 export const REGISTRATION_SHA=REGISTRATION.sha256;
 // Hash the definition that would be sent, so an edited query cannot pass under the

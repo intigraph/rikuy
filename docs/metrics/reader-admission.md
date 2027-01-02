@@ -67,7 +67,8 @@ parameters the page sends. Never retry a failed run or replace it.
 ### Measure the Watches query
 
 `daily_brief_watch_semweb_v2` asks for the same rows as
-`daily_brief_watch_semweb_v1`, but closes the 30-day window before any join. It
+`daily_brief_watch_semweb_v1`, but closes the 30-day window before any join and
+keeps its two time values in single quotes, the only form Quipu escapes. It
 was compared with v1 on synthetic data only, so measure it before a deployment
 serves this version:
 

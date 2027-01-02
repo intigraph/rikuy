@@ -19,8 +19,10 @@ export function watchDefinition(watch){
   if(!watch.group)return null;
   if(!/^[a-z][a-z0-9-]{0,63}$/.test(watch.group))throw Error('Unadmitted producer group');
   // The window sits in a group of its own, so it closes over the episodes before
-  // any join. Moving the FILTER alone changes nothing.
-  const template=`PREFIX a: <${NS}> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?run ?episode ?checked ?runDate ?archive ?finding ?title ?date ?kind ?url ?angle WHERE { { ?episode a:groupId "${watch.group}" ; prov:generatedAtTime ?checked . FILTER(?checked >= "{start}"^^<http://www.w3.org/2001/XMLSchema#dateTime> && ?checked <= "{end}"^^<http://www.w3.org/2001/XMLSchema#dateTime>) } ?run a a:Observation ; a:kind "run" ; prov:wasGeneratedBy ?episode ; a:date ?runDate . OPTIONAL { ?run a:notesFile ?archive } OPTIONAL { ?run a:hasFinding ?finding . ?finding a a:Observation ; prov:wasGeneratedBy ?episode ; a:title ?title ; a:date ?date ; a:kind ?kind . OPTIONAL { ?finding a:url ?url } OPTIONAL { ?finding a:quipuAngle ?angle } } } ORDER BY DESC(?checked) ?run ?finding LIMIT 101`;
+  // any join. Moving the FILTER alone changes nothing. {start} and {end} stay in
+  // single quotes: Quipu escapes only \ and ' in a text value, so a " in a value
+  // would end a double-quoted string.
+  const template=`PREFIX a: <${NS}> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?run ?episode ?checked ?runDate ?archive ?finding ?title ?date ?kind ?url ?angle WHERE { { ?episode a:groupId "${watch.group}" ; prov:generatedAtTime ?checked . FILTER(?checked >= '{start}'^^<http://www.w3.org/2001/XMLSchema#dateTime> && ?checked <= '{end}'^^<http://www.w3.org/2001/XMLSchema#dateTime>) } ?run a a:Observation ; a:kind "run" ; prov:wasGeneratedBy ?episode ; a:date ?runDate . OPTIONAL { ?run a:notesFile ?archive } OPTIONAL { ?run a:hasFinding ?finding . ?finding a a:Observation ; prov:wasGeneratedBy ?episode ; a:title ?title ; a:date ?date ; a:kind ?kind . OPTIONAL { ?finding a:url ?url } OPTIONAL { ?finding a:quipuAngle ?angle } } } ORDER BY DESC(?checked) ?run ?finding LIMIT 101`;
   return {name:`daily_brief_watch_${watch.key}_v2`,description:'Bounded typed watch runs and linked findings; missing coverage is UNKNOWN',template,graph:WATCH_GRAPH,rowCap:101,params:[{name:'start',type:'text',required:true},{name:'end',type:'text',required:true}]};
 }
 export function watchParams(now){return {start:new Date(now-30*86400000).toISOString(),end:new Date(now).toISOString()};}

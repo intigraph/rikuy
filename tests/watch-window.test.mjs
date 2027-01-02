@@ -5,7 +5,7 @@ import {createHash} from 'node:crypto';
 import {expandedWatch, validateWatch} from '../web/today/knowledge/watches.mjs';
 import {REGISTRATION, REGISTRATION_SHA, matchesRegistration} from '../web/today/watches/model.mjs';
 import {run} from './fixtures/sparql-subset.mjs';
-import {CANDIDATES, CASES, COUNTEREXAMPLES, DEFINITION, NOW, PARAMS, SHIPPED, expand, plainPairs} from './fixtures/watch-window.mjs';
+import {CANDIDATES, CASES, COUNTEREXAMPLES, DEFINITION, HOSTILE, NOW, PARAMS, SHIPPED, expand, fill, plainPairs} from './fixtures/watch-window.mjs';
 
 const answer = (template, quads) => run(expand(template), quads);
 // What the panel would show or refuse if `template` were the registered query.
@@ -62,6 +62,24 @@ for (const [name, {template, shownBy, why, engineOnly}] of Object.entries(COUNTE
     assert.notDeepEqual(answer(template, quads), answer(DEFINITION.template, quads));
   });
 }
+
+test('a value with a quote stays one value in the shipped query, and ordinary values fill in as before', () => {
+  for (const template of [SHIPPED.template, ...Object.values(CANDIDATES)]) {
+    const places = template.match(/.\{\w+\}./g);
+    assert.ok(places.length >= 2);
+    assert.ok(places.every(place => /^'\{(start|end)\}'$/.test(place)), places.join(' '));
+    assert.equal(fill(template, PARAMS), expand(template));
+  }
+  const {quads} = CASES['duplicate facts'], old = CASES['nothing in the window'].quads, both = [...quads, ...old];
+  assert.deepEqual(answer(SHIPPED.template, both), answer(DEFINITION.template, quads));
+  // The first registration lets this value out of its string, and a run from before the window returns.
+  const escaped = run(fill(DEFINITION.template, HOSTILE['a double quote']), both);
+  assert.ok(plainPairs(escaped).some(([name]) => name === 'r'));
+  for (const [name, params] of Object.entries(HOSTILE)) {
+    assert.deepEqual(run(fill(SHIPPED.template, params), both), [], name);
+    assert.throws(() => expandedWatch(SHIPPED, params), /Invalid watch window/, name);
+  }
+});
 
 test('the reader refuses an answer to the earlier query, by name or by text', () => {
   const rows = answer(CANDIDATES.windowFirst, CASES.order.quads);

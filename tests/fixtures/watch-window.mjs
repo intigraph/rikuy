@@ -19,12 +19,16 @@ const FOREIGN_GRAPH = '<urn:example:graph:other>';
 
 // ---- Rewrites -------------------------------------------------------------
 
-function edit(from, to, template = DEFINITION.template) {
+// The baseline keeps the double quotes it was registered with. Every rewrite starts
+// from the same text with {start} and {end} in single quotes, as the shipped query has.
+const singleQuotes = DEFINITION.template.replace(/"(\{\w+\})"/g, "'$1'");
+
+function edit(from, to, template = singleQuotes) {
   if (template.split(from).length !== 2) throw Error(`Rewrite anchor not found exactly once: ${from}`);
   return template.replace(from, () => to);
 }
-const EPISODE = /\?episode a:groupId "[^"]+" ; prov:generatedAtTime \?checked \./.exec(DEFINITION.template)[0];
-const FILTER = /FILTER\([^()]*\)/.exec(DEFINITION.template)[0];
+const EPISODE = /\?episode a:groupId "[^"]+" ; prov:generatedAtTime \?checked \./.exec(singleQuotes)[0];
+const FILTER = /FILTER\([^()]*\)/.exec(singleQuotes)[0];
 const HEAD = `${EPISODE} ${FILTER}`;
 const FINDING = '?finding a a:Observation ; prov:wasGeneratedBy ?episode ; a:title ?title ; a:date ?date ; a:kind ?kind .';
 const ORDER = ' ORDER BY DESC(?checked) ?run ?finding LIMIT 101';
@@ -34,6 +38,8 @@ const windowFirst = edit(HEAD, `{ ${HEAD} }`);
 
 /** Rewrites that must return what the baseline returns. */
 export const CANDIDATES = {
+  // Only the quotes around the two parameters differ.
+  singleQuotes,
   // The filter written last in the same group: the same algebra, so no change.
   filterWrittenLast: edit(`} }${ORDER}`, `} ${FILTER} }${ORDER}`, edit(` ${FILTER}`, '')),
   // The shipped query: the window closes over the episode before any join.
@@ -59,7 +65,7 @@ export const COUNTEREXAMPLES = {
     why: 'an episode with a second, older timestamp returns that timestamp too',
   },
   windowAsText: {
-    template: DEFINITION.template.replace(FILTER, () => FILTER.replaceAll('?checked', 'STR(?checked)').replaceAll(`^^<${DATETIME}>`, '')), shownBy: 'cutoff',
+    template: singleQuotes.replace(FILTER, () => FILTER.replaceAll('?checked', 'STR(?checked)').replaceAll(`^^<${DATETIME}>`, '')), shownBy: 'cutoff',
     why: 'text order is not time order once a timestamp has an offset', engineOnly: true,
   },
   episodesCapped: {
@@ -72,6 +78,18 @@ export const COUNTEREXAMPLES = {
   },
 };
 export const expand = template => expandedWatch({...DEFINITION, template}, PARAMS);
+/** Fill in text values as Quipu does: in declared order, escaping only \ and '. */
+export const fill = (template, params) => DEFINITION.params.reduce((filled, {name}) =>
+  filled.replaceAll(`{${name}}`, () => params[name].replace(/[\\']/g, '\\$&')), template);
+const EARLY = '2026-07-01T00:00:00Z';
+/** Values the page never sends. Each must stay one value, which is no time, so nothing matches. */
+export const HOSTILE = {
+  // In double quotes this one ends its string and opens the window to an earlier start.
+  'a double quote': {...PARAMS, start: `${EARLY}"^^<${DATETIME}> && ?checked >= "${EARLY}`},
+  'a single quote': {...PARAMS, start: `${EARLY}'^^<${DATETIME}> && ?checked >= '${EARLY}`},
+  'a backslash at the end': {...PARAMS, start: `${EARLY}\\`, end: ` && ?checked >= "${EARLY}`},
+  'the other placeholder': {...PARAMS, start: '{end}"{end}'},
+};
 
 // ---- Data -----------------------------------------------------------------
 

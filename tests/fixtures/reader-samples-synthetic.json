@@ -303,7 +303,7 @@
     },
     {
       "name": "daily_brief_watch_semweb_v2",
-      "templateSha256": "1b10296adbbe9fd521ff296204908cb50fa2582bc37b9d3a6da8f43c2e5ac025",
+      "templateSha256": "e9e64506ad0836029bda4f594f3a61247aa593eafa69cb2f3d9ad247e5b80c0d",
       "servedRevision": "0000000000000000000000000000000000000000",
       "measuredAt": "2000-01-01T00:00:00Z",
       "registration": {

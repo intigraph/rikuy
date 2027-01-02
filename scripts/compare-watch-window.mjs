@@ -5,8 +5,8 @@
 //
 //   TMPDIR=/dev/shm node scripts/compare-watch-window.mjs [path-to-quipu]
 //
-// Exit 1 if a rewrite that should keep the answer changes it, or if the engine
-// and the offline evaluator disagree. Timings are from one machine and a small
+// Exit 1 if a rewrite that should keep the answer changes it, if the engine and
+// the offline evaluator disagree, or if a value leaves its string in v2. Timings are from one machine and a small
 // store; they say nothing about a served instance.
 import {execFileSync, spawn} from 'node:child_process';
 import {createHash} from 'node:crypto';
@@ -15,7 +15,7 @@ import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {createInterface} from 'node:readline';
 import {run} from '../tests/fixtures/sparql-subset.mjs';
-import {CANDIDATES, CASES, COUNTEREXAMPLES, DEFINITION, expand, history} from '../tests/fixtures/watch-window.mjs';
+import {CANDIDATES, CASES, COUNTEREXAMPLES, DEFINITION, HOSTILE, PARAMS, SHIPPED, expand, fill, history} from '../tests/fixtures/watch-window.mjs';
 
 const binary = process.argv[2] ?? 'quipu', RUNS = 5, STAMP = '2026-10-20T04:30:00Z';
 const root = mkdtempSync(join(tmpdir(), 'watch-window-'));
@@ -55,15 +55,16 @@ async function session(db, work) {
     const id = ++next; waiting.set(id, {resolve, reject});
     child.stdin.write(JSON.stringify({jsonrpc: '2.0', id, method, params}) + '\n');
   });
-  const query = async sparql => {
-    const {result, error} = await send('tools/call', {name: 'quipu_query', arguments: {query: sparql, execution_profile: true, verbose: true}});
+  const call = async (name, args) => {
+    const {result, error} = await send('tools/call', {name, arguments: args});
     if (error || result.isError) throw Error(`Query refused: ${JSON.stringify(error ?? result.content)}`);
     return JSON.parse(result.content[0].text);
   };
+  const query = sparql => call('quipu_query', {query: sparql, execution_profile: true, verbose: true});
   try {
     await send('initialize', {protocolVersion: '2024-11-05', capabilities: {}, clientInfo: {name: 'watch-window', version: '0'}});
     child.stdin.write(JSON.stringify({jsonrpc: '2.0', method: 'notifications/initialized'}) + '\n');
-    return await work(query);
+    return await work(query, call);
   } finally { child.removeAllListeners('exit'); child.kill(); }
 }
 
@@ -94,6 +95,30 @@ try {
   // Four at a time: start-up dominates, and nothing is timed here.
   const cases = Object.entries(CASES);
   while (cases.length) for (const report of await Promise.all(cases.splice(0, 4).map(check))) console.log(report);
+  console.log('\nStored queries: the engine fills in the values itself');
+  await session(load([...CASES.order.quads, ...CASES['nothing in the window'].quads]), async (query, call) => {
+    const ask = {};
+    for (const {name, description, template, params} of [DEFINITION, SHIPPED]) {
+      await call('quipu_queries', {action: 'load', name, description, template, params});
+      ask[name] = async values => {
+        const {sparql, rows} = await call('quipu_ask', {name, params: values});
+        // The offline tests fill in values with `fill`, so it has to match the engine.
+        if (sparql !== fill(template, values)) { bad++; console.log(`  ${name}: the engine filled in a value differently`); }
+        return list(present(rows));
+      };
+    }
+    const first = ask[DEFINITION.name], shipped = ask[SHIPPED.name], usual = await first(PARAMS);
+    const kept = usual !== '' && await shipped(PARAMS) === usual;
+    if (!kept) bad++;
+    console.log(`  ordinary values: ${kept ? 'same' : 'CHANGED'}`);
+    for (const [name, values] of Object.entries(HOSTILE)) {
+      const held = await shipped(values) === '';
+      if (!held) bad++;
+      let before;
+      try { before = await first(values) === '' ? 'stays a value' : 'leaves its string'; } catch { before = 'breaks the query'; }
+      console.log(`  ${name}: ${held ? 'stays a value' : 'LEAVES ITS STRING'} (v1: ${before})`);
+    }
+  });
   console.log('\nWork: rows produced by all profiled operators, and the fastest of', RUNS, 'runs');
   for (const size of [{}, {old: 20}, {old: 40}, {old: 80}, {noise: 80}]) await session(load(history(size)), async query => {
     console.log(`  ${JSON.stringify({recent: 4, findings: 6, old: 0, noise: 0, ...size})}`);
