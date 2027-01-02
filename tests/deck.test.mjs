@@ -227,6 +227,93 @@ test('challenge limits return only the bounded delay without signing', async () 
   }
 });
 
+// Quipu's refusal when a grant has no free place: the sentence its reference
+// documents, and the same sentence as its HTTP error field carries it.
+const fullSentence = seconds => `too many open challenges for this grant; retry in ${seconds} seconds`;
+const fullWire = seconds => 'policy denied: attested write: ' + fullSentence(seconds);
+// One submission against a challenge reply that is thrown or returned.
+async function challenged(reply, thrown = true) {
+  const store = memory(), calls = [];
+  const transport = {challenge: async () => {calls.push('challenge'); if (thrown) throw reply; return reply;},
+    commit: async () => {calls.push('commit');}};
+  const writer = new PendingWrite({identity: who, store, transport, sign: async () => {calls.push('sign');}, now: () => 1900000000});
+  const result = await writer.submit(make(), ask.expiresAt).catch(() => 'UNKNOWN');
+  // No refusal at challenge time may sign, commit or leave an intent behind.
+  assert.deepEqual(calls, ['challenge']);
+  assert.equal(await store.get(), null);
+  return result;
+}
+for (const seconds of [1, 17, 300]) test(`a full grant shows its wait of ${seconds} seconds without signing`, async () => {
+  for (const text of [fullSentence(seconds), fullWire(seconds)]) {
+    for (const reply of [{status: 403, error: text}, Object.assign(Error(text), {status: 403})]) for (const thrown of [true, false]) {
+      assert.deepEqual(await challenged(reply, thrown), {state: 'LIMITED', seconds});
+    }
+  }
+});
+test('after the wait of a full grant the same proposal is asked again and signed once', async () => {
+  const p = make(), e = await evidence(p), store = memory(), asked = [], calls = [];
+  const transport = {
+    challenge: async value => {
+      asked.push(canonicalProposal(value));
+      if (asked.length < 3) throw {status: 403, error: fullWire(300 - asked.length)};
+      return issued(p);
+    },
+    commit: async () => {calls.push('commit');}, receipt: async () => e.response, readback: async () => e.readback
+  };
+  const writer = new PendingWrite({identity: who, store, transport, sign: async () => {calls.push('sign'); return assertion();}, now: () => 1900000000});
+  for (const seconds of [299, 298]) {
+    assert.deepEqual(await writer.submit(p, ask.expiresAt), {state: 'LIMITED', seconds});
+    assert.deepEqual(calls, []); assert.equal(await store.get(), null);
+  }
+  assert.equal((await writer.submit(p, ask.expiresAt)).state, 'ACCEPTED');
+  assert.deepEqual(asked, Array(3).fill(canonicalProposal(p)));
+  assert.deepEqual(calls, ['sign', 'commit']);
+});
+// Control: these were UNKNOWN before the refusal was recognized and stay so.
+const notFull = {
+  ...Object.fromEntries([undefined, null, 200, 400, 401, 404, 409, 422, 500, 503, '403', [403]].map(status =>
+    ['status ' + JSON.stringify(status), {status, error: fullWire(17)}])),
+  ...Object.fromEntries(['', '-1', '+17', '0', '00', '017', '301', '999', '1000', '999999', '9'.repeat(400), '1.5', '17.0', '1e2', '0x1', ' 17', '17 ', '1 7', '1,7', '١٧', 'NaN', 'Infinity', '{wait}'].map(value =>
+    ['number ' + JSON.stringify(value.slice(0, 12)), {status: 403, error: fullWire(value)}])),
+  ...Object.fromEntries([
+    fullWire(17) + '.', fullWire(17) + '\n', ' ' + fullWire(17), fullWire(17) + ' ' + fullWire(17), fullWire(17) + '; grant revoked',
+    'proxy: ' + fullWire(17), 'attested write: ' + fullSentence(17), 'policy denied: ' + fullSentence(17), 'cannot verify: attested write: ' + fullSentence(17),
+    fullWire(17).toUpperCase(), fullWire(17).replace('too many', 'many'), fullWire(17).replace('grant', 'signer'), fullWire(17).replace('open ', ''),
+    fullWire(17).replace('seconds', 'minutes'), fullWire(17).replace('seconds', 'second'), fullWire(17).replace('; ', ', '), fullWire(17).replace(' seconds', ''),
+    'policy denied: attested write: too many open challenges for this grant', 'policy denied: attested write: this grant was already signed', 'policy denied: scoped writer denied', ''
+  ].map(error => ['text ' + JSON.stringify(error), {status: 403, error}])),
+  'array text': {status: 403, error: [fullWire(17)]},
+  'object text': {status: 403, error: {message: fullWire(17)}},
+  'text object with its own toString': {status: 403, error: {length: 1, toString: () => fullWire(17)}},
+  'array in place of text beside a valid message': {status: 403, error: [fullWire(17)], message: fullWire(17)},
+  'number in place of text': {status: 403, error: 17},
+  'no text': {status: 403},
+  'text in another field': {status: 403, reason: fullWire(17)},
+  'array reply': [403, fullWire(17)],
+  'text alone': fullWire(17)
+};
+for (const [name, reply] of Object.entries(notFull)) test('control: not a full grant, stays UNKNOWN: ' + name, async () => {
+  for (const thrown of [true, false]) assert.equal(await challenged(reply, thrown), 'UNKNOWN');
+});
+test('control: the earlier limits and the ended grant keep their answers', async () => {
+  const limited = seconds => ({state: 'LIMITED', seconds});
+  for (const [reply, expected] of [
+    [{status: 429, error: fullWire(17)}, limited(undefined)],
+    [{status: 429, retryAfter: 40, error: fullWire(17)}, limited(40)],
+    [{status: 403, error: 'Too many challenges, try again in 17 seconds'}, limited(17)],
+    [Error('try again in 999999 seconds.'), limited(999999)],
+    [{status: 403, error: 'grant expired'}, {state: 'GRANT_ENDED'}],
+    [{status: 403, code: 'grant_expired', error: fullWire(17)}, {state: 'GRANT_ENDED'}]
+  ]) for (const thrown of [true, false]) assert.deepEqual(await challenged(reply, thrown), expected);
+});
+test('control: the same words after a commit never release or delay the retained nonce', async () => {
+  const a = attempt({status: 403, error: fullWire(17), nonce});
+  const pending = await a.submit();
+  assert.deepEqual([pending.state, pending.delay, pending.nonce], ['UNKNOWN', undefined, nonce]);
+  await assert.rejects(a.submit());
+  assert.deepEqual(a.calls, ['sign', nonce]);
+});
+
 test('ambiguous or foreign refusals retain the original nonce through recovery', async () => {
   for (const reply of [{status: 504}, {status: 408}, {status: 403, error: 'grant expired', nonce: 'e'.repeat(64)}, Error('challenge expired')]) {
     const store = memory(), reads = [], p = make();
