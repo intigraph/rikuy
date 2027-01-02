@@ -1,10 +1,9 @@
-import {Unknown, NS, exact, integer, iri, text, utf8} from '../deck/value.mjs';
-import {scope, request as curatedRequest} from '../deck/model.mjs';
+import {Unknown, NS, RDF_TYPE, exact, integer, iri, strictJson, text, typed, utf8} from '../deck/value.mjs';
+import {scope, request as curatedRequest, revisionIri} from '../deck/model.mjs';
 import {identity, receiptProof} from '../deck/evidence.mjs';
-import {creationBinding, overLimit} from '../deck/reader.mjs';
+import {creationBinding, overLimit, NATIVE_PROVENANCE_NS} from '../deck/reader.mjs';
 import {decisionWords} from '../deck/answer-status.mjs';
 import {renderStored} from './stored-query.mjs';
-import {scalar} from './knowledge/model.mjs';
 
 // The shared query for signed answers. Another repository owns its text, so a
 // deployment supplies the admitted definition. Nothing here registers it.
@@ -20,23 +19,36 @@ const status = value => {const result = Object.freeze(value); admitted.add(resul
 const unknown = ask => status({ask, state: 'unknown'});
 
 // The value that stands for "no question in this slot" belongs to the query. Each
-// slot declares it as its default. Null when one is missing or malformed.
+// slot after the first declares it as its default; the first always holds an Ask.
+// Null when one is missing or malformed.
 function emptySlots(params, b) {
   try {
-    return Object.fromEntries(params.slice(-MAX_ASKS).map(p => {
+    return Object.fromEntries(params.slice(1 - MAX_ASKS).map(p => {
       if (iri(p.default).startsWith(b.itemPrefix)) throw new Unknown('Empty slot names an item');
       return [p.name, p.default];
     }));
   } catch {return null;}
 }
 
+// Every column has its own type. The query also returns records that lack a type
+// or another detail, so that they read as unknown and never as "no decision".
+// An IRI and a text with the same characters look alike in a row.
+const INTEGERS = new Set(['ask_revision', 'request_revision', 'recorded_at']);
+function checked(row) {
+  const columns = Object.entries(row);
+  if (columns.some(([name, value]) => INTEGERS.has(name) ? !Number.isSafeInteger(value) : typeof value !== 'string')) throw new Unknown('Malformed column');
+  if (row.decision === undefined && columns.length !== 2) throw new Unknown('Evidence without a decision');
+  return row;
+}
 // One decision row. Trust comes from the configuration, never from the row.
 function decision(row, ask, b, operators) {
   if (!/^urn:rikuy:operation:[0-9a-f]{64}$/.test(row.decision) || !/^urn:quipu:attest:[0-9a-f]{64}$/.test(row.attestation)) throw new Unknown('Unattested decision');
+  if (row.decision_type !== NS + 'Decision' || row.attestation_type !== NATIVE_PROVENANCE_NS + 'AttestedWrite' || row.seed !== ask) throw new Unknown('Not a signed decision on this Ask');
   const operator = operators.find(who => who.signer === row.signer && who.actor === row.actor);
   if (!operator || row.attest_graph !== b.answerGraph) throw new Unknown('Unauthorized decision');
   const requestId = iri(row.request), requestRevision = integer(row.request_revision), recordedAt = integer(row.recorded_at);
-  const signedRevision = conditions(JSON.parse(text(row.expect, 32768, true)), {ask, requestId, requestRevision}, b);
+  const signedRevision = conditions(strictJson(text(row.expect, 32768, true)), {ask, id: row.decision, requestId, requestRevision}, b);
+  // The comparison with its canonical text refuses repeated keys and 7.0 here.
   const manifest = curatedRequest(JSON.parse(text(row.manifest, 16384, true)), b);
   if (JSON.stringify(manifest) !== row.manifest || manifest.id !== requestId || manifest.revision !== requestRevision || manifest.seed !== ask ||
       manifest.itemRevision !== signedRevision || recordedAt >= manifest.expiresAt) throw new Unknown('Decision and request disagree');
@@ -45,13 +57,19 @@ function decision(row, ask, b, operators) {
   return {id: row.decision, attestation: row.attestation, operator, action: row.action, option: row.option, requestId, requestRevision, signedRevision, recordedAt, settlement: manifest.settlement && Object.freeze({...manifest.settlement})};
 }
 // The Ask revision that was signed. The request has its own, separate revision.
-function conditions(expect, {ask, requestId, requestRevision}, b) {
+// Two conditions name the decision: neither it nor an answer to this request
+// revision existed before. Other conditions may stand beside these five.
+function conditions(expect, {ask, id, requestId, requestRevision}, b) {
   if (!Array.isArray(expect)) throw new Unknown('Malformed signed conditions');
+  expect.forEach(e => exact(e, ['graph', 's', 'p', 'o']));
   const one = (graph, s, p, kind) => {
-    const found = expect.filter(e => e?.graph === graph && e.s === s && e.p === p);
-    if (found.length !== 1 || found[0].o?.kind !== kind) throw new Unknown('Missing or repeated signed condition');
-    return found[0].o.value;
+    const found = expect.filter(e => e.graph === graph && e.s === s && e.p === p);
+    if (found.length !== 1) throw new Unknown('Missing or repeated signed condition');
+    const o = found[0].o === null ? null : typed(found[0].o);
+    if ((o?.kind ?? null) !== kind) throw new Unknown('Changed signed condition');
+    return o?.value;
   };
+  one(b.answerGraph, id, RDF_TYPE, null); one(b.answerGraph, revisionIri({id: requestId, revision: requestRevision}), NS + 'decided', null);
   if (one(b.itemGraph, ask, b.statusPredicate, 'iri') !== b.openStatus || one(b.requestGraph, requestId, NS + 'currentRevision', 'int') !== requestRevision) throw new Unknown('Foreign signed condition');
   return integer(one(b.itemGraph, ask, b.revisionPredicate, 'int'));
 }
@@ -62,6 +80,7 @@ const shown = ({attestation, action, option, requestId, requestRevision, signedR
 // {ask, state: 'answered' | 'unanswered', revision, answer, later, history}.
 // History holds every other verified decision, newest first.
 function classify(ask, rows, b, operators) {
+  rows.forEach(checked);
   const revisions = new Set(rows.map(row => row.ask_revision)), [revision] = revisions;
   if (revisions.size !== 1) throw new Unknown('Ask is not covered or has several revisions');
   integer(revision);
@@ -80,7 +99,8 @@ function classify(ask, rows, b, operators) {
 
 // operators: every enrolled identity whose answers count, retired ones included.
 // answersGraph: the pinned {g, creation} of the answer graph.
-// request: a bounded transport such as readerTransport.
+// request: a bounded transport such as readerTransport. It parses the HTTP body,
+// so it must also refuse repeated keys and inexact numbers, as strictJson does.
 export function signedAnswersReader({endpoint, request, definition, boundary, operators, answersGraph, deadlineMs = 6000}) {
   const b = scope(boundary), origin = new URL(endpoint);
   if (origin.protocol !== 'https:' || origin.origin + '/' !== endpoint || typeof request !== 'function' || !Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 6000) throw new Unknown('Explicit bounded HTTPS reader required');
@@ -119,8 +139,10 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
       if (body?.query !== definition.name || body.sparql !== renderStored(definition, params) || body.error || ![true, false].includes(body.truncated) ||
           !Array.isArray(body.rows) || body.count !== body.rows.length) throw new Unknown('Answer coverage UNKNOWN');
       if (body.truncated || body.count > ANSWER_LIMIT.rows) throw overLimit('Answer reply is over the row limit');
-      const rows = body.rows.map(row => Object.fromEntries(Object.entries(row).map(([key, value]) => [key, scalar(value)])));
-      if (rows.some(row => !asks.includes(row.ask))) throw new Unknown('Rows for another Ask');
+      // Quipu returns a text with a language or a datatype as an object. No column
+      // here has one, so the value is not taken out of it.
+      const {rows} = body;
+      if (rows.some(row => !asks.includes(row?.ask))) throw new Unknown('Rows for another Ask');
       const result = new Map(), claims = [];
       for (const ask of asks) {
         try {
@@ -135,12 +157,12 @@ export function signedAnswersReader({endpoint, request, definition, boundary, op
           try {
             const nonce = claim.attestation.slice('urn:quipu:attest:'.length), response = await call('/attest/receipt', {nonce}, 131072);
             const signed = response?.receipt?.challenge?.proposal, proof = await receiptProof(response, signed, claim.operator, nonce);
-            const fact = (name, kind) => {
-              const found = signed.datums.filter(d => d.s === claim.id && d.p === NS + name);
+            const fact = (name, kind, p = NS + name) => {
+              const found = signed.datums.filter(d => d.s === claim.id && d.p === p);
               if (found.length !== 1 || found[0].o.kind !== kind) throw new Unknown('Receipt lacks an answer fact');
               return found[0].o.value;
             };
-            if (signed.graph !== b.answerGraph || proof.recordedAt !== claim.recordedAt || fact('seed', 'iri') !== ask || fact('request', 'iri') !== claim.requestId ||
+            if (signed.graph !== b.answerGraph || proof.recordedAt !== claim.recordedAt || fact('type', 'iri', RDF_TYPE) !== NS + 'Decision' || fact('seed', 'iri') !== ask || fact('request', 'iri') !== claim.requestId ||
                 fact('revision', 'int') !== claim.requestRevision || fact('action', 'str') !== claim.action ||
                 (claim.action === 'choose' ? fact('optionLabel', 'str') !== claim.option : signed.datums.some(d => d.p === NS + 'optionLabel')) ||
                 conditions(signed.expect, {...claim, ask}, b) !== claim.signedRevision) throw new Unknown('Receipt is for another answer');

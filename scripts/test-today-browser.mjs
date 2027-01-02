@@ -376,7 +376,7 @@ async function signingHandoff(){
 async function signedAnswerCards(){
   const context=await browser.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),page=await context.newPage(),blocked=[],errors=[];
   page.on('pageerror',e=>errors.push(e.message));
-  const fixtures=Object.fromEntries(await Promise.all(['deck-fixture','signed-answers-fixture'].map(async name=>['/tests/'+name+'.mjs',(await readFile(new URL('../tests/'+name+'.mjs',import.meta.url),'utf8')).replaceAll('../web/','/')])));
+  const fixtures=Object.fromEntries(await Promise.all(['deck-fixture','signed-answers-fixture','signed-answers-query'].map(async name=>['/tests/'+name+'.mjs',(await readFile(new URL('../tests/'+name+'.mjs',import.meta.url),'utf8')).replaceAll('../web/','/')])));
   await page.route('**/*',route=>{
     const url=new URL(route.request().url());
     if(url.origin!==origin){blocked.push(url.href);return route.abort();}

@@ -109,6 +109,8 @@ An injected transport must honor abort and streamed byte limits.
 `readerTransport` is a browser Fetch implementation that does so. It also:
 
 - refuses redirects;
+- refuses a reply that repeats a key in one object, or holds a number with a
+  fraction or exponent;
 - omits credentials;
 - bypasses the cache;
 - sends the `daily-brief` client attribution;

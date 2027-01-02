@@ -1,4 +1,4 @@
-import {Unknown, NS, exact, iri, integer, text, utf8, sha256} from './value.mjs';
+import {Unknown, NS, exact, iri, integer, text, utf8, sha256, strictJson} from './value.mjs';
 import {scope, readRequest, decodeProposal} from './model.mjs';
 import {identity, readAnswer, receiptProof, readbackProof} from './evidence.mjs';
 import {answerStatus} from './answer-status.mjs';
@@ -89,7 +89,7 @@ export function readerTransport(endpoint, fetcher = globalThis.fetch) {
       }
       const bytes = new Uint8Array(size); let offset = 0;
       for (const chunk of chunks) {bytes.set(chunk, offset); offset += chunk.byteLength;}
-      try {return JSON.parse(new TextDecoder('utf-8', {fatal: true}).decode(bytes));}
+      try {return strictJson(new TextDecoder('utf-8', {fatal: true}).decode(bytes));}
       catch {throw new Unknown('Reader response decoding failed');}
     } finally {await reader.cancel().catch(() => {}); reader.releaseLock();}
   };

@@ -1,16 +1,23 @@
-// A synthetic answer service for the shared signed-answer query. The template
-// is a stand-in: the owner of the query publishes the real text.
-import {NS} from '../web/deck/value.mjs';
+// A synthetic answer service for the shared signed-answer query.
+import {NS, RDF_TYPE, sha256, utf8} from '../web/deck/value.mjs';
 import {requestPublication, revisionIri, operationIri} from '../web/deck/model.mjs';
-import {SIGNED_ANSWERS, MAX_ASKS, signedAnswersReader} from '../web/today/signed-answers.mjs';
+import {signedAnswersReader} from '../web/today/signed-answers.mjs';
 import {ask, action, boundary, evidence, freshItem, make, who} from './deck-fixture.mjs';
+import {query} from './signed-answers-query.mjs';
 
-const names = ['project', 'requests', 'answers', ...Array.from({length: MAX_ASKS}, (_, i) => 'ask' + (i + 1))];
-export const definition = Object.freeze({name: SIGNED_ANSWERS, params: names.map((name, i) => ({name, type: 'iri', ...(i < 3 ? {} : {default: 'urn:example:no-question'})})),
-  template: 'SELECT ?ask WHERE { ' + names.map(name => `<{${name}}>`).join(' ') + ' }'});
+export const definition = query;
+const names = definition.params.map(p => p.name);
 export const answersGraph = {g: 42, creation: {tx: 7, by: 'synthetic'}};
 export const manifestOf = r => requestPublication(r, boundary).datums[1].o.value;
 export const requestRow = r => ({graph: boundary.requestGraph, requestId: r.id, currentRevision: r.revision, revisionIri: revisionIri(r), manifest: manifestOf(r), complete: true});
+
+// Changes what a receipt signed. Its hash is made again, so only the meaning differs.
+export async function resigned(response, change) {
+  const value = structuredClone(response);
+  change(value.receipt.challenge.proposal);
+  value.receipt.content_hash = 'sha256:' + await sha256(utf8(JSON.stringify(value.receipt.challenge)));
+  return value;
+}
 
 // One signed decision as the query and the receipt route return it.
 export async function decide(r = ask, {operation = 'a', at = 1900000001, actor, ...changes} = {}) {
@@ -22,8 +29,9 @@ export async function decide(r = ask, {operation = 'a', at = 1900000001, actor, 
   const bytes = new TextEncoder().encode(JSON.stringify(response.receipt.challenge));
   response.receipt.content_hash = 'sha256:' + [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))].map(x => x.toString(16).padStart(2, '0')).join('');
   const fact = name => proposal.datums.find(d => d.p === NS + name)?.o.value;
-  const row = {ask: r.seed, decision: operationIri(nonce), request: r.id, request_revision: r.revision, action: fact('action'), option: fact('optionLabel'),
-    attestation: iri, signer: who.signer, actor: who.actor, attest_graph: boundary.answerGraph, recorded_at: at, expect: JSON.stringify(proposal.expect), manifest: manifestOf(r)};
+  const type = proposal.datums.find(d => d.p === RDF_TYPE).o.value;
+  const row = {ask: r.seed, decision: operationIri(nonce), decision_type: type, seed: fact('seed'), request: r.id, request_revision: r.revision, action: fact('action'), option: fact('optionLabel'),
+    attestation: iri, attestation_type: 'http://aegis.gastown.local/ontology/AttestedWrite', signer: who.signer, actor: who.actor, attest_graph: boundary.answerGraph, recorded_at: at, expect: JSON.stringify(proposal.expect), manifest: manifestOf(r)};
   if (row.option === undefined) delete row.option;
   return {row, response};
 }
