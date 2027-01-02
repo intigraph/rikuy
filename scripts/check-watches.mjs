@@ -7,7 +7,7 @@ import {readCostPacket} from '../tests/read-cost-fixture.mjs';
 import {answer} from '../tests/today-startup-fixture.mjs';
 import {REGISTRATION_SHA} from '../web/today/watches/model.mjs';
 
-const QUERY='daily_brief_watch_semweb_v1',KEY='brief-watch-seen-v1:semweb',STORED=Date.parse('2026-02-03T04:05:00Z');
+const QUERY='daily_brief_watch_semweb_v2',KEY='brief-watch-seen-v1:semweb',STORED=Date.parse('2026-02-03T04:05:00Z');
 const NONE='No earlier successful check on this device.',RETRY='Check Semweb again';
 const SLOW=/switched off for now because it was too slow, and it is being made faster\./;
 const UNPROVEN=/off because its speed has not been proven\./;

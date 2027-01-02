@@ -15,8 +15,12 @@ export const SPEED_OFF=Object.freeze({
   unknown:off+'its last check failed',
   unproven:'This check is off because its speed has not been proven'
 });
-// SHA-256 of the registry load request that registered this query, byte for byte.
-export const REGISTRATION_SHA='b47c636df47dad8a2896fd753f6d486a90ef651dc0ffe06dcea77c6ad6334084';
+// The registry load request that registers this query, and the SHA-256 of its bytes.
+export const REGISTRATION=Object.freeze({
+  file:'tests/fixtures/watch-semweb-v2-registration.json',
+  sha256:'6b2792e684c78c40e9afe48b48188f1515b05ce18b9ffef1dd2e6fdfbe299c19',
+});
+export const REGISTRATION_SHA=REGISTRATION.sha256;
 // Hash the definition that would be sent, so an edited query cannot pass under the
 // recorded SHA. No digest (an insecure page) means no proof, so it is refused.
 export async function matchesRegistration(definition){

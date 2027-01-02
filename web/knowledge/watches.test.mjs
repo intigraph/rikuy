@@ -43,5 +43,7 @@ test('new-since-browser-view state is local, bounded, and never advances UNKNOWN
  data.set('brief-watch-seen-v1:semweb',String(now+1));assert.deepEqual(watchSeen(storage,now),{});
  data.set('brief-watch-seen-v1:semweb','garbage');assert.deepEqual(watchSeen(storage,now),{});
  data.clear();rememberWatches(storage,{checkedAt:now,watches:{semweb:{state:'observed'},external:{state:'UNKNOWN'}}});assert.deepEqual(watchSeen(storage,now),{semweb:now});assert.equal(data.size,1);
+ // The key names the watch, not the query, so a time stored under the first query is still read.
+ assert.deepEqual([...data.keys()],['brief-watch-seen-v1:semweb']);assert.notEqual(def.name,'daily_brief_watch_semweb_v1');
  assert.deepEqual(watchSeen({getItem(){throw Error('denied');}},now),{});
 });

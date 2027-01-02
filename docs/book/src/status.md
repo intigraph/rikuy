@@ -49,7 +49,7 @@ and held work read several, and the Board reads a projection.
 | Recently closed work | Up to 20 items closed in the last 24 hours | `daily_brief_changes_v1` |
 | Work held by stopped agents | Items owned by agents that are no longer running | `daily_brief_held_head_v1`, `daily_brief_held_work_v1` |
 | Recently deferred | The latest deferrals | `daily_brief_recently_deferred_v1` |
-| Watches | Findings from scheduled watch reports | `daily_brief_watch_semweb_v1` |
+| Watches | Findings from scheduled watch reports | `daily_brief_watch_semweb_v2` |
 | Explore | A clickable graph over a dated snapshot | a snapshot the deployment bundles |
 
 ## Deciding

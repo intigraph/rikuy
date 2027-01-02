@@ -7,7 +7,9 @@
 // Terms are N-Triples strings. A quad is [s,p,o] in the default graph, or
 // [s,p,o,g] in a named one. Only the default graph is ever matched.
 const XSD = 'http://www.w3.org/2001/XMLSchema#', RDF_TYPE = '<http://www.w3.org/1999/02/22-rdf-syntax-ns#type>';
-const TOKEN = /\s*(<[^<>\s]*>|"[^"\\]*"(?:\^\^<[^<>\s]*>)?|\?\w+|&&|<=|>=|[A-Za-z][\w-]*:[\w-]*|\w+|[{}().;*])/y;
+const TOKEN = /\s*(<[^<>\s]*>|"[^"\\]*"(?:\^\^<[^<>\s]*>)?|'((?:[^'\\]|\\['\\])*)'(\^\^<[^<>\s]*>)?|\?\w+|&&|<=|>=|[A-Za-z][\w-]*:[\w-]*|\w+|[{}().;*])/y;
+// 'x' and "x" are the same term; N-Triples writes it with double quotes.
+const ntriples = (value, datatype = '') => `"${value.replace(/\\(['\\])/g, '$1').replace(/["\\]/g, '\\$&')}"${datatype}`;
 
 function tokenize(text) {
   const out = [];
@@ -15,7 +17,7 @@ function tokenize(text) {
   while (text.slice(TOKEN.lastIndex).trim()) {
     const at = TOKEN.lastIndex, match = TOKEN.exec(text);
     if (!match) throw Error(`Unsupported SPARQL at: ${text.slice(at, at + 40)}`);
-    out.push(match[1]);
+    out.push(match[2] === undefined ? match[1] : ntriples(match[2], match[3]));
   }
   return out;
 }

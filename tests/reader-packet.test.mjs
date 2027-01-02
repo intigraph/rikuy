@@ -24,7 +24,11 @@ test('the required list is exactly the stored queries that Today sends', () => {
     .flatMap(m => [...m[1].matchAll(/'([^']+)'/g)].map(p => manifest(p[1])))
     .filter(definition => definition.template).map(definition => definition.name);
   assert.match(home, /watchDefinition\(WATCHES\[0\]\)/);
-  const expected = [...new Set([...pinned, ...loaded, 'daily_brief_watch_semweb_v1'])].sort();
+  // The names written out in home.mjs must be the query the definition sends.
+  // Only the older request label may still name the first query.
+  const sent = home.split('\n').filter(line => !line.includes('const headers=new Headers')).join('\n');
+  assert.deepEqual([...new Set(sent.match(/daily_brief_watch_\w+/g))], ['daily_brief_watch_semweb_v2']);
+  const expected = [...new Set([...pinned, ...loaded, 'daily_brief_watch_semweb_v2'])].sort();
   assert.deepEqual(requiredReaders().map(r => r.name), expected);
   assert.ok(expected.includes('daily_brief_priorities_v4'));
 });

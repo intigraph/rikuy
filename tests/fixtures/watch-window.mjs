@@ -1,9 +1,14 @@
-// Synthetic data and query rewrites for the 30-day Watches window. Nothing here
-// is registered or sent to a server. All names and values are invented.
+// Synthetic data and query rewrites for the 30-day Watches window. The baseline is
+// the first registered query, word for word; the reader now sends the windowFirst
+// rewrite. Nothing here is sent to a server. All data is invented.
 import {WATCHES, watchDefinition, watchParams, expandedWatch} from '../../web/today/knowledge/watches.mjs';
 
 export const NOW = Date.parse('2026-10-20T04:30:00Z');
-export const DEFINITION = watchDefinition(WATCHES[0]);
+export const SHIPPED = watchDefinition(WATCHES[0]);
+const window = '?episode a:groupId "semweb-watch" ; prov:generatedAtTime ?checked . FILTER(?checked >= "{start}"^^<http://www.w3.org/2001/XMLSchema#dateTime> && ?checked <= "{end}"^^<http://www.w3.org/2001/XMLSchema#dateTime>)';
+/** The query every rewrite is compared with. A test pins its registration SHA. */
+export const DEFINITION = {...SHIPPED, name: 'daily_brief_watch_semweb_v1',
+  template: `PREFIX a: <http://aegis.gastown.local/ontology/> PREFIX prov: <http://www.w3.org/ns/prov#> SELECT ?run ?episode ?checked ?runDate ?archive ?finding ?title ?date ?kind ?url ?angle WHERE { ${window} ?run a a:Observation ; a:kind "run" ; prov:wasGeneratedBy ?episode ; a:date ?runDate . OPTIONAL { ?run a:notesFile ?archive } OPTIONAL { ?run a:hasFinding ?finding . ?finding a a:Observation ; prov:wasGeneratedBy ?episode ; a:title ?title ; a:date ?date ; a:kind ?kind . OPTIONAL { ?finding a:url ?url } OPTIONAL { ?finding a:quipuAngle ?angle } } } ORDER BY DESC(?checked) ?run ?finding LIMIT 101`};
 export const PARAMS = watchParams(NOW);
 const NS = 'http://aegis.gastown.local/ontology/';
 const PROV = 'http://www.w3.org/ns/prov#', DATETIME = 'http://www.w3.org/2001/XMLSchema#dateTime';
@@ -14,12 +19,16 @@ const FOREIGN_GRAPH = '<urn:example:graph:other>';
 
 // ---- Rewrites -------------------------------------------------------------
 
-function edit(from, to, template = DEFINITION.template) {
+// The baseline keeps the double quotes it was registered with. Every rewrite starts
+// from the same text with {start} and {end} in single quotes, as the shipped query has.
+const singleQuotes = DEFINITION.template.replace(/"(\{\w+\})"/g, "'$1'");
+
+function edit(from, to, template = singleQuotes) {
   if (template.split(from).length !== 2) throw Error(`Rewrite anchor not found exactly once: ${from}`);
   return template.replace(from, () => to);
 }
-const EPISODE = /\?episode a:groupId "[^"]+" ; prov:generatedAtTime \?checked \./.exec(DEFINITION.template)[0];
-const FILTER = /FILTER\([^()]*\)/.exec(DEFINITION.template)[0];
+const EPISODE = /\?episode a:groupId "[^"]+" ; prov:generatedAtTime \?checked \./.exec(singleQuotes)[0];
+const FILTER = /FILTER\([^()]*\)/.exec(singleQuotes)[0];
 const HEAD = `${EPISODE} ${FILTER}`;
 const FINDING = '?finding a a:Observation ; prov:wasGeneratedBy ?episode ; a:title ?title ; a:date ?date ; a:kind ?kind .';
 const ORDER = ' ORDER BY DESC(?checked) ?run ?finding LIMIT 101';
@@ -27,15 +36,17 @@ const ORDER = ' ORDER BY DESC(?checked) ?run ?finding LIMIT 101';
 const LINK = 'prov:wasGeneratedBy ?episode ;';
 const windowFirst = edit(HEAD, `{ ${HEAD} }`);
 
-/** Rewrites that must return what the current query returns. */
+/** Rewrites that must return what the baseline returns. */
 export const CANDIDATES = {
+  // Only the quotes around the two parameters differ.
+  singleQuotes,
   // The filter written last in the same group: the same algebra, so no change.
   filterWrittenLast: edit(`} }${ORDER}`, `} ${FILTER} }${ORDER}`, edit(` ${FILTER}`, '')),
-  // The proposed move: the window closes over the episode before any join.
+  // The shipped query: the window closes over the episode before any join.
   windowFirst,
   // No move at all. The run is tied to its episode before its type is matched.
   linkFirst: edit(`?run a a:Observation ; a:kind "run" ; ${LINK}`, `?run ${LINK} a a:Observation ; a:kind "run" ;`),
-  // The proposed move, repeated in the finding block, which is otherwise read for all history.
+  // The shipped query, with the window repeated in the finding block, which is otherwise read for all history.
   windowFirstTwice: edit(`?run a:hasFinding ?finding . ${FINDING}`, `{ { ${HEAD} } ?run a:hasFinding ?finding . ${FINDING} }`, windowFirst),
 };
 
@@ -54,7 +65,7 @@ export const COUNTEREXAMPLES = {
     why: 'an episode with a second, older timestamp returns that timestamp too',
   },
   windowAsText: {
-    template: DEFINITION.template.replace(FILTER, () => FILTER.replaceAll('?checked', 'STR(?checked)').replaceAll(`^^<${DATETIME}>`, '')), shownBy: 'cutoff',
+    template: singleQuotes.replace(FILTER, () => FILTER.replaceAll('?checked', 'STR(?checked)').replaceAll(`^^<${DATETIME}>`, '')), shownBy: 'cutoff',
     why: 'text order is not time order once a timestamp has an offset', engineOnly: true,
   },
   episodesCapped: {
@@ -67,6 +78,18 @@ export const COUNTEREXAMPLES = {
   },
 };
 export const expand = template => expandedWatch({...DEFINITION, template}, PARAMS);
+/** Fill in text values as Quipu does: in declared order, escaping only \ and '. */
+export const fill = (template, params) => DEFINITION.params.reduce((filled, {name}) =>
+  filled.replaceAll(`{${name}}`, () => params[name].replace(/[\\']/g, '\\$&')), template);
+const EARLY = '2026-07-01T00:00:00Z';
+/** Values the page never sends. Each must stay one value, which is no time, so nothing matches. */
+export const HOSTILE = {
+  // In double quotes this one ends its string and opens the window to an earlier start.
+  'a double quote': {...PARAMS, start: `${EARLY}"^^<${DATETIME}> && ?checked >= "${EARLY}`},
+  'a single quote': {...PARAMS, start: `${EARLY}'^^<${DATETIME}> && ?checked >= '${EARLY}`},
+  'a backslash at the end': {...PARAMS, start: `${EARLY}\\`, end: ` && ?checked >= "${EARLY}`},
+  'the other placeholder': {...PARAMS, start: '{end}"{end}'},
+};
 
 // ---- Data -----------------------------------------------------------------
 
